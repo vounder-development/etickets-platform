@@ -77,3 +77,11 @@ body {
   background: transparent;
   cursor: pointer;
 }
+
+.eps-event-cover {
+  display: block;
+  background:
+    radial-gradient(circle at 74% 40%, transparent 0 17%, #3a3e4a 17.2% 23%, transparent 23.2%),
+    radial-gradient(circle at 60% 18%, #3a3e4a 0 5%, transparent 5.3%),
+    linear-gradient(145deg, #22242c, #111217);
+}

@@ -29,6 +29,12 @@ export function plainText(children) {
     isValidElement(child) ? plainText(child.props.children) : String(child)).join("").trim();
 }
 
+export const coverProps = (style) => ({
+  className: "eps-event-cover",
+  style,
+  "aria-hidden": true,
+});
+
 export function imageIn(children) {
   for (const child of Children.toArray(children)) {
     if (!isValidElement(child)) continue;

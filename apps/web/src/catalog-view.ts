@@ -28,8 +28,18 @@ export const accessLabels = {
   DAY: "Bilet de o zi",
 } satisfies Record<PublicOffer["accessType"], string>;
 
+export function officialEventUrl(event: PublicEvent) {
+  if (!event.officialUrl) return undefined;
+  try {
+    const url = new URL(event.officialUrl);
+    if (url.protocol === "https:" && !url.username && !url.password) return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
 export function saleIsActive(event: PublicEvent) {
-  return event.saleState === "OPEN" || event.saleState === "QUEUED";
+  return !event.officialUrl && (event.saleState === "OPEN" || event.saleState === "QUEUED");
 }
 
 export function availableOffers(event: PublicEvent) {
@@ -37,6 +47,7 @@ export function availableOffers(event: PublicEvent) {
 }
 
 export function eventStatus(event: PublicEvent) {
+  if (officialEventUrl(event)) return "Detalii la organizator";
   return saleIsActive(event) && !availableOffers(event).length ? saleLabels.SOLD_OUT : saleLabels[event.saleState];
 }
 
@@ -57,7 +68,10 @@ export function eventDates(event: PublicEvent) {
   const start = new Date(event.startAt);
   const end = new Date(event.endAt);
   const date = eventFormatter(event, { dateStyle: "short" });
-  if (date.format(start) !== date.format(end)) return date.formatRange(start, end);
+  const sameDate = date.format(start) === date.format(end);
+  if (event.datePrecision === "DAY") return sameDate ? date.format(start) : date.formatRange(start, end);
+  const singleConcert = event.type === "CONCERT" && end.getTime() - start.getTime() < 24 * 60 * 60 * 1000;
+  if (!sameDate && !singleConcert) return date.formatRange(start, end);
   return eventFormatter(event, { dateStyle: "short", timeStyle: "short" }).format(start);
 }
 
@@ -75,7 +89,8 @@ export function eventPrice(event: PublicEvent) {
 }
 
 export function eventCard(event: PublicEvent, index: number, titleStyle?: string) {
-  const sticker = ["OPEN", "QUEUED"].includes(event.saleState) && availableOffers(event).length ? "" : eventStatus(event);
+  const showSticker = !officialEventUrl(event) && !availableOffers(event).length;
+  const sticker = showSticker ? eventStatus(event) : "";
   return {
     key: event.eventId,
     slug: event.slug,

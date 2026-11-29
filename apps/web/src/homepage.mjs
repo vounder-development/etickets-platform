@@ -1,6 +1,16 @@
 import { Children, cloneElement, createElement as h, isValidElement } from "react";
-import { eventCard, eventDates, eventPlace, eventPrice, eventStatus, saleIsActive, typeLabels } from "./catalog-view";
-import { eventHref, plainText } from "./view-data.mjs";
+import { resourceLink } from "./api";
+import { eventCard, eventDates, eventPlace, eventPrice, eventStatus, officialEventUrl, saleIsActive, typeLabels } from "./catalog-view";
+import { coverProps, eventHref, plainText } from "./view-data.mjs";
+
+const categories = {
+  festivaluri: "FESTIVAL",
+  concerte: "CONCERT",
+  "teatru & stand-up": "SHOW",
+  teatru: "SHOW",
+  sport: "SPORT",
+  altele: "EXPERIENCE",
+};
 
 const nodes = (children) => Children.toArray(children).filter(isValidElement);
 const emptyCatalog = () => h("p", { key: "catalog-empty", role: "status", style: { color: "#B9C1CB", margin: 0 } }, "Nu sunt încă evenimente publicate.");
@@ -16,7 +26,9 @@ export function homepageValues(board, values) {
 function featuredContent(children, event) {
   return Children.map(children, (child) => {
     if (!isValidElement(child)) return child;
-    if (child.type === "img") return cloneElement(child, { src: event.image });
+    if (child.type === "img") {
+      return event.image ? cloneElement(child, { src: event.image }) : h("span", coverProps(child.props.style));
+    }
     const text = plainText(child.props.children);
     if (text === "Festival · ed. 04") return cloneElement(child, {}, typeLabels[event.type]);
     if (text === "09—12.07" || text === "09—12.07.2027") return cloneElement(child, {}, eventDates(event));
@@ -29,7 +41,7 @@ function featuredContent(children, event) {
     if (text === "Plaja Vadu, Constanța") return cloneElement(child, {}, eventPlace(event));
     if (text === "de la 159 lei") return cloneElement(child, {}, eventPrice(event), ...nodes(child.props.children));
     if (child.props.className === "sticker") {
-      return saleIsActive(event) ? null : cloneElement(child, {}, eventStatus(event));
+      return saleIsActive(event) || officialEventUrl(event) ? null : cloneElement(child, {}, eventStatus(event));
     }
     return cloneElement(child, {}, featuredContent(child.props.children, event));
   });
@@ -45,7 +57,9 @@ function mobileCards(list, events) {
     const card = eventCard(event, index);
     return cloneElement(item, { key: event.eventId },
       cloneElement(link, { href: eventHref(card.slug) },
-        cloneElement(poster, {}, cloneElement(image, { src: card.img })),
+        cloneElement(poster, {}, card.img
+          ? cloneElement(image, { src: card.img })
+          : h("span", coverProps(image.props.style))),
         cloneElement(summary, {}, fields.map((field, fieldIndex) =>
           cloneElement(field, {}, [card.meta, card.name, card.place, card.price][fieldIndex]))),
       ),
@@ -64,6 +78,11 @@ export function homepageElement(board, tag, props, children) {
       props: { ...props, href: eventHref(featured.slug), "aria-label": featured.name },
       children: featuredContent(children, featured),
     };
+  }
+
+  if (tag === "a" && props.href === "/evenimente/") {
+    const type = categories[plainText(children).toLocaleLowerCase("ro-RO")];
+    if (type) props.href = resourceLink("/evenimente/", { type });
   }
 
   if (tag === "div" && props.className === "marquee") {

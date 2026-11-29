@@ -1,9 +1,9 @@
 import { createElement as h, cloneElement, Children } from "react";
 import { ApiError, resourceLink } from "./api";
 import { publicApi } from "./api-client";
-import { accessLabels, availableOffers, eventCard, eventDates, eventPlace, eventPrice, eventStatus, formatEventDate, typeLabels } from "./catalog-view";
+import { accessLabels, availableOffers, eventCard, eventDates, eventPlace, eventPrice, eventStatus, formatEventDate, officialEventUrl, typeLabels } from "./catalog-view";
 import { homepageElement, homepageValues } from "./homepage.mjs";
-import { eventHref, imageIn, money, plainText, presentDate, report, value } from "./view-data.mjs";
+import { coverProps, eventHref, imageIn, money, plainText, presentDate, report, value } from "./view-data.mjs";
 
 const typeByIndex = [undefined, "FESTIVAL", "CONCERT", "SHOW", "SPORT", "EXPERIENCE"];
 const days = { "Decembrie 2026": ["2026-12-01", "2026-12-31"], "Vara 2027": ["2027-06-01", "2027-08-31"] };
@@ -30,7 +30,8 @@ async function loadCatalog(board, query, append = false) {
     const result = await publicApi.events(query, board.abort.signal);
     if (requestNumber !== board.catalogRequest) return;
     const items = append ? [...board.resources.items, ...result.items] : result.items;
-    board.updateResources({ items, nextCursor: result.nextCursor, appliedQuery: query, error: undefined });
+    const cities = [...new Set([...(board.resources.cities ?? []), ...result.items.map(({ city }) => city)])];
+    board.updateResources({ items, cities, nextCursor: result.nextCursor, appliedQuery: query, error: undefined });
   } catch (error) {
     if (requestNumber === board.catalogRequest && query.size && board.props.route !== "") report(board, error);
   }
@@ -47,6 +48,7 @@ function searchCatalog(board, type) {
   if (dates[1]) query.set("to", dates[1]);
   if (type) query.set("type", type);
   window.history.replaceState(null, "", query.size ? `/evenimente/?${query}` : "/evenimente/");
+  board.updateResources({ query });
   void loadCatalog(board, query);
 }
 
@@ -242,6 +244,7 @@ function eventElement(board, tag, props, scope, children) {
   if (!event) return { props, children };
   const selected = availableOffers(event).find(({ offerId }) => offerId === selectedOfferId);
   const status = eventStatus(event);
+  const officialUrl = officialEventUrl(event);
   const text = plainText(children);
   if (props.href === "/queue/") {
     if (!selected) {
@@ -259,7 +262,12 @@ function eventElement(board, tag, props, scope, children) {
   if (tag === "input" && props.type === "radio") props.disabled = scope.o?.unavailable;
   if (props["data-eps-click"] === "inc") props.disabled = !selected || quantity >= Math.min(selected.maxQuantity, selected.availability);
   if (props["data-eps-click"] === "dec") props.disabled = !selected || quantity <= 1;
+  if (props.href === "#oferte" && officialUrl) {
+    const arrow = Children.toArray(children).find((child) => child?.type === "svg");
+    return { props: { ...props, href: officialUrl, rel: "noreferrer" }, children: ["Site-ul organizatorului", arrow] };
+  }
   if (props.href === "#oferte" && !selected) return null;
+  if (props.id === "oferte" && officialUrl) return null;
   if (tag === "h1") {
     const fontSize = board.artboardName === "V2-Mobil-Eveniment" ? "clamp(32px, 10vw, 58px)" : "clamp(48px, 8vw, 150px)";
     return { props: { ...props, style: { ...props.style, fontSize, overflowWrap: "anywhere" } }, children: [event.name] };
@@ -269,12 +277,15 @@ function eventElement(board, tag, props, scope, children) {
     const texts = [typeLabels[event.type], eventDates(event), eventPlace(event), status];
     return { props, children: pills.map((pill, index) => cloneElement(pill, {}, texts[index])) };
   }
-  if (tag === "img" && board.artboardName.startsWith("V2-")) return { props: { ...props, src: event.image, alt: event.name }, children };
+  if (tag === "img" && board.artboardName.startsWith("V2-")) {
+    if (!event.image) return { tag: "span", props: coverProps(props.style), children: [] };
+    return { props: { ...props, src: event.image, alt: event.name }, children };
+  }
   if (tag === "figcaption") return { props, children: [eventPlace(event)] };
-  if (!selected && props.id === "mo2") return { props, children: ["bilete"] };
+  if (!selected && props.id === "mo2") return { props, children: [officialUrl ? "detalii" : "bilete"] };
   if (!selected && text === "TAXE INCLUSE") return null;
   if (text === "09—12.07 · VADU") return { props, children: [`${eventDates(event)} · ${event.venue}`] };
-  if (text === "DE LA 159 LEI · TAXE INCLUSE") return { props, children: [eventPrice(event).toUpperCase()] };
+  if (text === "DE LA 159 LEI · TAXE INCLUSE") return officialUrl ? null : { props, children: [eventPrice(event).toUpperCase()] };
   const section = props["aria-labelledby"];
   if (section === "lu" || section === "bs") {
     const [heading] = Children.toArray(children).filter((child) => child?.type === "h2");
@@ -288,6 +299,16 @@ function eventElement(board, tag, props, scope, children) {
       eventSchedule(event),
       ...eventAccess(event),
     ];
+    if (officialUrl) {
+      const heading = Children.toArray(children).find((child) => child?.type === "div");
+      const link = h("a", {
+        key: "organizer-site",
+        href: officialUrl,
+        rel: "noreferrer",
+        style: { alignSelf: "flex-start", padding: "12px 20px", borderRadius: 999, color: "#111217", background: "#DFE5EB", fontWeight: 700, textDecoration: "none" },
+      }, "Site-ul organizatorului");
+      return { props, children: [heading, link, ...detail] };
+    }
     const statusText = !selected
       ? h("p", { key: "sale-status", role: "status", style: { margin: 0, color: "#B9C1CB" } }, status)
       : null;
@@ -305,6 +326,9 @@ export function selectionHref({ eventId, eventSlug, offerId, offerVersion, quant
 export function publicElement(board, tag, props, scope, children) {
   const route = board.props.route;
   if (route === "event") return eventElement(board, tag, props, scope, children);
+  if (tag === "img" && ((scope.e && !scope.e.img) || (scope.r && !scope.r.img))) {
+    return { tag: "span", props: coverProps(props.style), children: [] };
+  }
   if (route === "") {
     const view = homepageElement(board, tag, props, children);
     if (!view) return null;
@@ -336,9 +360,21 @@ export function publicElement(board, tag, props, scope, children) {
     if (tag === "form") props.onSubmit = (event) => { event.preventDefault(); searchCatalog(board, catalogQuery().get("type")); };
     if (tag === "select") {
       const query = board.resources.query;
-      if (props.id === "co2" && query?.get("city")) props.defaultValue = query.get("city");
-      if (props.id === "cd2" && query?.get("from")) props.defaultValue = Object.keys(days).find((label) => days[label][0] === query.get("from"));
       props.onChange = () => searchCatalog(board, catalogQuery().get("type"));
+      if (props.id === "co2") {
+        const city = query?.get("city");
+        if (board.resources.items) {
+          const options = [...new Set([...board.resources.cities, ...(city ? [city] : [])])].sort((first, second) =>
+            first.localeCompare(second, "ro-RO"));
+          props.value = city ?? "Toate orașele";
+          return {
+            props,
+            children: ["Toate orașele", ...options].map((name) => h("option", { key: name }, name)),
+          };
+        }
+        if (city) props.defaultValue = city;
+      }
+      if (props.id === "cd2" && query?.get("from")) props.defaultValue = Object.keys(days).find((label) => days[label][0] === query.get("from"));
     }
     if (tag === "input" && props.type === "search" && board.resources.query?.has("q")) {
       props.defaultValue = board.resources.query.get("q");
