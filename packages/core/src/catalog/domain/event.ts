@@ -1,0 +1,54 @@
+export const eventTypes = ['FESTIVAL', 'CONCERT', 'SHOW', 'SPORT', 'EXPERIENCE'] as const;
+export const saleStates = ['OPEN', 'QUEUED', 'CLOSED', 'PAUSED', 'SCHEDULED', 'SOLD_OUT'] as const;
+export const accessTypes = ['STANDARD', 'GOLDEN', 'VIP', 'DAY'] as const;
+
+export interface Offer {
+  offerId: string;
+  name: string;
+  version: number;
+  accessType: typeof accessTypes[number];
+  unitPriceMinor: number;
+  capacity: number;
+  maxQuantity: number;
+  description: string;
+}
+
+export interface EventDetails {
+  eventId: string;
+  slug: string;
+  tenantId: string;
+  name: string;
+  type: typeof eventTypes[number];
+  city: string;
+  venue: string;
+  startAt: string;
+  endAt: string;
+  timeZone: string;
+  image: string;
+  genres: string[];
+  saleId: string;
+  saleState: typeof saleStates[number];
+  saleOpensAt?: string;
+  policy: { assignmentRequired: boolean; onlineCheckInRequired: boolean };
+  lineup: string[];
+  schedule: { artist: string; stage: string; startsAt: string }[];
+  access: string[];
+  description: string;
+  offers: Offer[];
+}
+
+export interface PublicOffer extends Omit<Offer, 'capacity'> {
+  availability: number;
+  currency: 'RON';
+}
+
+export interface PublicEvent extends Omit<EventDetails, 'tenantId' | 'offers'> {
+  offers: PublicOffer[];
+}
+
+export function isPublishable(event: EventDetails): boolean {
+  return Date.parse(event.startAt) < Date.parse(event.endAt) &&
+    event.offers.length > 0 &&
+    new Set(event.offers.map(offer => offer.offerId)).size === event.offers.length &&
+    event.offers.every(offer => Number.isSafeInteger(offer.unitPriceMinor * offer.maxQuantity));
+}

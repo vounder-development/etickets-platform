@@ -1,0 +1,265 @@
+import { randomUUID } from 'node:crypto';
+import { routeEntries } from '@eps/contracts/http';
+import type { Input, Query, RouteId } from '@eps/contracts/http';
+import { TicketingError, conflict, invalid, notFound } from '@eps/core/commerce/domain/ticketing';
+import { mayOperate } from '@eps/core/organizers/domain/staff';
+import type { LocalPlatform } from '../../../packages/bootstrap/src/local.ts';
+import type { LocalSession } from '../../../packages/bootstrap/src/local-sessions.ts';
+import { ticketPDF, ticketQR } from './documents.ts';
+
+const paths = routeEntries.map(([id, route]) => ({
+  id, route, match: new RegExp(`^/v1${route.path.replace(/\{(\w+)\}/g, '(?<$1>[a-zA-Z0-9_-]{1,128})')}$`)
+}));
+const forbidden = () => new TicketingError(403, 'FORBIDDEN', 'Acțiunea nu este permisă.');
+const unauthorized = () => new TicketingError(401, 'SESSION_REQUIRED', 'Reîncarcă pagina pentru a continua.');
+const accepted = { accepted: true };
+
+export function createApi(platform: LocalPlatform, origin: string) {
+  const { catalog, sessions, ticketing } = platform;
+  const checkoutRoutes = new Set<RouteId>(['reserve', 'replace', 'startOrder', 'retryPayment']);
+  const recent = new Map<string, { start: number; count: number }>();
+  const catalogMutations = new Map<string, { payload: string; result: unknown }>();
+
+  function limit(key: string, max: number, window: number) {
+    const now = platform.clock();
+    const previous = recent.get(key);
+    const counter = previous && previous.start + window > now ? previous : { start: now, count: 0 };
+    if (counter.count >= max) throw new TicketingError(429, 'RATE_LIMITED', 'Reîncearcă mai târziu.', true);
+    ++counter.count;
+    recent.set(key, counter);
+  }
+
+  return async (request: Request): Promise<Response> => {
+    const correlationId = randomUUID();
+    const url = new URL(request.url);
+    const headers = new Headers({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+      'X-Correlation-Id': correlationId, 'X-Content-Type-Options': 'nosniff' });
+    const json = (body: unknown, status = 200) => Response.json(body, { status, headers });
+    const redirect = (location: string) => {
+      headers.set('Location', location);
+      return new Response(null, { status: 303, headers });
+    };
+
+    const start = performance.now();
+    let checkout = false;
+    let failed = false;
+    try {
+      const found = paths.find(item => item.route.method === request.method && item.match.test(url.pathname));
+      if (!found) throw notFound();
+      const { route, id } = found;
+      checkout = checkoutRoutes.has(id);
+      const params = found.match.exec(url.pathname)?.groups ?? {};
+      const query = route.query?.safeParse(Object.fromEntries(url.searchParams));
+      if (query && !query.success) throw invalid('Parametrii cererii sunt invalizi.');
+      const getQuery = <K extends RouteId>() => (query?.data as Query<K>);
+
+      let current = sessions.read(request);
+      if (!current && (id === 'session' || id === 'login')) {
+        const created = sessions.newSession();
+        current = created.session;
+        headers.set('Set-Cookie', created.cookie);
+      }
+      const session = (): LocalSession => {
+        if (!current) throw unauthorized();
+        return current;
+      };
+      let idempotency = '';
+      if (route.session || route.action) session();
+      if (route.action) {
+        if (!sessions.validCsrf(request, session(), origin)) throw forbidden();
+        idempotency = request.headers.get('Idempotency-Key') ?? '';
+        if (!/^[A-Za-z0-9_.:-]{8,128}$/.test(idempotency)) throw invalid('Cheia de idempotență lipsește sau este invalidă.');
+      }
+
+      const body = route.body?.safeParse(await readJson(request));
+      if (body && !body.success) throw invalid(body.error.issues[0]?.message ?? 'Datele cererii sunt invalide.');
+      const input = <K extends RouteId>() => body?.data as Input<K>;
+      const actor = () => session();
+      const staff = () => sessions.membership(actor());
+      const requireRole = (role: 'SALES' | 'GATE', tenantId?: string) => {
+        const membership = staff();
+        if (!membership || !mayOperate(membership, role, tenantId)) throw forbidden();
+        return membership;
+      };
+      const audit = (tenantId: string, objectId: string, operation: string, reason: string) =>
+        platform.audit.push({ actorId: session().customerId!, tenantId, objectId, operation, reason, at: new Date(platform.clock()).toISOString() });
+      const once = <T>(tenantId: string, operation: () => T): T => {
+        const key = `${tenantId}:${actor().customerId}:${id}:${idempotency}`;
+        const payload = JSON.stringify({ params, body: body?.data });
+        const previous = catalogMutations.get(key);
+        if (previous) {
+          if (previous.payload !== payload) throw conflict('IDEMPOTENCY_CONFLICT', 'Cheia a fost folosită cu alte date.');
+          return previous.result as T;
+        }
+        const result = operation();
+        catalogMutations.set(key, { payload, result });
+        return result;
+      };
+      const eventById = () => {
+        const event = catalog.findPublished(params.eventId);
+        if (!event) throw notFound();
+        return event;
+      };
+      const rotate = () => headers.set('Set-Cookie', sessions.rotate(session()));
+      let result: unknown;
+      switch (id) {
+        case 'events': {
+          const { limit, ...filters } = getQuery<'events'>();
+          result = platform.listEvents({ ...filters, limit: limit ? Number(limit) : undefined });
+          break;
+        }
+        case 'event': result = platform.publishable(eventById()); break;
+        case 'recommend': result = platform.recommend(input<'recommend'>()); break;
+        case 'session': result = { csrfToken: session().csrfToken }; break;
+        case 'joinQueue': {
+          limit(`join:${session().sessionId}`, 40, 60_000);
+          result = ticketing.joinQueue(session().sessionId, eventById().eventId);
+          break;
+        }
+        case 'queue': result = ticketing.getQueue(session().sessionId, eventById().eventId); break;
+        case 'reserve': result = ticketing.reserve(session().sessionId, input<'reserve'>(), idempotency); break;
+        case 'reservation': result = ticketing.getReservation(session().sessionId, params.reservationId); break;
+        case 'replace': result = ticketing.replaceReservation(session().sessionId, params.reservationId, input<'replace'>(), idempotency); break;
+        case 'startOrder': result = ticketing.startOrder(actor(), input<'startOrder'>(), idempotency); break;
+        case 'order': result = ticketing.getOrder(actor(), params.orderId); break;
+        case 'retryPayment': result = ticketing.retryPayment(actor(), params.orderId, idempotency); break;
+        case 'login': return redirect(`/__local/sign-in/?state=${sessions.startSignIn(session(), getQuery<'login'>().returnTo, origin)}`);
+        case 'callback': {
+          const { state, code } = getQuery<'callback'>();
+          const verified = sessions.verifyChallenge(session(), state, code);
+          if (!verified) throw forbidden();
+          headers.set('Set-Cookie', verified.cookie);
+          return redirect(verified.returnTo);
+        }
+        case 'logout': {
+          headers.set('Set-Cookie', sessions.revoke(session()));
+          result = accepted;
+          break;
+        }
+        case 'me': result = { customerId: session().customerId, email: session().verifiedEmail }; break;
+        case 'myOrders': result = ticketing.listOrders(actor()); break;
+        case 'myTickets': result = ticketing.listTickets(actor()); break;
+        case 'requestOrderLink': {
+          limit(`order-link:${session().sessionId}`, 5, 60_000);
+          ticketing.requestOrderLink(input<'requestOrderLink'>());
+          result = accepted;
+          break;
+        }
+        case 'claimOrder': {
+          result = ticketing.claimOrder(actor(), input<'claimOrder'>(), idempotency);
+          rotate();
+          break;
+        }
+        case 'orderTickets': result = ticketing.getOrderTickets(actor(), params.orderId); break;
+        case 'ticket': {
+          const { qrCredential, ...ticket } = ticketing.getTicket(actor(), params.ticketId);
+          result = qrCredential ? { ...ticket, qrImage: await ticketQR(qrCredential) } : ticket;
+          break;
+        }
+        case 'assign': result = ticketing.assignAttendee(actor(), params.ticketId, input<'assign'>(), idempotency); break;
+        case 'invite': result = ticketing.invite(actor(), params.ticketId, input<'invite'>(), idempotency); break;
+        case 'revokeInvite': {
+          ticketing.revokeInvitation(actor(), params.ticketId, params.invitationId, idempotency);
+          result = accepted;
+          break;
+        }
+        case 'claimInvite': {
+          result = ticketing.claimInvitation(actor(), input<'claimInvite'>().token, idempotency);
+          rotate();
+          break;
+        }
+        case 'requestTicketLink': {
+          limit(`ticket-link:${session().sessionId}`, 5, 60_000);
+          ticketing.requestTicketLink(input<'requestTicketLink'>());
+          result = accepted;
+          break;
+        }
+        case 'claimTicket': {
+          result = ticketing.claimTicketAccess(actor(), input<'claimTicket'>().token, idempotency);
+          rotate();
+          break;
+        }
+        case 'checkIn': result = ticketing.checkIn(actor(), params.ticketId, input<'checkIn'>(), idempotency); break;
+        case 'document': {
+          const ticket = ticketing.getTicket(actor(), params.ticketId);
+          if (!ticket.qrCredential) throw conflict('TICKET_NOT_READY', 'Biletul nu este pregătit pentru intrare.');
+          headers.set('Content-Type', 'application/pdf');
+          headers.set('Content-Disposition', `attachment; filename="eps-${ticket.ticketId}.pdf"`);
+          return new Response(new Uint8Array(await ticketPDF(ticket, ticket.qrCredential)), { headers });
+        }
+        case 'resend': {
+          ticketing.resendOrder(actor(), params.orderId, idempotency);
+          result = accepted;
+          break;
+        }
+        case 'adminEvents': result = catalog.listTenant(requireRole('SALES').tenantId); break;
+        case 'draft': {
+          const { tenantId } = requireRole('SALES');
+          const { reason, ...offer } = input<'draft'>();
+          const event = { ...offer, tenantId };
+          result = once(tenantId, () => {
+            if (!catalog.saveDraft(event)) throw conflict('EVENT_CONFLICT', 'Identificatorul evenimentului este deja folosit.');
+            audit(tenantId, event.eventId, 'SAVE_DRAFT', reason);
+            return event;
+          });
+          break;
+        }
+        case 'publish': {
+          const { tenantId } = requireRole('SALES');
+          result = once(tenantId, () => {
+            const event = catalog.publishDraft(tenantId, params.eventId);
+            if (!event) throw notFound();
+            audit(tenantId, event.eventId, 'PUBLISH', input<'publish'>().reason);
+            return platform.publishable(event);
+          });
+          break;
+        }
+        case 'sale': {
+          const { tenantId } = requireRole('SALES', eventById().tenantId);
+          result = once(tenantId, () => {
+            const { state, reason } = input<'sale'>();
+            const event = catalog.changeSaleState(tenantId, params.eventId, state);
+            if (!event) throw notFound();
+            audit(tenantId, event.eventId, state === 'OPEN' ? 'RESUME' : 'PAUSE', reason);
+            return platform.publishable(event);
+          });
+          break;
+        }
+        case 'scan': {
+          const event = eventById();
+          const { tenantId } = requireRole('GATE', event.tenantId);
+          result = once(tenantId, () => {
+            const scanned = ticketing.scan(event.eventId, input<'scan'>());
+            audit(tenantId, event.eventId, 'GATE_SCAN', 'Scanare la intrare');
+            return scanned;
+          });
+          break;
+        }
+      }
+      return json(result, route.status);
+    } catch (error) {
+      if (error instanceof TicketingError) {
+        if (error.status === 429) headers.set('Retry-After', '60');
+        return json({ code: error.code, message: error.message, retryable: error.retryable, correlationId }, error.status);
+      }
+      failed = true;
+      console.error(JSON.stringify({ event: 'api.error', correlationId, type: error instanceof Error ? error.name : 'unknown' }));
+      return json({ code: 'INTERNAL_ERROR', message: 'A apărut o eroare. Încearcă din nou.', retryable: true, correlationId }, 500);
+    } finally {
+      if (checkout) platform.recordCheckout(performance.now() - start, failed);
+    }
+  };
+}
+
+async function readJson(request: Request): Promise<unknown> {
+  const raw = await request.text();
+  if (!raw.length) return {};
+  if (request.headers.get('Content-Type')?.split(';')[0]?.trim() !== 'application/json') {
+    throw new TicketingError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Cererea trebuie să conțină JSON.');
+  }
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    throw invalid('Cererea trebuie să conțină JSON valid.');
+  }
+}

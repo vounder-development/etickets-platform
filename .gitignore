@@ -15,3 +15,5 @@ dist/
 *.auto.tfvars.json
 backend.hcl
 crash.log
+
+/.build/

@@ -1,0 +1,19 @@
+export type QueueState = 'WAITING' | 'ADMITTED' | 'SOLD_OUT' | 'CLOSED' | 'PAUSED' | 'EXPIRED';
+
+export type QueueEntry = Readonly<{
+  eventId: string;
+  saleId: string;
+  sessionId: string;
+  joinedAt: number;
+  ordinal: number;
+  permitExpiresAt?: number;
+  consumed: boolean;
+}>;
+
+export type QueueStatus = Readonly<{
+  state: QueueState;
+  saleId: string;
+  nextPollMs: number;
+  positionEstimate?: number;
+  permitExpiresAt?: string;
+}>;

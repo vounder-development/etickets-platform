@@ -1,0 +1,145 @@
+import * as z from 'zod';
+
+const text = z.string().trim().min(1).max(250);
+const id = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
+const instant = z.iso.datetime({ offset: true });
+const date = z.union([z.iso.date(), instant]);
+const email = z.email().max(254).transform(value => value.toLowerCase());
+const version = z.number().int().positive();
+const quantity = z.number().int().min(1).max(8);
+const money = z.number().int().nonnegative().max(10_000_000);
+const type = z.enum(['FESTIVAL', 'CONCERT', 'SHOW', 'SPORT', 'EXPERIENCE']);
+const accessType = z.enum(['STANDARD', 'GOLDEN', 'VIP', 'DAY']);
+const saleState = z.enum(['OPEN', 'QUEUED', 'CLOSED', 'PAUSED', 'SCHEDULED', 'SOLD_OUT']);
+const policy = z.strictObject({ assignmentRequired: z.boolean(), onlineCheckInRequired: z.boolean() });
+const offer = z.strictObject({
+  offerId: id, version, name: text, accessType, unitPriceMinor: money, maxQuantity: quantity,
+  description: z.string().max(1500)
+});
+const event = z.strictObject({
+  eventId: id, slug: id, name: text, type, city: text, venue: text, startAt: instant, endAt: instant,
+  timeZone: text, image: z.string().max(500).regex(/^\/assets\/[\w.-]+$/), genres: z.array(text).max(20),
+  saleId: id, saleState, saleOpensAt: instant.optional(), policy,
+  lineup: z.array(text).max(150), schedule: z.array(z.strictObject({ artist: text, stage: text, startsAt: instant })).max(150),
+  access: z.array(text).max(30), description: z.string().max(3000)
+});
+const publicEvent = event.extend({ offers: z.array(offer.extend({ currency: z.literal('RON'), availability: money })) });
+const eventList = z.object({ items: z.array(publicEvent), nextCursor: id.optional() });
+const eventQuery = z.object({ type: type.optional(), from: date.optional(), to: date.optional(), city: text.optional(),
+  genre: text.optional(), q: text.optional(), cursor: id.optional(),
+  limit: z.string().regex(/^(?:[1-9]|[1-4][0-9]|50)$/).optional()
+});
+const preferences = z.strictObject({
+  genres: z.array(text).min(1).max(8), party: z.enum(['SOLO', 'DUO', 'CREW']), quantity, budget: z.enum(['SARAC', 'BOGAT', 'UNLIMITED'])
+}).refine(({ party, quantity }) => party === 'CREW' ? quantity >= 3 : quantity === (party === 'SOLO' ? 1 : 2),
+  { path: ['quantity'], message: 'Cantitatea trebuie să corespundă grupului.' });
+const recommendations = z.array(z.object({
+  eventId: id, eventSlug: id, name: text, image: z.string(), venue: text, city: text, startAt: instant, endAt: instant,
+  offerId: id, offerVersion: version, offerName: text, accessType, quantity, unitPriceMinor: money,
+  totalMinor: money, currency: z.literal('RON'), reason: z.string()
+}));
+const queue = z.object({ state: z.enum(['WAITING', 'ADMITTED', 'SOLD_OUT', 'CLOSED', 'PAUSED', 'EXPIRED']), saleId: id,
+  nextPollMs: z.number().int().positive(), positionEstimate: z.number().int().positive().optional(),
+  etaRange: z.object({ minSeconds: z.number(), maxSeconds: z.number() }).optional(), permitExpiresAt: instant.optional()
+});
+const offerSelection = z.strictObject({ offerId: id, offerVersion: version, quantity });
+const reserve = offerSelection.extend({ eventId: id });
+const reservation = z.object({ reservationId: id, expiresAt: instant, unitPriceMinor: money,
+  totalMinor: money, currency: z.literal('RON'), version, eventId: id, offerId: id, offerVersion: version, quantity, accessType: z.string()
+});
+const buyer = z.strictObject({ email, firstName: text, lastName: text });
+const order = z.object({
+  orderId: id, status: z.enum(['PAYMENT_STARTING', 'PAYMENT_READY', 'PAYMENT_VERIFYING', 'PAYMENT_FAILED',
+    'TICKETS_ISSUING', 'TICKETS_READY', 'EXPIRED', 'REFUND_PENDING', 'REFUNDED', 'SUPPORT_REVIEW']),
+  paymentStatus: z.string(), nextAction: z.enum(['WAIT', 'REDIRECT', 'RETRY_PAYMENT', 'VIEW_TICKETS', 'CONTACT_SUPPORT', 'NONE']),
+  totalMinor: money, currency: z.literal('RON'), eventId: id, quantity,
+  orderReference: id, eventTitle: z.string(), accessType: z.string(), createdAt: instant,
+  paymentRedirectUrl: z.string().optional(), nextPollMs: z.number().optional()
+});
+const ticket = z.object({
+  ticketId: id, ticketReference: id, orderId: id.optional(), accessType: z.string(), eventTitle: z.string(), eventId: id, version, assignmentStatus: z.enum(['PENDING', 'INVITED', 'ASSIGNED']),
+  onlineCheckIn: z.enum(['NOT_REQUIRED', 'REQUIRED', 'COMPLETED']),
+  admissionStatus: z.enum(['ACTION_REQUIRED', 'READY', 'CHECKED_IN', 'VOID']), nextAction: z.string(),
+  invitationId: id.optional(), qrImage: z.string().optional(), attendee: z.object({ firstName: text, lastName: text }).optional()
+});
+const token = z.string().min(32).max(200).regex(/^[A-Za-z0-9_-]+$/);
+const attendee = z.strictObject({ firstName: text, lastName: text, version, requiredFields: z.record(z.string(), text).optional() });
+const confirm = z.strictObject({ token });
+const ok = z.object({ accepted: z.literal(true) });
+const anyObject = z.record(z.string(), z.unknown());
+const empty = z.strictObject({});
+
+export const error = z.object({
+  code: z.string(), message: z.string(), retryable: z.boolean(), correlationId: z.string()
+});
+
+type Schema = z.ZodType;
+interface Route {
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  path: string;
+  response?: Schema;
+  body?: Schema;
+  query?: z.ZodObject;
+  status?: number;
+  action?: boolean;
+  session?: boolean;
+}
+
+export const routes = {
+  events: { method: 'GET', path: '/events', query: eventQuery, response: eventList },
+  event: { method: 'GET', path: '/events/{eventId}', response: publicEvent },
+  recommend: { method: 'POST', path: '/discovery/recommendations', body: preferences, response: recommendations },
+  session: { method: 'GET', path: '/session', session: true, response: z.object({ csrfToken: z.string() }) },
+  queue: { method: 'GET', path: '/events/{eventId}/queue', session: true, response: queue },
+  joinQueue: { method: 'POST', path: '/events/{eventId}/queue', action: true, body: empty, response: queue },
+  reserve: { method: 'POST', path: '/reservations', action: true, status: 201, body: reserve, response: reservation },
+  reservation: { method: 'GET', path: '/reservations/{reservationId}', session: true, response: reservation },
+  replace: { method: 'PATCH', path: '/reservations/{reservationId}', action: true,
+    body: offerSelection.extend({ version }), response: reservation },
+  startOrder: { method: 'POST', path: '/orders', status: 201, action: true,
+    body: z.strictObject({ reservationId: id, buyer }), response: order },
+  order: { method: 'GET', path: '/orders/{orderId}', session: true, response: order },
+  retryPayment: { method: 'POST', path: '/orders/{orderId}/payment-attempts', action: true, body: empty, response: order },
+  login: { method: 'GET', path: '/auth/login', query: z.object({ returnTo: z.string().max(250).optional() }), status: 303 },
+  callback: { method: 'GET', path: '/auth/callback', query: z.object({ code: token, state: token }), status: 303 },
+  logout: { method: 'POST', path: '/auth/logout', action: true, body: empty, response: ok },
+  me: { method: 'GET', path: '/me', session: true, response: z.object({ customerId: id.optional(), email: z.string().optional() }) },
+  myOrders: { method: 'GET', path: '/me/orders', session: true, response: z.array(order) },
+  myTickets: { method: 'GET', path: '/me/tickets', session: true, response: z.array(ticket) },
+  requestOrderLink: { method: 'POST', path: '/session/order-links', action: true, status: 202,
+    body: z.strictObject({ email, orderReference: id }), response: ok },
+  claimOrder: { method: 'POST', path: '/session/order-claims', action: true, body: z.discriminatedUnion('mode', [
+    z.strictObject({ mode: z.literal('VIEW'), token }),
+    z.strictObject({ mode: z.literal('ATTACH'), token: token.optional(), orderId: id.optional() }).refine(value => !!(value.token || value.orderId))
+  ]), response: z.object({ orderId: id }) },
+  orderTickets: { method: 'GET', path: '/orders/{orderId}/tickets', session: true, response: z.array(ticket) },
+  ticket: { method: 'GET', path: '/tickets/{ticketId}', session: true, response: ticket },
+  assign: { method: 'PATCH', path: '/tickets/{ticketId}/attendee', action: true, body: attendee, response: ticket },
+  invite: { method: 'POST', path: '/tickets/{ticketId}/invitations', status: 201, action: true,
+    body: z.strictObject({ email, version }), response: z.object({ invitationId: id }) },
+  revokeInvite: { method: 'DELETE', path: '/tickets/{ticketId}/invitations/{invitationId}', action: true, response: ok },
+  claimInvite: { method: 'POST', path: '/session/ticket-invitation-claims', action: true, body: confirm, response: z.object({ ticketId: id }) },
+  requestTicketLink: { method: 'POST', path: '/session/ticket-links', action: true, status: 202,
+    body: z.strictObject({ email, ticketReference: id }), response: ok },
+  claimTicket: { method: 'POST', path: '/session/ticket-access-claims', action: true, body: confirm, response: z.object({ ticketId: id }) },
+  checkIn: { method: 'POST', path: '/tickets/{ticketId}/check-in', action: true,
+    body: z.strictObject({ version, requiredFields: z.record(z.string(), text).optional() }), response: ticket },
+  document: { method: 'GET', path: '/tickets/{ticketId}/document', session: true, status: 200 },
+  resend: { method: 'POST', path: '/orders/{orderId}/notifications/resend', action: true, status: 202, body: empty, response: ok },
+  adminEvents: { method: 'GET', path: '/admin/events', session: true, response: z.array(anyObject) },
+  draft: { method: 'POST', path: '/admin/events', action: true, status: 201, body: event.extend({
+    offers: z.array(offer.extend({ capacity: money })).min(1).max(25), reason: text
+  }), response: anyObject },
+  publish: { method: 'POST', path: '/admin/events/{eventId}/publish', action: true,
+    body: z.strictObject({ reason: text }), response: publicEvent },
+  sale: { method: 'PATCH', path: '/admin/sales/{eventId}', action: true,
+    body: z.strictObject({ state: z.enum(['OPEN', 'PAUSED']), reason: text }), response: publicEvent },
+  scan: { method: 'POST', path: '/admin/events/{eventId}/scans', action: true,
+    body: z.strictObject({ credential: token, scanId: id }), response: anyObject }
+} as const satisfies Record<string, Route>;
+
+export type RouteId = keyof typeof routes;
+export type Input<K extends RouteId> = typeof routes[K] extends { body: infer S extends Schema } ? z.output<S> : undefined;
+export type Query<K extends RouteId> = typeof routes[K] extends { query: infer S extends Schema } ? z.output<S> : undefined;
+
+export const routeEntries = Object.entries(routes) as [RouteId, Route][];

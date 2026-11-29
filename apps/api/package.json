@@ -1,0 +1,16 @@
+{
+  "name": "@eps/api",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@eps/contracts": "workspace:*",
+    "@eps/core": "workspace:*",
+    "pdfkit": "^0.19.0",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@types/pdfkit": "^0.17.0",
+    "@types/qrcode": "^1.5.0"
+  },
+  "scripts": { "typecheck": "tsc -p tsconfig.json" }
+}

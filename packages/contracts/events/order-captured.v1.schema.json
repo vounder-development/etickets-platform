@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OrderCaptured v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "type", "version", "occurredAt", "tenantId", "aggregateId", "correlationId", "payload"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "type": { "const": "OrderCaptured" },
+    "version": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "tenantId": { "type": "string", "minLength": 1 },
+    "aggregateId": { "type": "string", "minLength": 1 },
+    "correlationId": { "type": "string", "minLength": 1 },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["orderId"],
+      "properties": { "orderId": { "type": "string", "minLength": 1 } }
+    }
+  }
+}
