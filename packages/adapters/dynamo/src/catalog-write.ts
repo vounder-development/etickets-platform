@@ -1,0 +1,238 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
+import { GetCommand, TransactWriteCommand, type DynamoDBDocumentClient, type TransactWriteCommandInput } from '@aws-sdk/lib-dynamodb';
+import { isPublishable, type EventDetails } from '@eps/core/catalog/domain/event';
+import {
+  aliasKey, catalogEvent, headKey, publicProjection, publishedAliasKey, publishedEvent, releaseKey, tenantKey,
+  type CatalogHead, type Key, type Repeat,
+} from './catalog-items.ts';
+
+export type CatalogMutation = Readonly<{ actorId: string; reason: string; idempotencyKey: string }>;
+
+type CatalogFailure = 'NOT_FOUND' | 'EVENT_CONFLICT' | 'INVALID_EVENT' | 'INVALID_SALE_STATE' | 'IDEMPOTENCY_CONFLICT';
+
+export class DynamoCatalogError extends Error {
+  readonly code: CatalogFailure;
+
+  constructor(code: CatalogFailure) {
+    super(code);
+    this.code = code;
+    this.name = 'DynamoCatalogError';
+  }
+}
+
+type Write = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
+type Put = NonNullable<Write['Put']>;
+type MutationPlan = { writes: Write[]; result: EventDetails; revision: number };
+type MutationOperation = 'SAVE_DRAFT' | 'PUBLISH' | 'PAUSE' | 'RESUME';
+type WriterOptions = {
+  tableName: string;
+  client: DynamoDBDocumentClient;
+  readHead: (eventId: string) => Promise<CatalogHead | undefined>;
+  now: () => number;
+};
+
+const IDEMPOTENCY_SECONDS = 7 * 24 * 60 * 60;
+
+function hash(input: unknown) {
+  const payload = JSON.stringify(input, (_key, value: unknown) => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.entries(value).sort(([left], [right]) => left < right ? -1 : left === right ? 0 : 1));
+  });
+  return createHash('sha256').update(payload).digest('base64url');
+}
+
+function absent(): Pick<Put, 'ConditionExpression' | 'ExpressionAttributeNames'> {
+  return { ConditionExpression: 'attribute_not_exists(#pk)', ExpressionAttributeNames: { '#pk': 'pk' } };
+}
+
+function currentRevision(item: CatalogHead): Pick<Put, 'ConditionExpression' | 'ExpressionAttributeNames' | 'ExpressionAttributeValues'> {
+  return {
+    ConditionExpression: '#tenant = :tenant AND #revision = :revision AND #state = :state',
+    ExpressionAttributeNames: { '#tenant': 'tenantId', '#revision': 'revision', '#state': 'state' },
+    ExpressionAttributeValues: { ':tenant': item.tenantId, ':revision': item.revision, ':state': item.state },
+  };
+}
+
+export function createCatalogWriter({ tableName, client, readHead, now }: WriterOptions) {
+  const put = (item: Put['Item'], conditions: Partial<Put> = {}): Write => ({
+    Put: { TableName: tableName, Item: item, ...conditions },
+  });
+
+  function reserveAlias(name: string, event: EventDetails): Write {
+    return put({
+      ...aliasKey(name), kind: 'ALIAS', eventId: event.eventId, tenantId: event.tenantId,
+    }, {
+      ConditionExpression: 'attribute_not_exists(#pk) OR (#event = :event AND #tenant = :tenant)',
+      ExpressionAttributeNames: { '#pk': 'pk', '#event': 'eventId', '#tenant': 'tenantId' },
+      ExpressionAttributeValues: { ':event': event.eventId, ':tenant': event.tenantId },
+    });
+  }
+
+  function releaseAlias(name: string, event: EventDetails): Write {
+    return {
+      Delete: {
+        TableName: tableName, Key: aliasKey(name),
+        ConditionExpression: '#event = :event AND #tenant = :tenant',
+        ExpressionAttributeNames: { '#event': 'eventId', '#tenant': 'tenantId' },
+        ExpressionAttributeValues: { ':event': event.eventId, ':tenant': event.tenantId },
+      },
+    };
+  }
+
+  async function tenantHead(tenantId: string, eventId: string) {
+    const head = await readHead(eventId);
+    if (head?.tenantId !== tenantId) throw new DynamoCatalogError('NOT_FOUND');
+    return head;
+  }
+
+  async function replay(key: Key, fingerprint: string, seconds: number): Promise<EventDetails | undefined> {
+    const { Item } = await client.send(new GetCommand({ TableName: tableName, Key: key, ConsistentRead: true }));
+    const previous = Item as Repeat | undefined;
+    if (previous?.kind !== 'IDEMPOTENCY' || previous.expiresAt <= seconds) return undefined;
+    if (previous.fingerprint !== fingerprint) throw new DynamoCatalogError('IDEMPOTENCY_CONFLICT');
+    return previous.result;
+  }
+
+  async function mutate(
+    tenantId: string, eventId: string, operation: MutationOperation, mutation: CatalogMutation,
+    input: unknown, prepare: () => Promise<MutationPlan>,
+  ) {
+    const time = now();
+    const seconds = Math.floor(time / 1000);
+    const modifiedAt = new Date(time).toISOString();
+    const operationScope = operation === 'PAUSE' || operation === 'RESUME' ? 'SALE_STATE' : operation;
+    const key = {
+      pk: `IDEMPOTENCY#${hash([tenantId, mutation.actorId])}`,
+      sk: `${operationScope}#${hash(mutation.idempotencyKey)}`,
+    };
+    const fingerprint = hash([eventId, mutation.reason, operation, input]);
+    const prior = await replay(key, fingerprint, seconds);
+    if (prior) return prior;
+
+    let plan: MutationPlan;
+    try {
+      plan = await prepare();
+    } catch (error) {
+      // A peer can commit between the replay read and the aggregate read.
+      if (error instanceof DynamoCatalogError) {
+        const result = await replay(key, fingerprint, seconds);
+        if (result) return result;
+      }
+      throw error;
+    }
+
+    const auditId = randomUUID();
+    const repeat: Repeat = {
+      ...key, kind: 'IDEMPOTENCY', fingerprint, result: plan.result, expiresAt: seconds + IDEMPOTENCY_SECONDS,
+    };
+    const command = new TransactWriteCommand({
+      ClientRequestToken: auditId,
+      TransactItems: [
+        put(repeat, {
+          ConditionExpression: 'attribute_not_exists(#pk) OR #expires <= :now',
+          ExpressionAttributeNames: { '#pk': 'pk', '#expires': 'expiresAt' },
+          ExpressionAttributeValues: { ':now': seconds },
+        }),
+        ...plan.writes,
+        put({
+          pk: `AUDIT#${tenantId}`, sk: `${modifiedAt}#${auditId}`, kind: 'AUDIT', auditId,
+          tenantId, actorId: mutation.actorId, eventId, reason: mutation.reason, operation,
+          occurredAt: modifiedAt, revision: plan.revision,
+        }, absent()),
+      ],
+    });
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await client.send(command);
+        return plan.result;
+      } catch (error) {
+        const result = await replay(key, fingerprint, seconds);
+        if (result) return result;
+        if (!(error instanceof TransactionCanceledException)) throw error;
+        const reasons = error.CancellationReasons ?? [];
+        if (reasons.some(reason => reason.Code === 'ConditionalCheckFailed')) {
+          throw new DynamoCatalogError('EVENT_CONFLICT');
+        }
+        if (attempt >= 2 || !reasons.some(reason => reason.Code === 'TransactionConflict')) throw error;
+        await sleep(15 * 2 ** attempt + Math.floor(Math.random() * 15));
+      }
+    }
+  }
+
+  return {
+    async saveDraft(event: EventDetails, mutation: CatalogMutation): Promise<EventDetails> {
+      return mutate(event.tenantId, event.eventId, 'SAVE_DRAFT', mutation, event, async () => {
+        const existing = await readHead(event.eventId);
+        if (existing && (existing.tenantId !== event.tenantId || existing.state !== 'DRAFT')) {
+          throw new DynamoCatalogError('EVENT_CONFLICT');
+        }
+        const revision = (existing?.revision ?? 0) + 1;
+        const head: CatalogHead = {
+          ...headKey(event.eventId), kind: 'EVENT', tenantId: event.tenantId, revision, event, state: 'DRAFT',
+        };
+        const writes = [put(head, existing ? currentRevision(existing) : absent())];
+        if (!existing) {
+          writes.push(reserveAlias(event.eventId, event));
+          writes.push(put({ ...tenantKey(event.tenantId, event.eventId), kind: 'TENANT', eventId: event.eventId }, absent()));
+        }
+        if (event.slug !== event.eventId && event.slug !== existing?.event.slug) {
+          writes.push(reserveAlias(event.slug, event));
+        }
+        if (existing && existing.event.slug !== event.slug && existing.event.slug !== event.eventId) {
+          writes.push(releaseAlias(existing.event.slug, event));
+        }
+        return { writes, result: event, revision };
+      });
+    },
+    async publishDraft(tenantId: string, eventId: string, mutation: CatalogMutation): Promise<EventDetails> {
+      return mutate(tenantId, eventId, 'PUBLISH', mutation, {}, async () => {
+        const draft = await tenantHead(tenantId, eventId);
+        if (draft.state !== 'DRAFT') throw new DynamoCatalogError('EVENT_CONFLICT');
+        if (!isPublishable(draft.event)) throw new DynamoCatalogError('INVALID_EVENT');
+        const revision = draft.revision + 1;
+        const head: CatalogHead = { ...draft, state: 'PUBLISHED', revision, publishedVersion: revision };
+        const slug = draft.event.slug;
+        return {
+          writes: [
+            put(head, currentRevision(draft)),
+            put({ ...releaseKey(eventId, revision), kind: 'RELEASE', tenantId, version: revision, event: draft.event }, absent()),
+            put(publishedEvent(head), absent()),
+            ...(slug === eventId ? [] : [put({ ...publishedAliasKey(slug), kind: 'PUBLIC_ALIAS', eventId }, absent())]),
+            ...publicProjection(draft.event).map(projection => put(projection, absent())),
+          ],
+          result: draft.event,
+          revision,
+        };
+      });
+    },
+    async changeSaleState(tenantId: string, eventId: string, state: 'OPEN' | 'PAUSED', mutation: CatalogMutation): Promise<EventDetails> {
+      return mutate(tenantId, eventId, state === 'PAUSED' ? 'PAUSE' : 'RESUME', mutation, { state }, async () => {
+        const current = await tenantHead(tenantId, eventId);
+        if (current.state !== 'PUBLISHED') throw new DynamoCatalogError('NOT_FOUND');
+        const currentSale = current.saleState ?? current.event.saleState;
+        if (currentSale !== 'OPEN' && currentSale !== 'QUEUED' && currentSale !== 'PAUSED') {
+          throw new DynamoCatalogError('INVALID_SALE_STATE');
+        }
+        const { resumeState, ...priorHead } = current;
+        const resume = resumeState ?? (currentSale === 'QUEUED' ? 'QUEUED' : 'OPEN');
+        const head: CatalogHead = {
+          ...priorHead, revision: current.revision + 1, saleState: state === 'PAUSED' ? 'PAUSED' : resume,
+          ...(state === 'PAUSED' ? { resumeState: resume } : {}),
+        };
+        return {
+          writes: [
+            put(head, currentRevision(current)),
+            put(publishedEvent(head), {
+              ConditionExpression: '#revision = :revision', ExpressionAttributeNames: { '#revision': 'revision' },
+              ExpressionAttributeValues: { ':revision': current.revision },
+            }),
+          ],
+          result: catalogEvent(head),
+          revision: head.revision,
+        };
+      });
+    },
+  };
+}

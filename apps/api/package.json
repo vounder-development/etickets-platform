@@ -5,12 +5,14 @@
   "dependencies": {
     "@eps/contracts": "workspace:*",
     "@eps/core": "workspace:*",
+    "@eps/dynamo": "workspace:*",
     "pdfkit": "^0.19.0",
     "qrcode": "1.5.4"
   },
   "devDependencies": {
     "@types/pdfkit": "^0.17.0",
-    "@types/qrcode": "^1.5.0"
+    "@types/qrcode": "^1.5.0",
+    "esbuild": "0.28.2"
   },
-  "scripts": { "typecheck": "tsc -p tsconfig.json" }
+  "scripts": { "typecheck": "tsc -p tsconfig.json", "build": "node scripts/build-lambda.mjs" }
 }

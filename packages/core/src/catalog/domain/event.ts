@@ -52,3 +52,12 @@ export function isPublishable(event: EventDetails): boolean {
     new Set(event.offers.map(offer => offer.offerId)).size === event.offers.length &&
     event.offers.every(offer => Number.isSafeInteger(offer.unitPriceMinor * offer.maxQuantity));
 }
+
+const genreAliases = new Map([
+  ['electronic', 'el'], ['hiphop', 'hh'], ['hip-hop', 'hh'], ['indie', 'rock'], ['dance', 'pop']
+]);
+
+export function normalizeGenre(value: string): string {
+  const folded = value.normalize('NFD').replace(/\p{Mark}/gu, '').trim().toLowerCase();
+  return genreAliases.get(folded) ?? folded;
+}

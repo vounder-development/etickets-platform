@@ -1,4 +1,4 @@
-import { isPublishable } from '../domain/event.ts';
+import { isPublishable, normalizeGenre } from '../domain/event.ts';
 import type { EventDetails, PublicEvent } from '../domain/event.ts';
 
 export interface EventQuery {
@@ -56,7 +56,7 @@ export function listEvents(repository: CatalogReadRepository, query: EventQuery)
   const matches = repository.listPublished().filter(event =>
     (!query.type || event.type === query.type) &&
     (!query.city || searchText(event.city) === searchText(query.city)) &&
-    (!query.genre || event.genres.some(genre => searchText(genre) === searchText(query.genre ?? ''))) &&
+    (!query.genre || event.genres.some(genre => normalizeGenre(genre) === normalizeGenre(query.genre ?? ''))) &&
     (!query.q || searchText([event.name, event.city, event.venue, ...event.lineup].join(' ')).includes(searchText(query.q))) &&
     (!query.from || Date.parse(event.endAt) >= Date.parse(query.from)) &&
     (!upperBound || Date.parse(event.startAt) <= upperBound)

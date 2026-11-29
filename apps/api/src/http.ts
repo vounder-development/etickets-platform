@@ -6,6 +6,7 @@ import { mayOperate } from '@eps/core/organizers/domain/staff';
 import type { LocalPlatform } from '../../../packages/bootstrap/src/local.ts';
 import type { LocalSession } from '../../../packages/bootstrap/src/local-sessions.ts';
 import { ticketPDF, ticketQR } from './documents.ts';
+import { apiHeaders, respondWithCatalog } from './public-catalog.ts';
 
 const paths = routeEntries.map(([id, route]) => ({
   id, route, match: new RegExp(`^/v1${route.path.replace(/\{(\w+)\}/g, '(?<$1>[a-zA-Z0-9_-]{1,128})')}$`)
@@ -16,6 +17,14 @@ const accepted = { accepted: true };
 
 export function createApi(platform: LocalPlatform, origin: string) {
   const { catalog, sessions, ticketing } = platform;
+  const publicCatalog = {
+    listEvents: platform.listEvents,
+    recommend: platform.recommend,
+    getEvent(id: string) {
+      const event = catalog.findPublished(id);
+      return event ? platform.publishable(event) : undefined;
+    }
+  };
   const checkoutRoutes = new Set<RouteId>(['reserve', 'replace', 'startOrder', 'retryPayment']);
   const recent = new Map<string, { start: number; count: number }>();
   const catalogMutations = new Map<string, { payload: string; result: unknown }>();
@@ -30,10 +39,11 @@ export function createApi(platform: LocalPlatform, origin: string) {
   }
 
   return async (request: Request): Promise<Response> => {
+    const catalogResponse = await respondWithCatalog(request, publicCatalog);
+    if (catalogResponse) return catalogResponse;
     const correlationId = randomUUID();
     const url = new URL(request.url);
-    const headers = new Headers({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-      'X-Correlation-Id': correlationId, 'X-Content-Type-Options': 'nosniff' });
+    const headers = apiHeaders(correlationId);
     const json = (body: unknown, status = 200) => Response.json(body, { status, headers });
     const redirect = (location: string) => {
       headers.set('Location', location);
@@ -103,13 +113,6 @@ export function createApi(platform: LocalPlatform, origin: string) {
       const rotate = () => headers.set('Set-Cookie', sessions.rotate(session()));
       let result: unknown;
       switch (id) {
-        case 'events': {
-          const { limit, ...filters } = getQuery<'events'>();
-          result = platform.listEvents({ ...filters, limit: limit ? Number(limit) : undefined });
-          break;
-        }
-        case 'event': result = platform.publishable(eventById()); break;
-        case 'recommend': result = platform.recommend(input<'recommend'>()); break;
         case 'session': result = { csrfToken: session().csrfToken }; break;
         case 'joinQueue': {
           limit(`join:${session().sessionId}`, 40, 60_000);

@@ -1,0 +1,222 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { createDynamoCatalog, DynamoCatalogError } from '../../packages/adapters/dynamo/src/catalog.ts';
+import { createDynamoCatalogReader, type DynamoCatalogOptions } from '../../packages/adapters/dynamo/src/catalog-read.ts';
+import type { EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
+
+function fixture(overrides: Partial<EventDetails> = {}): EventDetails {
+  return {
+    eventId: 'event-a', tenantId: 'tenant-a', slug: 'livada-din-brasov',
+    name: 'Livada din Brașov', type: 'FESTIVAL', city: 'Brașov', venue: 'Piața Centrală',
+    startAt: '2027-07-09T16:00:00+03:00', endAt: '2027-07-11T19:00:00Z', timeZone: 'Europe/Bucharest',
+    image: '/assets/test.webp', genres: ['el', 'Hip-Hop'], saleId: 'summer', saleState: 'QUEUED',
+    policy: { assignmentRequired: false, onlineCheckInRequired: false },
+    lineup: ['Trupa din Mureș'], schedule: [], access: ['Acces general'], description: 'Festival de vară.',
+    offers: [{
+      offerId: 'pass', version: 1, name: 'Abonament', accessType: 'STANDARD',
+      unitPriceMinor: 15900, maxQuantity: 4, capacity: 20, description: 'Toate zilele.',
+    }],
+    ...overrides,
+  };
+}
+
+function mutation(idempotencyKey: string, actorId = 'operator') {
+  return { idempotencyKey, actorId, reason: 'Verificare de contract' };
+}
+
+function failure(code: string) {
+  return (error: unknown) => error instanceof DynamoCatalogError && error.code === code;
+}
+
+type RecordedCommand = { constructor: { name: string }; input: Record<string, unknown> };
+
+function clientMock(respond: (command: RecordedCommand) => unknown) {
+  return { async send(command: RecordedCommand) { return respond(command); } } as unknown as DynamoCatalogOptions['client'];
+}
+
+test('public catalog uses indexed paging, waits for unprocessed reads and preserves index sort order', async () => {
+  const first = fixture();
+  const second = fixture({ eventId: 'event-b', slug: 'alta-livada', startAt: '2027-07-10T13:00:00Z' });
+  const third = fixture({ eventId: 'event-c', slug: 'ultima-livada', startAt: '2027-07-11T13:00:00Z' });
+  const key = (event: EventDetails) => ({ pk: `PUBLISHED#${event.eventId}`, sk: 'CURRENT' });
+  const published = (event: EventDetails) => ({ ...key(event), kind: 'PUBLISHED', event });
+  const index = (event: EventDetails) => ({ kind: 'PUBLIC', eventId: event.eventId });
+  const fromKey = { pk: 'PUBLIC#CITY#brasov', sk: 'START#2027-07-08T13:00:00.000Z#a' };
+  let queries = 0;
+  let batches = 0;
+  const client = clientMock(({ constructor, input }) => {
+    if (constructor.name === 'GetCommand') {
+      assert.deepEqual(input.Key, key(second));
+      return { Item: published(second) };
+    }
+    if (constructor.name === 'QueryCommand') {
+      assert.equal(input.TableName, 'catalog');
+      assert.equal(input.ConsistentRead, true);
+      assert.equal(input.KeyConditionExpression, '#pk = :pk AND #sk <= :to');
+      assert.match(String(input.FilterExpression), /#end >= :from.*contains\(#genres, :genre\).*contains\(#search, :search\)/);
+      assert.deepEqual(input.ExpressionAttributeValues, {
+        ':pk': 'PUBLIC#CITY#brasov', ':to': 'START#2027-07-11T23:59:59.999Z#\uffff',
+        ':from': Date.parse('2027-07-10'), ':city': 'brasov', ':genre': 'el', ':search': 'mures',
+      });
+      switch (++queries) {
+        case 1: {
+          assert.equal(input.ExclusiveStartKey, undefined);
+          return { LastEvaluatedKey: fromKey, Items: [] };
+        }
+        case 2: {
+          assert.deepEqual(input.ExclusiveStartKey, fromKey);
+          return { Items: [index(first), index(second), index(third)] };
+        }
+        case 3: {
+          assert.deepEqual(input.ExclusiveStartKey, { pk: 'PUBLIC#CITY#brasov', sk: 'START#2027-07-10T13:00:00.000Z#event-b' });
+          return { Items: [index(third)] };
+        }
+        default: assert.fail('unexpected Query');
+      }
+    }
+    assert.equal(constructor.name, 'BatchGetCommand');
+    const request = (input.RequestItems as Record<string, { Keys: unknown[] }>).catalog;
+    switch (++batches) {
+      case 1: {
+        assert.deepEqual(request.Keys, [key(first), key(second)]);
+        return { Responses: { catalog: [published(second)] }, UnprocessedKeys: { catalog: { Keys: [key(first)] } } };
+      }
+      case 2: {
+        assert.deepEqual(request.Keys, [key(first)]);
+        return { Responses: { catalog: [published(first)] } };
+      }
+      case 3: {
+        assert.deepEqual(request.Keys, [key(third)]);
+        return { Responses: { catalog: [published(third)] } };
+      }
+      default: assert.fail('unexpected BatchGet');
+    }
+  });
+  const reader = createDynamoCatalogReader({ tableName: 'catalog', client });
+  const filters = { city: 'Braşov', genre: 'Electronic', q: 'MUREȘ', from: '2027-07-10', to: '2027-07-11', limit: 2 };
+  const page = await reader.listPublished(filters);
+  assert.deepEqual(page, { items: [first, second], nextCursor: second.eventId });
+  assert.deepEqual(await reader.listPublished({ ...filters, cursor: page.nextCursor }), { items: [third] });
+});
+
+test('a draft commits its identity, tenant index, audit and replay record without publishing', async () => {
+  const sample = fixture();
+  const rows = new Map<string, unknown>();
+  const keyOf = ({ pk, sk }: { pk: string; sk: string }) => JSON.stringify([pk, sk]);
+  let writes = 0;
+  const client = clientMock(({ constructor, input }) => {
+    if (constructor.name === 'GetCommand') return { Item: rows.get(keyOf(input.Key as { pk: string; sk: string })) };
+    assert.equal(constructor.name, 'TransactWriteCommand');
+    writes++;
+    const transaction = input.TransactItems as {
+      Put: { Item: { pk: string; sk: string; kind: string; actorId?: string; reason?: string }; ConditionExpression?: string };
+    }[];
+    assert.equal(new Set(transaction.map(({ Put }) => keyOf(Put.Item))).size, transaction.length);
+    assert.deepEqual(transaction.map(({ Put }) => Put.Item.kind), ['IDEMPOTENCY', 'EVENT', 'ALIAS', 'TENANT', 'ALIAS', 'AUDIT']);
+    assert.ok(transaction.every(({ Put }) => Put.ConditionExpression));
+    const audit = transaction.at(-1)?.Put.Item;
+    assert.equal(audit?.actorId, 'operator');
+    assert.equal(audit?.reason, 'Verificare de contract');
+    for (const { Put } of transaction) rows.set(keyOf(Put.Item), Put.Item);
+    return {};
+  });
+  const catalog = createDynamoCatalog({ tableName: 'catalog', client });
+  assert.deepEqual(await catalog.saveDraft(sample, mutation('draft-0001')), sample);
+  assert.deepEqual(await catalog.saveDraft(structuredClone(sample), mutation('draft-0001')), sample);
+  await assert.rejects(catalog.saveDraft({ ...sample, name: 'Alt eveniment' }, mutation('draft-0001')), failure('IDEMPOTENCY_CONFLICT'));
+  assert.equal(await catalog.findPublished(sample.eventId), undefined);
+  assert.equal(await catalog.findPublished(sample.slug), undefined);
+  assert.equal(writes, 1);
+});
+
+const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
+
+test('DynamoDB Local enforces catalog transactions and public/tenant query contracts', { skip: !endpoint }, async t => {
+  const url = new URL(endpoint!);
+  assert.ok(url.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(url.hostname) &&
+    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash,
+  'EPS_DYNAMODB_TEST_ENDPOINT must be a loopback HTTP origin');
+  const require = createRequire(new URL('../../packages/adapters/dynamo/package.json', import.meta.url));
+  const { CreateTableCommand, DeleteTableCommand, DynamoDBClient, waitUntilTableExists } = require('@aws-sdk/client-dynamodb');
+  const { DynamoDBDocumentClient, GetCommand, QueryCommand } = require('@aws-sdk/lib-dynamodb');
+  const service = new DynamoDBClient({
+    endpoint: url.origin, region: 'eu-central-1',
+    credentials: { accessKeyId: 'catalogtest', secretAccessKey: 'catalog-test-local-only' },
+  });
+  const tableName = `eps-catalog-contract-${randomUUID()}`;
+  let tableCreated = false;
+  t.after(async () => {
+    try {
+      if (tableCreated) await service.send(new DeleteTableCommand({ TableName: tableName }));
+    } finally {
+      service.destroy();
+    }
+  });
+  await service.send(new CreateTableCommand({
+    TableName: tableName, BillingMode: 'PAY_PER_REQUEST',
+    KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }, { AttributeName: 'sk', KeyType: 'RANGE' }],
+    AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }, { AttributeName: 'sk', AttributeType: 'S' }],
+  }));
+  tableCreated = true;
+  await waitUntilTableExists({ client: service, maxWaitTime: 10, minDelay: 1 }, { TableName: tableName });
+  const client = DynamoDBDocumentClient.from(service, { marshallOptions: { removeUndefinedValues: true } });
+  const catalog = createDynamoCatalog({ tableName, client });
+  const reader = createDynamoCatalogReader({ tableName, client });
+  const published = fixture();
+  const oldSlug = 'old-livada';
+  await catalog.saveDraft({ ...published, slug: oldSlug }, mutation('initial-draft'));
+  assert.deepEqual(await reader.listPublished(), { items: [] });
+  assert.equal(await reader.findPublished(oldSlug), undefined);
+  assert.deepEqual(await catalog.listTenant('tenant-b'), { items: [] });
+  await assert.rejects(
+    catalog.publishDraft('tenant-b', published.eventId, mutation('other-publish', 'other-operator')), failure('NOT_FOUND'),
+  );
+  await catalog.saveDraft(published, mutation('updated-draft'));
+  const second = fixture({
+    eventId: 'event-b', tenantId: 'tenant-b', slug: oldSlug, startAt: '2027-07-10T13:00:00Z', name: 'A doua livadă',
+  });
+  await catalog.saveDraft(second, mutation('next-draft', 'other-operator'));
+  const racing = await Promise.allSettled(['event-c', 'event-d'].map(eventId =>
+    catalog.saveDraft(fixture({ eventId, slug: 'same-slug', tenantId: 'tenant-c' }), mutation(`save-${eventId}`))));
+  assert.equal(racing.filter(result => result.status === 'fulfilled').length, 1);
+  const rejected = racing.find(result => result.status === 'rejected');
+  assert.ok(rejected?.status === 'rejected' && failure('EVENT_CONFLICT')(rejected.reason));
+  assert.equal((await catalog.listTenant('tenant-c')).items.length, 1);
+  const racingPublish = await Promise.all([
+    catalog.publishDraft('tenant-a', published.eventId, mutation('initial-publication')),
+    catalog.publishDraft('tenant-a', published.eventId, mutation('initial-publication')),
+  ]);
+  assert.deepEqual(racingPublish, [published, published]);
+  await assert.rejects(catalog.saveDraft(published, mutation('post-release-draft')), failure('EVENT_CONFLICT'));
+  await assert.rejects(catalog.publishDraft('tenant-a', published.eventId, {
+    ...mutation('initial-publication'), reason: 'Alt motiv',
+  }), failure('IDEMPOTENCY_CONFLICT'));
+  await catalog.publishDraft('tenant-b', second.eventId, mutation('second-publication', 'other-operator'));
+  assert.deepEqual(await reader.findPublished(published.slug), published);
+  assert.deepEqual(await reader.findPublished(published.eventId), published);
+  const filters = {
+    type: 'FESTIVAL' as const, city: 'brasov', genre: 'electronic', q: 'Mures', from: '2027-07-10', to: '2027-07-10', limit: 1,
+  };
+  const firstPage = await reader.listPublished(filters);
+  assert.deepEqual(firstPage, { items: [published], nextCursor: published.eventId });
+  assert.deepEqual(await reader.listPublished({ ...filters, cursor: firstPage.nextCursor }), { items: [second] });
+  assert.deepEqual(await reader.listPublished({ genre: 'nonexistent' }), { items: [] });
+  assert.equal((await catalog.changeSaleState('tenant-a', published.eventId, 'PAUSED', mutation('pause-001'))).saleState, 'PAUSED');
+  assert.equal((await reader.findPublished(published.slug))?.saleState, 'PAUSED');
+  assert.equal((await catalog.changeSaleState('tenant-a', published.eventId, 'OPEN', mutation('resume-001'))).saleState, 'QUEUED');
+  assert.equal((await reader.listPublished({ city: 'BRASOV' })).items[0]?.saleState, 'QUEUED');
+  await assert.rejects(catalog.changeSaleState('tenant-a', published.eventId, 'PAUSED', mutation('resume-001')),
+    failure('IDEMPOTENCY_CONFLICT'));
+  const release = await client.send(new GetCommand({
+    TableName: tableName, Key: { pk: `EVENT#${published.eventId}`, sk: 'RELEASE#0000000003' }, ConsistentRead: true,
+  }));
+  assert.deepEqual(release.Item?.event, published);
+  const audit = await client.send(new QueryCommand({
+    TableName: tableName, KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': 'AUDIT#tenant-a' },
+  }));
+  const entries = audit.Items as { operation: string; actorId: string }[];
+  assert.deepEqual(entries.map(entry => entry.operation).sort(), ['PAUSE', 'PUBLISH', 'RESUME', 'SAVE_DRAFT', 'SAVE_DRAFT']);
+  assert.ok(entries.every(entry => entry.actorId === 'operator'));
+});

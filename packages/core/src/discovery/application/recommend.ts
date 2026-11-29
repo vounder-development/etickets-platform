@@ -1,3 +1,4 @@
+import { normalizeGenre } from '../../catalog/domain/event.ts';
 import type { PublicEvent } from '../../catalog/domain/event.ts';
 
 const budgetRules = {
@@ -5,8 +6,6 @@ const budgetRules = {
   BOGAT: { cap: 65_000, tiers: ['GOLDEN', 'STANDARD', 'DAY'] },
   UNLIMITED: { cap: Infinity, tiers: ['VIP', 'GOLDEN', 'STANDARD', 'DAY'] }
 } as const;
-
-const aliases: Record<string, string> = { electronic: 'el', hiphop: 'hh', 'hip-hop': 'hh', indie: 'rock', dance: 'pop' };
 
 export interface Preferences {
   genres: string[];
@@ -17,10 +16,10 @@ export interface Preferences {
 
 export function recommend(events: readonly PublicEvent[], preferences: Preferences) {
   const { quantity, budget } = preferences;
-  const genres = new Set(preferences.genres.map(genre => aliases[genre.toLowerCase()] ?? genre.toLowerCase()));
+  const genres = new Set(preferences.genres.map(normalizeGenre));
   const { cap, tiers } = budgetRules[budget];
   return events.flatMap(event => {
-    const matches = event.genres.filter(genre => genres.has(genre)).length;
+    const matches = new Set(event.genres.map(normalizeGenre).filter(genre => genres.has(genre))).size;
     if (event.type !== 'FESTIVAL' || !matches || !['OPEN', 'QUEUED'].includes(event.saleState)) return [];
     const offer = tiers.flatMap(tier => event.offers.filter(candidate =>
       candidate.accessType === tier && candidate.unitPriceMinor <= cap &&
