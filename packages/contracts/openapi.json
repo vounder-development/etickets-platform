@@ -180,10 +180,21 @@
                             "minLength": 1,
                             "maxLength": 250
                           },
+                          "datePrecision": {
+                            "type": "string",
+                            "enum": [
+                              "DAY"
+                            ]
+                          },
                           "image": {
                             "type": "string",
                             "maxLength": 500,
-                            "pattern": "^\\/assets\\/[\\w.-]+$"
+                            "pattern": "^(?:\\/assets\\/[\\w.-]+)?$"
+                          },
+                          "officialUrl": {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "format": "uri"
                           },
                           "genres": {
                             "maxItems": 20,
@@ -503,10 +514,21 @@
                       "minLength": 1,
                       "maxLength": 250
                     },
+                    "datePrecision": {
+                      "type": "string",
+                      "enum": [
+                        "DAY"
+                      ]
+                    },
                     "image": {
                       "type": "string",
                       "maxLength": 500,
-                      "pattern": "^\\/assets\\/[\\w.-]+$"
+                      "pattern": "^(?:\\/assets\\/[\\w.-]+)?$"
+                    },
+                    "officialUrl": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "format": "uri"
                     },
                     "genres": {
                       "maxItems": 20,
@@ -4865,10 +4887,21 @@
                     "minLength": 1,
                     "maxLength": 250
                   },
+                  "datePrecision": {
+                    "type": "string",
+                    "enum": [
+                      "DAY"
+                    ]
+                  },
                   "image": {
                     "type": "string",
                     "maxLength": 500,
-                    "pattern": "^\\/assets\\/[\\w.-]+$"
+                    "pattern": "^(?:\\/assets\\/[\\w.-]+)?$"
+                  },
+                  "officialUrl": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "format": "uri"
                   },
                   "genres": {
                     "maxItems": 20,
@@ -4970,7 +5003,6 @@
                     "maxLength": 3000
                   },
                   "offers": {
-                    "minItems": 1,
                     "maxItems": 25,
                     "type": "array",
                     "items": {
@@ -5229,10 +5261,21 @@
                       "minLength": 1,
                       "maxLength": 250
                     },
+                    "datePrecision": {
+                      "type": "string",
+                      "enum": [
+                        "DAY"
+                      ]
+                    },
                     "image": {
                       "type": "string",
                       "maxLength": 500,
-                      "pattern": "^\\/assets\\/[\\w.-]+$"
+                      "pattern": "^(?:\\/assets\\/[\\w.-]+)?$"
+                    },
+                    "officialUrl": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "format": "uri"
                     },
                     "genres": {
                       "maxItems": 20,
@@ -5588,10 +5631,21 @@
                       "minLength": 1,
                       "maxLength": 250
                     },
+                    "datePrecision": {
+                      "type": "string",
+                      "enum": [
+                        "DAY"
+                      ]
+                    },
                     "image": {
                       "type": "string",
                       "maxLength": 500,
-                      "pattern": "^\\/assets\\/[\\w.-]+$"
+                      "pattern": "^(?:\\/assets\\/[\\w.-]+)?$"
+                    },
+                    "officialUrl": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "format": "uri"
                     },
                     "genres": {
                       "maxItems": 20,

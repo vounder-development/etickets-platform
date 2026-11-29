@@ -41,7 +41,18 @@ make deploy
 
 `make bootstrap` creează backendul Terraform cu versionare S3 și criptare KMS, apoi îi migrează starea. `make deploy` verifică SSO, construiește frontendul și pachetul Lambda, aplică planul și verifică accesul HTTPS și refuzul accesului direct la origini.
 
-CloudFront folosește hostname-ul său implicit în acest increment. Rutele publice `/v1/events`, `/v1/events/{eventId}` și `/v1/discovery/recommendations` folosesc o funcție Lambda read-only, cu acces semnat de CloudFront și catalog persistent în DynamoDB. Tabela de producție pornește goală și primește doar evenimente publicate de organizatori. Adaptorul de publicare are contracte locale. Conectarea lui la autentificarea organizatorilor și stocul de producție sunt etapele următoare.
+CloudFront folosește hostname-ul său implicit în acest increment. Rutele publice `/v1/events`, `/v1/events/{eventId}` și `/v1/discovery/recommendations` folosesc o funcție Lambda read-only, cu acces semnat de CloudFront și catalog persistent în DynamoDB. Publicarea din conturile organizatorilor și stocul de producție sunt etapele următoare.
+
+## Program oficial în catalog
+
+Datele Nibiru și Beach, Please! din 2027 sunt în `catalog/`. Aceste intrări afișează programul și trimit către organizator pentru informații și bilete. Încărcarea de date este separată de planul Terraform și folosește tranzacțiile adaptorului DynamoDB.
+
+```sh
+make catalog-plan CATALOG_FILE=catalog/nibiru-2027.json
+make publish-catalog CATALOG_FILE=catalog/nibiru-2027.json
+```
+
+`catalog-plan` verifică manifestul și identitatea evenimentelor. `publish-catalog` folosește sesiunea SSO `vounder-prod` și permite reluarea importului pentru intrările identice.
 
 ## Starea livrării
 

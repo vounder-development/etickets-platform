@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { publishCatalog } from '../../apps/api/scripts/publish-catalog.ts';
+import type { EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
+
+const now = Date.parse('2026-11-29T12:00:00Z');
+
+function event(eventId: string, extra: Partial<EventDetails> = {}): EventDetails {
+  return {
+    eventId, slug: `${eventId}-festival`, tenantId: 'tenant', name: `Festival ${eventId}`, type: 'FESTIVAL',
+    city: 'Costinești', venue: 'Costinești', startAt: '2027-07-08T00:00:00+03:00',
+    endAt: '2027-07-12T00:00:00+03:00', datePrecision: 'DAY', timeZone: 'Europe/Bucharest',
+    image: '', officialUrl: 'https://www.beach-please.ro/', genres: [], saleId: `${eventId}-sale`, saleState: 'CLOSED',
+    policy: { assignmentRequired: false, onlineCheckInRequired: false },
+    lineup: [], schedule: [], access: [], description: 'Informații oficiale.', offers: [],
+    ...extra,
+  };
+}
+
+type Publisher = Parameters<typeof publishCatalog>[1]['catalog'];
+type Existing = NonNullable<Awaited<ReturnType<Publisher['inspectEvent']>>>;
+
+function fakePublisher(previous: Existing[] = []) {
+  const reads: string[] = [];
+  const writes: string[] = [];
+  const requests: { reason: string; idempotencyKey: string }[] = [];
+  const entries = new Map(previous.map(row => [row.event.eventId, row]));
+  const catalog: Publisher = {
+    async inspectEvent(reference) {
+      reads.push(reference);
+      return entries.get(reference) ?? [...entries.values()].find(row => row.event.slug === reference);
+    },
+    async saveDraft(candidate, mutation, options) {
+      assert.deepEqual(options, { createOnly: true });
+      assert.equal(entries.has(candidate.eventId), false);
+      writes.push(`draft:${candidate.eventId}`);
+      requests.push(mutation);
+      entries.set(candidate.eventId, { state: 'DRAFT', event: candidate });
+      return candidate;
+    },
+    async publishDraft(tenant, id, mutation, expected) {
+      const row = entries.get(id);
+      assert.ok(row?.state === 'DRAFT' && row.event.tenantId === tenant);
+      assert.deepEqual(expected, row.event);
+      writes.push(`publish:${id}`);
+      requests.push(mutation);
+      entries.set(id, { ...row, state: 'PUBLISHED' });
+      return row.event;
+    },
+  };
+  return { catalog, reads, writes, requests };
+}
+
+const context = { actorId: 'caller', now, log: () => {} };
+
+test('catalog import validates all rows and shared slug/ID namespace before reading or writing', async () => {
+  const { catalog, reads, writes } = fakePublisher();
+  const valid = event('sample');
+  const invalid = [
+    event('unsafe-url', { officialUrl: 'https://beach-please.ro.attacker.invalid/' }),
+    event('active-sale', { saleState: 'OPEN' }),
+    event('started', { startAt: '2026-11-29T11:00:00Z' }),
+    event('slug-collision', { slug: 'sample' }),
+  ];
+  await assert.rejects(
+    publishCatalog([valid, ...invalid], { catalog, ...context, mode: 'apply' }),
+    /Import invalid \(4\)/,
+  );
+  assert.deepEqual(reads, []);
+  assert.deepEqual(writes, []);
+});
+
+test('a reserved foreign draft alias blocks the entire import', async () => {
+  const first = event('new');
+  const second = event('conflict');
+  const { catalog, writes } = fakePublisher([{
+    state: 'DRAFT', event: event('foreign', { tenantId: 'another-tenant', slug: second.slug }),
+  }]);
+  await assert.rejects(
+    publishCatalog([first, second], { catalog, ...context, mode: 'apply' }),
+    /Conflicte în catalog \(1\).*conflict/s,
+  );
+  assert.deepEqual(writes, []);
+});
+
+test('plan is read-only and apply resumes exact drafts and skips previously published events', async () => {
+  const first = event('draft');
+  const second = event('published');
+  const third = event('new', { officialUrl: 'https://nibiru.net/organizare?campaign=summer' });
+  const { catalog, writes, requests } = fakePublisher([
+    { state: 'DRAFT', event: first }, { state: 'PUBLISHED', event: second },
+  ]);
+  const input = [first, second, third];
+  const counts = { CREATE: 1, RESUME: 1, SKIP: 1 };
+  assert.deepEqual(await publishCatalog(input, { catalog, ...context, mode: 'plan' }), counts);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(await publishCatalog(input, { catalog, ...context, mode: 'apply' }), counts);
+  assert.deepEqual(writes, ['publish:draft', 'draft:new', 'publish:new']);
+  assert.match(requests[1]?.idempotencyKey ?? '', /^catalog-import:draft:[0-9a-f]{64}$/);
+  assert.match(requests[2]?.idempotencyKey ?? '', /^catalog-import:publish:[0-9a-f]{64}$/);
+  assert.equal(requests[2]?.reason, 'Import informativ din sursa oficială https://nibiru.net/organizare');
+  assert.deepEqual(await publishCatalog(input, { catalog, ...context, mode: 'apply' }), { CREATE: 0, RESUME: 0, SKIP: 3 });
+  assert.equal(writes.length, 3);
+});

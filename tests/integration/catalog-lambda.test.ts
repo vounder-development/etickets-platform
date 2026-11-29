@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { catalogHandler } from '../../apps/api/src/catalog-lambda.ts';
 import { createLocalCatalog, listEvents } from '../../packages/core/src/catalog/application/catalog.ts';
+import { isPublishable, type EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
 import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
 import { createProductionCatalog } from '../../packages/bootstrap/src/aws-catalog.ts';
 
@@ -53,4 +54,34 @@ test('Sheii accepts a base64 Function URL body and excludes sales without produc
   assert.deepEqual(JSON.parse(result.body), []);
   const invalid = await handler({ ...event, body: 'eA==' });
   assert.equal(invalid.statusCode, 400);
+});
+
+test('official programme entries publish without inventing an EPS offer', async () => {
+  const event: EventDetails = {
+    ...demoEvents[0],
+    eventId: 'official-2027',
+    image: '',
+    officialUrl: 'https://nibiru.net/event/galaxia-2027',
+    datePrecision: 'DAY',
+    saleState: 'CLOSED',
+    offers: []
+  };
+  assert.equal(isPublishable(event), true);
+  assert.equal(isPublishable({ ...event, officialUrl: 'http://nibiru.net/event/galaxia-2027' }), false);
+  assert.equal(isPublishable({ ...event, officialUrl: 'https://user@nibiru.net/event/galaxia-2027' }), false);
+  assert.equal(isPublishable({ ...event, officialUrl: undefined }), false);
+  assert.equal(isPublishable({ ...event, saleState: 'OPEN' }), false);
+  assert.equal(isPublishable({ ...event, offers: demoEvents[0].offers }), false);
+
+  const handler = catalogHandler(createProductionCatalog({
+    async listPublished() { return { items: [event] }; },
+    async findPublished() { return event; }
+  }));
+  const result = await handler({ httpMethod: 'GET', path: '/v1/events/official-2027' });
+  assert.equal(result.statusCode, 200);
+  const detail = JSON.parse(result.body);
+  assert.equal(detail.officialUrl, event.officialUrl);
+  assert.equal(detail.datePrecision, 'DAY');
+  assert.deepEqual(detail.offers, []);
+  assert.equal(detail.saleState, 'CLOSED');
 });

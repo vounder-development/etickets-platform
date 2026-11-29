@@ -18,7 +18,8 @@ const offer = z.strictObject({
 });
 const event = z.strictObject({
   eventId: id, slug: id, name: text, type, city: text, venue: text, startAt: instant, endAt: instant,
-  timeZone: text, image: z.string().max(500).regex(/^\/assets\/[\w.-]+$/), genres: z.array(text).max(20),
+  timeZone: text, datePrecision: z.literal('DAY').optional(), image: z.string().max(500).regex(/^(?:\/assets\/[\w.-]+)?$/),
+  officialUrl: z.url({ protocol: /^https$/ }).max(2048).optional(), genres: z.array(text).max(20),
   saleId: id, saleState, saleOpensAt: instant.optional(), policy,
   lineup: z.array(text).max(150), schedule: z.array(z.strictObject({ artist: text, stage: text, startsAt: instant })).max(150),
   access: z.array(text).max(30), description: z.string().max(3000)
@@ -128,7 +129,11 @@ export const routes = {
   resend: { method: 'POST', path: '/orders/{orderId}/notifications/resend', action: true, status: 202, body: empty, response: ok },
   adminEvents: { method: 'GET', path: '/admin/events', session: true, response: z.array(anyObject) },
   draft: { method: 'POST', path: '/admin/events', action: true, status: 201, body: event.extend({
-    offers: z.array(offer.extend({ capacity: money })).min(1).max(25), reason: text
+    offers: z.array(offer.extend({ capacity: money })).max(25), reason: text
+  }).refine(value => value.officialUrl
+    ? value.offers.length === 0 && value.saleState === 'CLOSED' && value.saleOpensAt === undefined
+    : value.offers.length > 0 && value.image.length > 0, {
+    message: 'Evenimentele cu bilete EPS au nevoie de imagine și ofertă. Listele informative folosesc sursa oficială.',
   }), response: anyObject },
   publish: { method: 'POST', path: '/admin/events/{eventId}/publish', action: true,
     body: z.strictObject({ reason: text }), response: publicEvent },

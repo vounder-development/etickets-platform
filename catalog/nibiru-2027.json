@@ -1,0 +1,2752 @@
+[
+  {
+    "eventId": "bdlp-nibiru-beer-garden-24-iunie-2027",
+    "slug": "bdlp-nibiru-beer-garden-24-iunie-2027",
+    "tenantId": "nibiru",
+    "name": "BDLP @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-06-24T19:00:00Z",
+    "endAt": "2027-06-24T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/bdlp-nibiru-beer-garden-24-iunie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "bdlp-nibiru-beer-garden-24-iunie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "BDLP"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "irina-rimes-nibiru-center-stage-2027-06-24",
+    "slug": "irina-rimes-nibiru-center-stage-2027-06-24",
+    "tenantId": "nibiru",
+    "name": "Irina Rimes @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-06-24T19:00:00Z",
+    "endAt": "2027-06-24T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/irina-rimes-nibiru-center-stage-2027-06-24",
+    "image": "",
+    "genres": [],
+    "saleId": "irina-rimes-nibiru-center-stage-2027-06-24-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Irina Rimes"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "luis-gabriel-beraria-nibiru-25-iunie-2027",
+    "slug": "luis-gabriel-beraria-nibiru-25-iunie-2027",
+    "tenantId": "nibiru",
+    "name": "Luis Gabriel @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-06-25T19:00:00Z",
+    "endAt": "2027-06-25T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/luis-gabriel-beraria-nibiru-25-iunie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "luis-gabriel-beraria-nibiru-25-iunie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Luis Gabriel"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "iuly-neamtu-nibiru-beer-garden-26-iunie-2027",
+    "slug": "iuly-neamtu-nibiru-beer-garden-26-iunie-2027",
+    "tenantId": "nibiru",
+    "name": "Iuly Neamțu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-06-26T19:00:00Z",
+    "endAt": "2027-06-26T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/iuly-neamtu-nibiru-beer-garden-26-iunie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "iuly-neamtu-nibiru-beer-garden-26-iunie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Iuly Neamțu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "alex-velea-nibiru-center-stage-2027-06-27",
+    "slug": "alex-velea-nibiru-center-stage-2027-06-27",
+    "tenantId": "nibiru",
+    "name": "Alex Velea @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-06-27T19:00:00Z",
+    "endAt": "2027-06-27T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/alex-velea-nibiru-center-stage-2027-06-27",
+    "image": "",
+    "genres": [],
+    "saleId": "alex-velea-nibiru-center-stage-2027-06-27-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alex Velea"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "tzanca-uraganu-nibiru-beer-garden-27-iunie-2027",
+    "slug": "tzanca-uraganu-nibiru-beer-garden-27-iunie-2027",
+    "tenantId": "nibiru",
+    "name": "Tzancă Uraganu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-06-27T19:00:00Z",
+    "endAt": "2027-06-27T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/tzanca-uraganu-nibiru-beer-garden-27-iunie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "tzanca-uraganu-nibiru-beer-garden-27-iunie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Tzancă Uraganu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "smiley-nibiru-center-stage-2027-06-28",
+    "slug": "smiley-nibiru-center-stage-2027-06-28",
+    "tenantId": "nibiru",
+    "name": "Smiley @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-06-28T19:00:00Z",
+    "endAt": "2027-06-28T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/smiley-nibiru-center-stage-2027-06-28",
+    "image": "",
+    "genres": [],
+    "saleId": "smiley-nibiru-center-stage-2027-06-28-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Smiley"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "leo-de-la-rosiori-balkan-fire-29-iunie-2027",
+    "slug": "leo-de-la-rosiori-balkan-fire-29-iunie-2027",
+    "tenantId": "nibiru",
+    "name": "Leo de la Roșiori @ Balkan Fire",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Arena",
+    "startAt": "2027-06-29T17:00:00Z",
+    "endAt": "2027-06-30T00:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/leo-de-la-rosiori-balkan-fire-29-iunie-2027",
+    "image": "",
+    "genres": [
+      "manele"
+    ],
+    "saleId": "leo-de-la-rosiori-balkan-fire-29-iunie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Leo de la Roșiori"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "theo-rose-nibiru-center-stage-2027-06-30",
+    "slug": "theo-rose-nibiru-center-stage-2027-06-30",
+    "tenantId": "nibiru",
+    "name": "Theo Rose @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-06-30T19:00:00Z",
+    "endAt": "2027-06-30T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/theo-rose-nibiru-center-stage-2027-06-30",
+    "image": "",
+    "genres": [],
+    "saleId": "theo-rose-nibiru-center-stage-2027-06-30-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Theo Rose"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "irina-rimes-nibiru-center-stage-2027-07-01",
+    "slug": "irina-rimes-nibiru-center-stage-2027-07-01",
+    "tenantId": "nibiru",
+    "name": "Irina Rimes @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-07-01T19:00:00Z",
+    "endAt": "2027-07-01T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/irina-rimes-nibiru-center-stage-2027-07-01",
+    "image": "",
+    "genres": [],
+    "saleId": "irina-rimes-nibiru-center-stage-2027-07-01-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Irina Rimes"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "luis-gabriel-nibiru-beer-garden-1-iulie-2027",
+    "slug": "luis-gabriel-nibiru-beer-garden-1-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "Luis Gabriel @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-01T19:00:00Z",
+    "endAt": "2027-07-01T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/luis-gabriel-nibiru-beer-garden-1-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "luis-gabriel-nibiru-beer-garden-1-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Luis Gabriel"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "tzanca-uraganu-nibiru-beer-garden-2-iulie-2027",
+    "slug": "tzanca-uraganu-nibiru-beer-garden-2-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "Tzancă Uraganu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-02T19:00:00Z",
+    "endAt": "2027-07-02T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/tzanca-uraganu-nibiru-beer-garden-2-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "tzanca-uraganu-nibiru-beer-garden-2-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Tzancă Uraganu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "alex-velea-nibiru-center-stage-2027-07-04",
+    "slug": "alex-velea-nibiru-center-stage-2027-07-04",
+    "tenantId": "nibiru",
+    "name": "Alex Velea @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-07-04T19:00:00Z",
+    "endAt": "2027-07-04T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/alex-velea-nibiru-center-stage-2027-07-04",
+    "image": "",
+    "genres": [],
+    "saleId": "alex-velea-nibiru-center-stage-2027-07-04-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alex Velea"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "bdlp-nibiru-beer-garden-4-iulie-2027",
+    "slug": "bdlp-nibiru-beer-garden-4-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "BDLP @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-04T19:00:00Z",
+    "endAt": "2027-07-04T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/bdlp-nibiru-beer-garden-4-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "bdlp-nibiru-beer-garden-4-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "BDLP"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "iuly-neamtu-nibiru-beer-garden-4-iulie-2027",
+    "slug": "iuly-neamtu-nibiru-beer-garden-4-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "Iuly Neamțu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-04T19:00:00Z",
+    "endAt": "2027-07-04T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/iuly-neamtu-nibiru-beer-garden-4-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "iuly-neamtu-nibiru-beer-garden-4-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Iuly Neamțu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "smiley-nibiru-center-stage-2027-07-05",
+    "slug": "smiley-nibiru-center-stage-2027-07-05",
+    "tenantId": "nibiru",
+    "name": "Smiley @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-07-05T19:00:00Z",
+    "endAt": "2027-07-05T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/smiley-nibiru-center-stage-2027-07-05",
+    "image": "",
+    "genres": [],
+    "saleId": "smiley-nibiru-center-stage-2027-07-05-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Smiley"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "theo-rose-nibiru-center-stage-2027-07-14",
+    "slug": "theo-rose-nibiru-center-stage-2027-07-14",
+    "tenantId": "nibiru",
+    "name": "Theo Rose @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-07-14T19:00:00Z",
+    "endAt": "2027-07-14T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/theo-rose-nibiru-center-stage-2027-07-14",
+    "image": "",
+    "genres": [],
+    "saleId": "theo-rose-nibiru-center-stage-2027-07-14-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Theo Rose"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "tzanca-uraganu-nibiru-beer-garden-14-iulie-2027",
+    "slug": "tzanca-uraganu-nibiru-beer-garden-14-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "Tzancă Uraganu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-14T19:00:00Z",
+    "endAt": "2027-07-14T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/tzanca-uraganu-nibiru-beer-garden-14-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "tzanca-uraganu-nibiru-beer-garden-14-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Tzancă Uraganu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "galaxia-2027",
+    "slug": "galaxia-2027",
+    "tenantId": "nibiru",
+    "name": "Galaxia Festival 2027",
+    "type": "FESTIVAL",
+    "city": "Costinești",
+    "venue": "Nibiru Arena",
+    "startAt": "2027-07-14T21:00:00Z",
+    "endAt": "2027-07-18T20:59:59Z",
+    "timeZone": "Europe/Bucharest",
+    "datePrecision": "DAY",
+    "officialUrl": "https://nibiru.net/event/galaxia-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "galaxia-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Becky G",
+      "Lucenzo"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "Festival de muzică la Nibiru Arena.",
+    "offers": []
+  },
+  {
+    "eventId": "irina-rimes-nibiru-center-stage-2027-07-15",
+    "slug": "irina-rimes-nibiru-center-stage-2027-07-15",
+    "tenantId": "nibiru",
+    "name": "Irina Rimes @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-07-15T19:00:00Z",
+    "endAt": "2027-07-15T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/irina-rimes-nibiru-center-stage-2027-07-15",
+    "image": "",
+    "genres": [],
+    "saleId": "irina-rimes-nibiru-center-stage-2027-07-15-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Irina Rimes"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "iuly-neamtu-nibiru-beer-garden-15-iulie-2027",
+    "slug": "iuly-neamtu-nibiru-beer-garden-15-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "Iuly Neamțu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-15T19:00:00Z",
+    "endAt": "2027-07-15T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/iuly-neamtu-nibiru-beer-garden-15-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "iuly-neamtu-nibiru-beer-garden-15-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Iuly Neamțu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "bdlp-nibiru-beer-garden-16-iulie-2027",
+    "slug": "bdlp-nibiru-beer-garden-16-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "BDLP @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-16T19:00:00Z",
+    "endAt": "2027-07-16T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/bdlp-nibiru-beer-garden-16-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "bdlp-nibiru-beer-garden-16-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "BDLP"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "costel-biju-beraria-nibiru-16-iulie-2027",
+    "slug": "costel-biju-beraria-nibiru-16-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "Costel Biju @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-16T19:00:00Z",
+    "endAt": "2027-07-16T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/costel-biju-beraria-nibiru-16-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "costel-biju-beraria-nibiru-16-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Costel Biju"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "alex-velea-nibiru-center-stage-2027-07-18",
+    "slug": "alex-velea-nibiru-center-stage-2027-07-18",
+    "tenantId": "nibiru",
+    "name": "Alex Velea @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-07-18T19:00:00Z",
+    "endAt": "2027-07-18T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/alex-velea-nibiru-center-stage-2027-07-18",
+    "image": "",
+    "genres": [],
+    "saleId": "alex-velea-nibiru-center-stage-2027-07-18-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alex Velea"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "alex-botea-nibiru-beer-garden-19-iulie-2027",
+    "slug": "alex-botea-nibiru-beer-garden-19-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "Alex Botea @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-19T19:00:00Z",
+    "endAt": "2027-07-19T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/alex-botea-nibiru-beer-garden-19-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "alex-botea-nibiru-beer-garden-19-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alex Botea"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "smiley-nibiru-center-stage-2027-07-19",
+    "slug": "smiley-nibiru-center-stage-2027-07-19",
+    "tenantId": "nibiru",
+    "name": "Smiley @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-07-19T19:00:00Z",
+    "endAt": "2027-07-19T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/smiley-nibiru-center-stage-2027-07-19",
+    "image": "",
+    "genres": [],
+    "saleId": "smiley-nibiru-center-stage-2027-07-19-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Smiley"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "luis-gabriel-beraria-nibiru-20-iulie-2027",
+    "slug": "luis-gabriel-beraria-nibiru-20-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "Luis Gabriel @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-20T19:00:00Z",
+    "endAt": "2027-07-20T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/luis-gabriel-beraria-nibiru-20-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "luis-gabriel-beraria-nibiru-20-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Luis Gabriel"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "theo-rose-nibiru-center-stage-2027-07-21",
+    "slug": "theo-rose-nibiru-center-stage-2027-07-21",
+    "tenantId": "nibiru",
+    "name": "Theo Rose @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-07-21T19:00:00Z",
+    "endAt": "2027-07-21T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/theo-rose-nibiru-center-stage-2027-07-21",
+    "image": "",
+    "genres": [],
+    "saleId": "theo-rose-nibiru-center-stage-2027-07-21-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Theo Rose"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "nebulax-2027",
+    "slug": "nebulax-2027",
+    "tenantId": "nibiru",
+    "name": "Nebula X Festival 2027",
+    "type": "FESTIVAL",
+    "city": "Costinești",
+    "venue": "Nibiru Arena",
+    "startAt": "2027-07-21T21:00:00Z",
+    "endAt": "2027-07-25T20:59:59Z",
+    "timeZone": "Europe/Bucharest",
+    "datePrecision": "DAY",
+    "officialUrl": "https://nibiru.net/event/nebulax-2027",
+    "image": "",
+    "genres": [
+      "el",
+      "techno",
+      "house"
+    ],
+    "saleId": "nebulax-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [],
+    "schedule": [],
+    "access": [],
+    "description": "Festival de muzică electronică, de la EDM la techno și house.",
+    "offers": []
+  },
+  {
+    "eventId": "bdlp-nibiru-beer-garden-22-iulie-2027",
+    "slug": "bdlp-nibiru-beer-garden-22-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "BDLP @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-22T19:00:00Z",
+    "endAt": "2027-07-22T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/bdlp-nibiru-beer-garden-22-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "bdlp-nibiru-beer-garden-22-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "BDLP"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "irina-rimes-nibiru-center-stage-2027-07-22",
+    "slug": "irina-rimes-nibiru-center-stage-2027-07-22",
+    "tenantId": "nibiru",
+    "name": "Irina Rimes @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-07-22T19:00:00Z",
+    "endAt": "2027-07-22T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/irina-rimes-nibiru-center-stage-2027-07-22",
+    "image": "",
+    "genres": [],
+    "saleId": "irina-rimes-nibiru-center-stage-2027-07-22-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Irina Rimes"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "iuly-neamtu-nibiru-beer-garden-23-iulie-2027",
+    "slug": "iuly-neamtu-nibiru-beer-garden-23-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "Iuly Neamțu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-23T19:00:00Z",
+    "endAt": "2027-07-23T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/iuly-neamtu-nibiru-beer-garden-23-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "iuly-neamtu-nibiru-beer-garden-23-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Iuly Neamțu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "costel-biju-beraria-nibiru-24-iulie-2027",
+    "slug": "costel-biju-beraria-nibiru-24-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "Costel Biju @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-24T19:00:00Z",
+    "endAt": "2027-07-24T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/costel-biju-beraria-nibiru-24-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "costel-biju-beraria-nibiru-24-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Costel Biju"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "alex-velea-nibiru-center-stage-2027-07-25",
+    "slug": "alex-velea-nibiru-center-stage-2027-07-25",
+    "tenantId": "nibiru",
+    "name": "Alex Velea @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-07-25T19:00:00Z",
+    "endAt": "2027-07-25T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/alex-velea-nibiru-center-stage-2027-07-25",
+    "image": "",
+    "genres": [],
+    "saleId": "alex-velea-nibiru-center-stage-2027-07-25-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alex Velea"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "smiley-nibiru-center-stage-2027-07-26",
+    "slug": "smiley-nibiru-center-stage-2027-07-26",
+    "tenantId": "nibiru",
+    "name": "Smiley @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-07-26T19:00:00Z",
+    "endAt": "2027-07-26T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/smiley-nibiru-center-stage-2027-07-26",
+    "image": "",
+    "genres": [],
+    "saleId": "smiley-nibiru-center-stage-2027-07-26-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Smiley"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "tzanca-uraganu-nibiru-beer-garden-26-iulie-2027",
+    "slug": "tzanca-uraganu-nibiru-beer-garden-26-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "Tzancă Uraganu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-26T19:00:00Z",
+    "endAt": "2027-07-26T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/tzanca-uraganu-nibiru-beer-garden-26-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "tzanca-uraganu-nibiru-beer-garden-26-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Tzancă Uraganu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "bdlp-nibiru-beer-garden-27-iulie-2027",
+    "slug": "bdlp-nibiru-beer-garden-27-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "BDLP @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-27T19:00:00Z",
+    "endAt": "2027-07-27T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/bdlp-nibiru-beer-garden-27-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "bdlp-nibiru-beer-garden-27-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "BDLP"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "luis-gabriel-nibiru-beer-garden-28-iulie-2027",
+    "slug": "luis-gabriel-nibiru-beer-garden-28-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "Luis Gabriel @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-28T19:00:00Z",
+    "endAt": "2027-07-28T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/luis-gabriel-nibiru-beer-garden-28-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "luis-gabriel-nibiru-beer-garden-28-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Luis Gabriel"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "theo-rose-nibiru-center-stage-2027-07-28",
+    "slug": "theo-rose-nibiru-center-stage-2027-07-28",
+    "tenantId": "nibiru",
+    "name": "Theo Rose @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-07-28T19:00:00Z",
+    "endAt": "2027-07-28T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/theo-rose-nibiru-center-stage-2027-07-28",
+    "image": "",
+    "genres": [],
+    "saleId": "theo-rose-nibiru-center-stage-2027-07-28-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Theo Rose"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "irina-rimes-nibiru-center-stage-2027-07-29",
+    "slug": "irina-rimes-nibiru-center-stage-2027-07-29",
+    "tenantId": "nibiru",
+    "name": "Irina Rimes @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-07-29T19:00:00Z",
+    "endAt": "2027-07-29T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/irina-rimes-nibiru-center-stage-2027-07-29",
+    "image": "",
+    "genres": [],
+    "saleId": "irina-rimes-nibiru-center-stage-2027-07-29-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Irina Rimes"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "leo-de-la-rosiori-balkan-fire-30-iulie-2027",
+    "slug": "leo-de-la-rosiori-balkan-fire-30-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "Leo de la Roșiori @ Balkan Fire",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Arena",
+    "startAt": "2027-07-30T17:00:00Z",
+    "endAt": "2027-07-31T00:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/leo-de-la-rosiori-balkan-fire-30-iulie-2027",
+    "image": "",
+    "genres": [
+      "manele"
+    ],
+    "saleId": "leo-de-la-rosiori-balkan-fire-30-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Leo de la Roșiori"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "iuly-neamtu-nibiru-beer-garden-30-iulie-2027",
+    "slug": "iuly-neamtu-nibiru-beer-garden-30-iulie-2027",
+    "tenantId": "nibiru",
+    "name": "Iuly Neamțu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-07-30T19:00:00Z",
+    "endAt": "2027-07-30T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/iuly-neamtu-nibiru-beer-garden-30-iulie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "iuly-neamtu-nibiru-beer-garden-30-iulie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Iuly Neamțu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "rock-days-2027",
+    "slug": "rock-days-2027",
+    "tenantId": "nibiru",
+    "name": "Rock Days 2027",
+    "type": "FESTIVAL",
+    "city": "Costinești",
+    "venue": "Nibiru Arena",
+    "startAt": "2027-07-30T21:00:00Z",
+    "endAt": "2027-08-01T20:59:59Z",
+    "timeZone": "Europe/Bucharest",
+    "datePrecision": "DAY",
+    "officialUrl": "https://nibiru.net/event/rock-days-2027",
+    "image": "",
+    "genres": [
+      "rock"
+    ],
+    "saleId": "rock-days-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Europe",
+      "Alternosfera",
+      "Bosquito",
+      "Cargo",
+      "IRIS",
+      "PHOENIX",
+      "VITA DE VIE"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "Festival de muzică rock la Nibiru Arena.",
+    "offers": []
+  },
+  {
+    "eventId": "alex-velea-nibiru-center-stage-2027-08-01",
+    "slug": "alex-velea-nibiru-center-stage-2027-08-01",
+    "tenantId": "nibiru",
+    "name": "Alex Velea @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-01T19:00:00Z",
+    "endAt": "2027-08-01T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/alex-velea-nibiru-center-stage-2027-08-01",
+    "image": "",
+    "genres": [],
+    "saleId": "alex-velea-nibiru-center-stage-2027-08-01-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alex Velea"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "tzanca-uraganu-nibiru-beer-garden-1-august-2027",
+    "slug": "tzanca-uraganu-nibiru-beer-garden-1-august-2027",
+    "tenantId": "nibiru",
+    "name": "Tzancă Uraganu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-01T19:00:00Z",
+    "endAt": "2027-08-01T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/tzanca-uraganu-nibiru-beer-garden-1-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "tzanca-uraganu-nibiru-beer-garden-1-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Tzancă Uraganu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "alex-botea-nibiru-beer-garden-2-august-2027",
+    "slug": "alex-botea-nibiru-beer-garden-2-august-2027",
+    "tenantId": "nibiru",
+    "name": "Alex Botea @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-02T19:00:00Z",
+    "endAt": "2027-08-02T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/alex-botea-nibiru-beer-garden-2-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "alex-botea-nibiru-beer-garden-2-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alex Botea"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "bdlp-nibiru-beer-garden-2-august-2027",
+    "slug": "bdlp-nibiru-beer-garden-2-august-2027",
+    "tenantId": "nibiru",
+    "name": "BDLP @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-02T19:00:00Z",
+    "endAt": "2027-08-02T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/bdlp-nibiru-beer-garden-2-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "bdlp-nibiru-beer-garden-2-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "BDLP"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "smiley-nibiru-center-stage-2027-08-02",
+    "slug": "smiley-nibiru-center-stage-2027-08-02",
+    "tenantId": "nibiru",
+    "name": "Smiley @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-02T19:00:00Z",
+    "endAt": "2027-08-02T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/smiley-nibiru-center-stage-2027-08-02",
+    "image": "",
+    "genres": [],
+    "saleId": "smiley-nibiru-center-stage-2027-08-02-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Smiley"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "iuly-neamtu-nibiru-beer-garden-3-august-2027",
+    "slug": "iuly-neamtu-nibiru-beer-garden-3-august-2027",
+    "tenantId": "nibiru",
+    "name": "Iuly Neamțu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-03T19:00:00Z",
+    "endAt": "2027-08-03T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/iuly-neamtu-nibiru-beer-garden-3-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "iuly-neamtu-nibiru-beer-garden-3-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Iuly Neamțu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "luis-gabriel-beraria-nibiru-4-august-2027",
+    "slug": "luis-gabriel-beraria-nibiru-4-august-2027",
+    "tenantId": "nibiru",
+    "name": "Luis Gabriel @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-04T19:00:00Z",
+    "endAt": "2027-08-04T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/luis-gabriel-beraria-nibiru-4-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "luis-gabriel-beraria-nibiru-4-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Luis Gabriel"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "theo-rose-nibiru-center-stage-2027-08-04",
+    "slug": "theo-rose-nibiru-center-stage-2027-08-04",
+    "tenantId": "nibiru",
+    "name": "Theo Rose @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-04T19:00:00Z",
+    "endAt": "2027-08-04T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/theo-rose-nibiru-center-stage-2027-08-04",
+    "image": "",
+    "genres": [],
+    "saleId": "theo-rose-nibiru-center-stage-2027-08-04-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Theo Rose"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "irina-rimes-nibiru-center-stage-2027-08-05",
+    "slug": "irina-rimes-nibiru-center-stage-2027-08-05",
+    "tenantId": "nibiru",
+    "name": "Irina Rimes @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-05T19:00:00Z",
+    "endAt": "2027-08-05T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/irina-rimes-nibiru-center-stage-2027-08-05",
+    "image": "",
+    "genres": [],
+    "saleId": "irina-rimes-nibiru-center-stage-2027-08-05-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Irina Rimes"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "kpop-days-2027",
+    "slug": "kpop-days-2027",
+    "tenantId": "nibiru",
+    "name": "K-Pop Days 2027",
+    "type": "FESTIVAL",
+    "city": "Costinești",
+    "venue": "Nibiru Arena",
+    "startAt": "2027-08-05T21:00:00Z",
+    "endAt": "2027-08-08T20:59:59Z",
+    "timeZone": "Europe/Bucharest",
+    "datePrecision": "DAY",
+    "officialUrl": "https://nibiru.net/event/kpop-days-2027",
+    "image": "",
+    "genres": [
+      "k-pop"
+    ],
+    "saleId": "kpop-days-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [],
+    "schedule": [],
+    "access": [],
+    "description": "Festival dedicat muzicii și culturii K-pop.",
+    "offers": []
+  },
+  {
+    "eventId": "bdlp-nibiru-beer-garden-6-august-2027",
+    "slug": "bdlp-nibiru-beer-garden-6-august-2027",
+    "tenantId": "nibiru",
+    "name": "BDLP @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-06T19:00:00Z",
+    "endAt": "2027-08-06T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/bdlp-nibiru-beer-garden-6-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "bdlp-nibiru-beer-garden-6-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "BDLP"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "costel-biju-beraria-nibiru-6-august-2027",
+    "slug": "costel-biju-beraria-nibiru-6-august-2027",
+    "tenantId": "nibiru",
+    "name": "Costel Biju @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-06T19:00:00Z",
+    "endAt": "2027-08-06T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/costel-biju-beraria-nibiru-6-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "costel-biju-beraria-nibiru-6-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Costel Biju"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "bdlp-nibiru-beer-garden-9-august-2027",
+    "slug": "bdlp-nibiru-beer-garden-9-august-2027",
+    "tenantId": "nibiru",
+    "name": "BDLP @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-09T19:00:00Z",
+    "endAt": "2027-08-09T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/bdlp-nibiru-beer-garden-9-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "bdlp-nibiru-beer-garden-9-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "BDLP"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "smiley-nibiru-center-stage-2027-08-09",
+    "slug": "smiley-nibiru-center-stage-2027-08-09",
+    "tenantId": "nibiru",
+    "name": "Smiley @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-09T19:00:00Z",
+    "endAt": "2027-08-09T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/smiley-nibiru-center-stage-2027-08-09",
+    "image": "",
+    "genres": [],
+    "saleId": "smiley-nibiru-center-stage-2027-08-09-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Smiley"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "luis-gabriel-beraria-nibiru-10-august-2027",
+    "slug": "luis-gabriel-beraria-nibiru-10-august-2027",
+    "tenantId": "nibiru",
+    "name": "Luis Gabriel @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-10T19:00:00Z",
+    "endAt": "2027-08-10T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/luis-gabriel-beraria-nibiru-10-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "luis-gabriel-beraria-nibiru-10-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Luis Gabriel"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "iuly-neamtu-nibiru-beer-garden-11-august-2027",
+    "slug": "iuly-neamtu-nibiru-beer-garden-11-august-2027",
+    "tenantId": "nibiru",
+    "name": "Iuly Neamțu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-11T19:00:00Z",
+    "endAt": "2027-08-11T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/iuly-neamtu-nibiru-beer-garden-11-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "iuly-neamtu-nibiru-beer-garden-11-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Iuly Neamțu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "theo-rose-nibiru-center-stage-2027-08-11",
+    "slug": "theo-rose-nibiru-center-stage-2027-08-11",
+    "tenantId": "nibiru",
+    "name": "Theo Rose @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-11T19:00:00Z",
+    "endAt": "2027-08-11T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/theo-rose-nibiru-center-stage-2027-08-11",
+    "image": "",
+    "genres": [],
+    "saleId": "theo-rose-nibiru-center-stage-2027-08-11-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Theo Rose"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "alex-botea-nibiru-beer-garden-12-august-2027",
+    "slug": "alex-botea-nibiru-beer-garden-12-august-2027",
+    "tenantId": "nibiru",
+    "name": "Alex Botea @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-12T19:00:00Z",
+    "endAt": "2027-08-12T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/alex-botea-nibiru-beer-garden-12-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "alex-botea-nibiru-beer-garden-12-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alex Botea"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "irina-rimes-nibiru-center-stage-2027-08-12",
+    "slug": "irina-rimes-nibiru-center-stage-2027-08-12",
+    "tenantId": "nibiru",
+    "name": "Irina Rimes @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-12T19:00:00Z",
+    "endAt": "2027-08-12T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/irina-rimes-nibiru-center-stage-2027-08-12",
+    "image": "",
+    "genres": [],
+    "saleId": "irina-rimes-nibiru-center-stage-2027-08-12-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Irina Rimes"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "stardust-2027",
+    "slug": "stardust-2027",
+    "tenantId": "nibiru",
+    "name": "STARDUST 2027",
+    "type": "FESTIVAL",
+    "city": "Costinești",
+    "venue": "Nibiru Arena",
+    "startAt": "2027-08-12T21:00:00Z",
+    "endAt": "2027-08-15T20:59:59Z",
+    "timeZone": "Europe/Bucharest",
+    "datePrecision": "DAY",
+    "officialUrl": "https://nibiru.net/event/stardust-2027",
+    "image": "",
+    "genres": [
+      "eurodance",
+      "pop"
+    ],
+    "saleId": "stardust-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "2 Unlimited",
+      "ATC",
+      "C-Block",
+      "Haddaway",
+      "Nana"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "Festival cu muzică eurodance și pop.",
+    "offers": []
+  },
+  {
+    "eventId": "bdlp-nibiru-beer-garden-13-august-2027",
+    "slug": "bdlp-nibiru-beer-garden-13-august-2027",
+    "tenantId": "nibiru",
+    "name": "BDLP @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-13T19:00:00Z",
+    "endAt": "2027-08-13T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/bdlp-nibiru-beer-garden-13-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "bdlp-nibiru-beer-garden-13-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "BDLP"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "costel-biju-beraria-nibiru-14-august-2027",
+    "slug": "costel-biju-beraria-nibiru-14-august-2027",
+    "tenantId": "nibiru",
+    "name": "Costel Biju @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-14T19:00:00Z",
+    "endAt": "2027-08-14T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/costel-biju-beraria-nibiru-14-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "costel-biju-beraria-nibiru-14-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Costel Biju"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "luis-gabriel-beraria-nibiru-14-august-2027",
+    "slug": "luis-gabriel-beraria-nibiru-14-august-2027",
+    "tenantId": "nibiru",
+    "name": "Luis Gabriel @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-14T19:00:00Z",
+    "endAt": "2027-08-14T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/luis-gabriel-beraria-nibiru-14-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "luis-gabriel-beraria-nibiru-14-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Luis Gabriel"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "alex-velea-nibiru-center-stage-2027-08-15",
+    "slug": "alex-velea-nibiru-center-stage-2027-08-15",
+    "tenantId": "nibiru",
+    "name": "Alex Velea @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-15T19:00:00Z",
+    "endAt": "2027-08-15T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/alex-velea-nibiru-center-stage-2027-08-15",
+    "image": "",
+    "genres": [],
+    "saleId": "alex-velea-nibiru-center-stage-2027-08-15-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alex Velea"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "iuly-neamtu-nibiru-beer-garden-15-august-2027",
+    "slug": "iuly-neamtu-nibiru-beer-garden-15-august-2027",
+    "tenantId": "nibiru",
+    "name": "Iuly Neamțu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-15T19:00:00Z",
+    "endAt": "2027-08-15T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/iuly-neamtu-nibiru-beer-garden-15-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "iuly-neamtu-nibiru-beer-garden-15-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Iuly Neamțu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "smiley-nibiru-center-stage-2027-08-16",
+    "slug": "smiley-nibiru-center-stage-2027-08-16",
+    "tenantId": "nibiru",
+    "name": "Smiley @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-16T19:00:00Z",
+    "endAt": "2027-08-16T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/smiley-nibiru-center-stage-2027-08-16",
+    "image": "",
+    "genres": [],
+    "saleId": "smiley-nibiru-center-stage-2027-08-16-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Smiley"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "tzanca-uraganu-nibiru-beer-garden-16-august-2027",
+    "slug": "tzanca-uraganu-nibiru-beer-garden-16-august-2027",
+    "tenantId": "nibiru",
+    "name": "Tzancă Uraganu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-16T19:00:00Z",
+    "endAt": "2027-08-16T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/tzanca-uraganu-nibiru-beer-garden-16-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "tzanca-uraganu-nibiru-beer-garden-16-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Tzancă Uraganu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "bdlp-nibiru-beer-garden-18-august-2027",
+    "slug": "bdlp-nibiru-beer-garden-18-august-2027",
+    "tenantId": "nibiru",
+    "name": "BDLP @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-18T19:00:00Z",
+    "endAt": "2027-08-18T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/bdlp-nibiru-beer-garden-18-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "bdlp-nibiru-beer-garden-18-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "BDLP"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "theo-rose-nibiru-center-stage-2027-08-18",
+    "slug": "theo-rose-nibiru-center-stage-2027-08-18",
+    "tenantId": "nibiru",
+    "name": "Theo Rose @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-18T19:00:00Z",
+    "endAt": "2027-08-18T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/theo-rose-nibiru-center-stage-2027-08-18",
+    "image": "",
+    "genres": [],
+    "saleId": "theo-rose-nibiru-center-stage-2027-08-18-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Theo Rose"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "leo-de-la-rosiori-balkan-fire-19-august-2027",
+    "slug": "leo-de-la-rosiori-balkan-fire-19-august-2027",
+    "tenantId": "nibiru",
+    "name": "Leo de la Roșiori @ Balkan Fire",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Arena",
+    "startAt": "2027-08-19T17:00:00Z",
+    "endAt": "2027-08-20T00:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/leo-de-la-rosiori-balkan-fire-19-august-2027",
+    "image": "",
+    "genres": [
+      "manele"
+    ],
+    "saleId": "leo-de-la-rosiori-balkan-fire-19-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Leo de la Roșiori"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "irina-rimes-nibiru-center-stage-2027-08-19",
+    "slug": "irina-rimes-nibiru-center-stage-2027-08-19",
+    "tenantId": "nibiru",
+    "name": "Irina Rimes @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-19T19:00:00Z",
+    "endAt": "2027-08-19T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/irina-rimes-nibiru-center-stage-2027-08-19",
+    "image": "",
+    "genres": [],
+    "saleId": "irina-rimes-nibiru-center-stage-2027-08-19-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Irina Rimes"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "iuly-neamtu-nibiru-beer-garden-20-august-2027",
+    "slug": "iuly-neamtu-nibiru-beer-garden-20-august-2027",
+    "tenantId": "nibiru",
+    "name": "Iuly Neamțu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-20T19:00:00Z",
+    "endAt": "2027-08-20T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/iuly-neamtu-nibiru-beer-garden-20-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "iuly-neamtu-nibiru-beer-garden-20-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Iuly Neamțu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "luis-gabriel-beraria-nibiru-21-august-2027",
+    "slug": "luis-gabriel-beraria-nibiru-21-august-2027",
+    "tenantId": "nibiru",
+    "name": "Luis Gabriel @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-21T19:00:00Z",
+    "endAt": "2027-08-21T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/luis-gabriel-beraria-nibiru-21-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "luis-gabriel-beraria-nibiru-21-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Luis Gabriel"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "alex-velea-nibiru-center-stage-2027-08-22",
+    "slug": "alex-velea-nibiru-center-stage-2027-08-22",
+    "tenantId": "nibiru",
+    "name": "Alex Velea @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-22T19:00:00Z",
+    "endAt": "2027-08-22T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/alex-velea-nibiru-center-stage-2027-08-22",
+    "image": "",
+    "genres": [],
+    "saleId": "alex-velea-nibiru-center-stage-2027-08-22-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alex Velea"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "bdlp-nibiru-beer-garden-22-august-2027",
+    "slug": "bdlp-nibiru-beer-garden-22-august-2027",
+    "tenantId": "nibiru",
+    "name": "BDLP @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-22T19:00:00Z",
+    "endAt": "2027-08-22T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/bdlp-nibiru-beer-garden-22-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "bdlp-nibiru-beer-garden-22-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "BDLP"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "smiley-nibiru-center-stage-2027-08-23",
+    "slug": "smiley-nibiru-center-stage-2027-08-23",
+    "tenantId": "nibiru",
+    "name": "Smiley @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-23T19:00:00Z",
+    "endAt": "2027-08-23T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/smiley-nibiru-center-stage-2027-08-23",
+    "image": "",
+    "genres": [],
+    "saleId": "smiley-nibiru-center-stage-2027-08-23-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Smiley"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "tzanca-uraganu-nibiru-beer-garden-23-august-2027",
+    "slug": "tzanca-uraganu-nibiru-beer-garden-23-august-2027",
+    "tenantId": "nibiru",
+    "name": "Tzancă Uraganu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-23T19:00:00Z",
+    "endAt": "2027-08-23T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/tzanca-uraganu-nibiru-beer-garden-23-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "tzanca-uraganu-nibiru-beer-garden-23-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Tzancă Uraganu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "popcorn-days-2027",
+    "slug": "popcorn-days-2027",
+    "tenantId": "nibiru",
+    "name": "Popcorn Days 2027",
+    "type": "FESTIVAL",
+    "city": "Costinești",
+    "venue": "Nibiru Arena",
+    "startAt": "2027-08-23T21:00:00Z",
+    "endAt": "2027-08-25T20:59:59Z",
+    "timeZone": "Europe/Bucharest",
+    "datePrecision": "DAY",
+    "officialUrl": "https://nibiru.net/event/popcorn-days-2027",
+    "image": "",
+    "genres": [
+      "pop"
+    ],
+    "saleId": "popcorn-days-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alexandra Stan",
+      "INNA"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "Alexandra Stan este anunțată pe 24 august, iar INNA pe 25 august.",
+    "offers": []
+  },
+  {
+    "eventId": "alex-botea-nibiru-beer-garden-24-august-2027",
+    "slug": "alex-botea-nibiru-beer-garden-24-august-2027",
+    "tenantId": "nibiru",
+    "name": "Alex Botea @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-24T19:00:00Z",
+    "endAt": "2027-08-24T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/alex-botea-nibiru-beer-garden-24-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "alex-botea-nibiru-beer-garden-24-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alex Botea"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "theo-rose-nibiru-center-stage-2027-08-25",
+    "slug": "theo-rose-nibiru-center-stage-2027-08-25",
+    "tenantId": "nibiru",
+    "name": "Theo Rose @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-25T19:00:00Z",
+    "endAt": "2027-08-25T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/theo-rose-nibiru-center-stage-2027-08-25",
+    "image": "",
+    "genres": [],
+    "saleId": "theo-rose-nibiru-center-stage-2027-08-25-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Theo Rose"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "irina-rimes-nibiru-center-stage-2027-08-26",
+    "slug": "irina-rimes-nibiru-center-stage-2027-08-26",
+    "tenantId": "nibiru",
+    "name": "Irina Rimes @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-26T19:00:00Z",
+    "endAt": "2027-08-26T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/irina-rimes-nibiru-center-stage-2027-08-26",
+    "image": "",
+    "genres": [],
+    "saleId": "irina-rimes-nibiru-center-stage-2027-08-26-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Irina Rimes"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "retrograde-2027",
+    "slug": "retrograde-2027",
+    "tenantId": "nibiru",
+    "name": "RETROGRADE 2027",
+    "type": "FESTIVAL",
+    "city": "Costinești",
+    "venue": "Nibiru Arena",
+    "startAt": "2027-08-26T21:00:00Z",
+    "endAt": "2027-08-29T20:59:59Z",
+    "timeZone": "Europe/Bucharest",
+    "datePrecision": "DAY",
+    "officialUrl": "https://nibiru.net/event/retrograde-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "retrograde-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Robin Thicke"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "Festival dedicat muzicii din anii 2000.",
+    "offers": []
+  },
+  {
+    "eventId": "bdlp-nibiru-beer-garden-27-august-2027",
+    "slug": "bdlp-nibiru-beer-garden-27-august-2027",
+    "tenantId": "nibiru",
+    "name": "BDLP @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-27T19:00:00Z",
+    "endAt": "2027-08-27T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/bdlp-nibiru-beer-garden-27-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "bdlp-nibiru-beer-garden-27-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "BDLP"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "iuly-neamtu-nibiru-beer-garden-28-august-2027",
+    "slug": "iuly-neamtu-nibiru-beer-garden-28-august-2027",
+    "tenantId": "nibiru",
+    "name": "Iuly Neamțu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-28T19:00:00Z",
+    "endAt": "2027-08-28T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/iuly-neamtu-nibiru-beer-garden-28-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "iuly-neamtu-nibiru-beer-garden-28-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Iuly Neamțu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "alex-velea-nibiru-center-stage-2027-08-29",
+    "slug": "alex-velea-nibiru-center-stage-2027-08-29",
+    "tenantId": "nibiru",
+    "name": "Alex Velea @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-29T19:00:00Z",
+    "endAt": "2027-08-29T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/alex-velea-nibiru-center-stage-2027-08-29",
+    "image": "",
+    "genres": [],
+    "saleId": "alex-velea-nibiru-center-stage-2027-08-29-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alex Velea"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "costel-biju-beraria-nibiru-29-august-2027",
+    "slug": "costel-biju-beraria-nibiru-29-august-2027",
+    "tenantId": "nibiru",
+    "name": "Costel Biju @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-29T19:00:00Z",
+    "endAt": "2027-08-29T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/costel-biju-beraria-nibiru-29-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "costel-biju-beraria-nibiru-29-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Costel Biju"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "luis-gabriel-nibiru-beer-garden-30-august-2027",
+    "slug": "luis-gabriel-nibiru-beer-garden-30-august-2027",
+    "tenantId": "nibiru",
+    "name": "Luis Gabriel @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-08-30T19:00:00Z",
+    "endAt": "2027-08-30T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/luis-gabriel-nibiru-beer-garden-30-august-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "luis-gabriel-nibiru-beer-garden-30-august-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Luis Gabriel"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "smiley-nibiru-center-stage-2027-08-30",
+    "slug": "smiley-nibiru-center-stage-2027-08-30",
+    "tenantId": "nibiru",
+    "name": "Smiley @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-08-30T19:00:00Z",
+    "endAt": "2027-08-30T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/smiley-nibiru-center-stage-2027-08-30",
+    "image": "",
+    "genres": [],
+    "saleId": "smiley-nibiru-center-stage-2027-08-30-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Smiley"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "bdlp-nibiru-beer-garden-1-septembrie-2027",
+    "slug": "bdlp-nibiru-beer-garden-1-septembrie-2027",
+    "tenantId": "nibiru",
+    "name": "BDLP @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-09-01T19:00:00Z",
+    "endAt": "2027-09-01T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/bdlp-nibiru-beer-garden-1-septembrie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "bdlp-nibiru-beer-garden-1-septembrie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "BDLP"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "theo-rose-nibiru-center-stage-2027-09-01",
+    "slug": "theo-rose-nibiru-center-stage-2027-09-01",
+    "tenantId": "nibiru",
+    "name": "Theo Rose @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-09-01T19:00:00Z",
+    "endAt": "2027-09-01T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/theo-rose-nibiru-center-stage-2027-09-01",
+    "image": "",
+    "genres": [],
+    "saleId": "theo-rose-nibiru-center-stage-2027-09-01-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Theo Rose"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "alex-botea-nibiru-beer-garden-2-septembrie-2027",
+    "slug": "alex-botea-nibiru-beer-garden-2-septembrie-2027",
+    "tenantId": "nibiru",
+    "name": "Alex Botea @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-09-02T19:00:00Z",
+    "endAt": "2027-09-02T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/alex-botea-nibiru-beer-garden-2-septembrie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "alex-botea-nibiru-beer-garden-2-septembrie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alex Botea"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "irina-rimes-nibiru-center-stage-2027-09-02",
+    "slug": "irina-rimes-nibiru-center-stage-2027-09-02",
+    "tenantId": "nibiru",
+    "name": "Irina Rimes @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-09-02T19:00:00Z",
+    "endAt": "2027-09-02T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/irina-rimes-nibiru-center-stage-2027-09-02",
+    "image": "",
+    "genres": [],
+    "saleId": "irina-rimes-nibiru-center-stage-2027-09-02-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Irina Rimes"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "iuly-neamtu-nibiru-beer-garden-3-septembrie-2027",
+    "slug": "iuly-neamtu-nibiru-beer-garden-3-septembrie-2027",
+    "tenantId": "nibiru",
+    "name": "Iuly Neamțu @ Berăria Nibiru",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Berăria Nibiru",
+    "startAt": "2027-09-03T19:00:00Z",
+    "endAt": "2027-09-03T21:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/iuly-neamtu-nibiru-beer-garden-3-septembrie-2027",
+    "image": "",
+    "genres": [],
+    "saleId": "iuly-neamtu-nibiru-beer-garden-3-septembrie-2027-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Iuly Neamțu"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  },
+  {
+    "eventId": "alex-velea-nibiru-center-stage-2027-09-05",
+    "slug": "alex-velea-nibiru-center-stage-2027-09-05",
+    "tenantId": "nibiru",
+    "name": "Alex Velea @ NIBIRU Center Stage",
+    "type": "CONCERT",
+    "city": "Costinești",
+    "venue": "Nibiru Center Stage, Promenada Nibiru",
+    "startAt": "2027-09-05T19:00:00Z",
+    "endAt": "2027-09-05T20:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "officialUrl": "https://nibiru.net/event/alex-velea-nibiru-center-stage-2027-09-05",
+    "image": "",
+    "genres": [],
+    "saleId": "alex-velea-nibiru-center-stage-2027-09-05-sale",
+    "saleState": "CLOSED",
+    "policy": {
+      "assignmentRequired": false,
+      "onlineCheckInRequired": false
+    },
+    "lineup": [
+      "Alex Velea"
+    ],
+    "schedule": [],
+    "access": [],
+    "description": "",
+    "offers": []
+  }
+]

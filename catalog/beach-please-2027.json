@@ -1,0 +1,26 @@
+[
+  {
+    "eventId": "beach-please-2027",
+    "slug": "beach-please-2027",
+    "tenantId": "beach-please",
+    "name": "Beach, Please! 2027",
+    "type": "FESTIVAL",
+    "city": "Costinești",
+    "venue": "Nibiru Arena",
+    "startAt": "2027-07-06T21:00:00.000Z",
+    "endAt": "2027-07-11T20:59:59.000Z",
+    "timeZone": "Europe/Bucharest",
+    "datePrecision": "DAY",
+    "image": "",
+    "officialUrl": "https://beach-please.ro/",
+    "genres": ["hh"],
+    "saleId": "beach-please-2027-sale",
+    "saleState": "CLOSED",
+    "policy": { "assignmentRequired": false, "onlineCheckInRequired": false },
+    "lineup": ["Lil Uzi Vert", "Yeat", "Swae Lee"],
+    "schedule": [],
+    "access": [],
+    "description": "Festival hip-hop de cinci zile la Nibiru Arena, în Costinești.",
+    "offers": []
+  }
+]

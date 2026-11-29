@@ -24,7 +24,9 @@ export interface EventDetails {
   startAt: string;
   endAt: string;
   timeZone: string;
+  datePrecision?: 'DAY';
   image: string;
+  officialUrl?: string;
   genres: string[];
   saleId: string;
   saleState: typeof saleStates[number];
@@ -47,8 +49,19 @@ export interface PublicEvent extends Omit<EventDetails, 'tenantId' | 'offers'> {
 }
 
 export function isPublishable(event: EventDetails): boolean {
-  return Date.parse(event.startAt) < Date.parse(event.endAt) &&
-    event.offers.length > 0 &&
+  if (!(Date.parse(event.startAt) < Date.parse(event.endAt))) return false;
+
+  if (event.officialUrl !== undefined) {
+    try {
+      const source = new URL(event.officialUrl);
+      return source.protocol === 'https:' && !source.username && !source.password &&
+        event.saleState === 'CLOSED' && event.saleOpensAt === undefined && event.offers.length === 0;
+    } catch {
+      return false;
+    }
+  }
+
+  return event.image.length > 0 && event.offers.length > 0 &&
     new Set(event.offers.map(offer => offer.offerId)).size === event.offers.length &&
     event.offers.every(offer => Number.isSafeInteger(offer.unitPriceMinor * offer.maxQuantity));
 }

@@ -162,10 +162,11 @@ export function createCatalogWriter({ tableName, client, readHead, now }: Writer
   }
 
   return {
-    async saveDraft(event: EventDetails, mutation: CatalogMutation): Promise<EventDetails> {
-      return mutate(event.tenantId, event.eventId, 'SAVE_DRAFT', mutation, event, async () => {
+    async saveDraft(event: EventDetails, mutation: CatalogMutation, { createOnly = false } = {}): Promise<EventDetails> {
+      const intent = createOnly ? { event, createOnly } : event;
+      return mutate(event.tenantId, event.eventId, 'SAVE_DRAFT', mutation, intent, async () => {
         const existing = await readHead(event.eventId);
-        if (existing && (existing.tenantId !== event.tenantId || existing.state !== 'DRAFT')) {
+        if (existing && (createOnly || existing.tenantId !== event.tenantId || existing.state !== 'DRAFT')) {
           throw new DynamoCatalogError('EVENT_CONFLICT');
         }
         const revision = (existing?.revision ?? 0) + 1;
@@ -186,10 +187,12 @@ export function createCatalogWriter({ tableName, client, readHead, now }: Writer
         return { writes, result: event, revision };
       });
     },
-    async publishDraft(tenantId: string, eventId: string, mutation: CatalogMutation): Promise<EventDetails> {
-      return mutate(tenantId, eventId, 'PUBLISH', mutation, {}, async () => {
+    async publishDraft(tenantId: string, eventId: string, mutation: CatalogMutation, expectedEvent?: EventDetails): Promise<EventDetails> {
+      return mutate(tenantId, eventId, 'PUBLISH', mutation, expectedEvent ?? {}, async () => {
         const draft = await tenantHead(tenantId, eventId);
-        if (draft.state !== 'DRAFT') throw new DynamoCatalogError('EVENT_CONFLICT');
+        if (draft.state !== 'DRAFT' || (expectedEvent && hash(draft.event) !== hash(expectedEvent))) {
+          throw new DynamoCatalogError('EVENT_CONFLICT');
+        }
         if (!isPublishable(draft.event)) throw new DynamoCatalogError('INVALID_EVENT');
         const revision = draft.revision + 1;
         const head: CatalogHead = { ...draft, state: 'PUBLISHED', revision, publishedVersion: revision };

@@ -7,7 +7,7 @@ import {
 import { searchText, type EventQuery } from '@eps/core/catalog/application/catalog';
 import { normalizeGenre, type EventDetails } from '@eps/core/catalog/domain/event';
 import {
-  catalogEvent, headKey, publicScope, publicSort, publishedAliasKey, publishedKey, tenantKey,
+  aliasKey, catalogEvent, headKey, publicScope, publicSort, publishedAliasKey, publishedKey, tenantKey,
   type CatalogHead, type CatalogIndex, type Key, type PublishedEvent, type PublicAlias,
 } from './catalog-items.ts';
 
@@ -82,6 +82,15 @@ export function createCatalogQueries({ tableName, client }: { tableName: string;
     return head?.kind === 'EVENT' ? head : undefined;
   }
 
+  async function inspectEvent(reference: string): Promise<{ state: CatalogHead['state']; event: EventDetails } | undefined> {
+    let head = await readHead(reference);
+    if (!head) {
+      const alias = await read<Key & { kind: 'ALIAS'; eventId: string }>(aliasKey(reference));
+      if (alias?.kind === 'ALIAS') head = await readHead(alias.eventId);
+    }
+    if (head) return { state: head.state, event: catalogEvent(head) };
+  }
+
   async function readPublished(eventId: string) {
     const published = await read<PublishedEvent>(publishedKey(eventId));
     return published?.kind === 'PUBLISHED' ? published.event : undefined;
@@ -134,6 +143,7 @@ export function createCatalogQueries({ tableName, client }: { tableName: string;
   return {
     findPublished,
     readHead,
+    inspectEvent,
     async listPublished(query: EventQuery = {}): Promise<{ items: EventDetails[]; nextCursor?: string }> {
       const pk = publicScope(query);
       const cursor = query.cursor ? await readPublished(query.cursor) : undefined;

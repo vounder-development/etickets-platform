@@ -2,13 +2,16 @@
 .NOTPARALLEL:
 
 INFRA_BUILD := $(abspath .build/infra)
+export CATALOG_FILE
 
-.PHONY: help check-aws check-release bootstrap install-deps build-web build-api infra-check plan deploy
+.PHONY: help check-aws check-release bootstrap install-deps build-web build-api infra-check plan deploy catalog-plan publish-catalog
 help:
 	@printf '%s\n' 'make infra-check   Check Terraform formatting and modules locally' \
 	  'make bootstrap     Create or update the protected Terraform state backend' \
 	  'make plan          Build the site and API and save the production Terraform plan' \
-	  'make deploy        Apply the production plan and smoke-test the site and API'
+	  'make deploy        Apply the production plan and smoke-test the site and API' \
+	  'make catalog-plan CATALOG_FILE=path.json      Check and preview official event publication' \
+	  'make publish-catalog CATALOG_FILE=path.json   Publish validated official events'
 
 check-aws:
 	@infra/scripts/production.sh check "$(INFRA_BUILD)"
@@ -50,3 +53,9 @@ plan: check-aws build-web build-api
 
 deploy: check-release plan
 	@infra/scripts/production.sh apply "$(INFRA_BUILD)"
+
+catalog-plan: install-deps
+	@infra/scripts/production.sh catalog-plan "$(INFRA_BUILD)" "$${CATALOG_FILE:?Set CATALOG_FILE to the event manifest}"
+
+publish-catalog: check-release install-deps
+	@infra/scripts/production.sh publish-catalog "$(INFRA_BUILD)" "$${CATALOG_FILE:?Set CATALOG_FILE to the event manifest}"

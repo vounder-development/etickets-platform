@@ -582,7 +582,11 @@ export interface operations {
                             /** Format: date-time */
                             endAt: string;
                             timeZone: string;
+                            /** @enum {string} */
+                            datePrecision?: "DAY";
                             image: string;
+                            /** Format: uri */
+                            officialUrl?: string;
                             genres: string[];
                             saleId: string;
                             /** @enum {string} */
@@ -666,7 +670,11 @@ export interface operations {
                         /** Format: date-time */
                         endAt: string;
                         timeZone: string;
+                        /** @enum {string} */
+                        datePrecision?: "DAY";
                         image: string;
+                        /** Format: uri */
+                        officialUrl?: string;
                         genres: string[];
                         saleId: string;
                         /** @enum {string} */
@@ -2266,7 +2274,11 @@ export interface operations {
                     /** Format: date-time */
                     endAt: string;
                     timeZone: string;
+                    /** @enum {string} */
+                    datePrecision?: "DAY";
                     image: string;
+                    /** Format: uri */
+                    officialUrl?: string;
                     genres: string[];
                     saleId: string;
                     /** @enum {string} */
@@ -2368,7 +2380,11 @@ export interface operations {
                         /** Format: date-time */
                         endAt: string;
                         timeZone: string;
+                        /** @enum {string} */
+                        datePrecision?: "DAY";
                         image: string;
+                        /** Format: uri */
+                        officialUrl?: string;
                         genres: string[];
                         saleId: string;
                         /** @enum {string} */
@@ -2461,7 +2477,11 @@ export interface operations {
                         /** Format: date-time */
                         endAt: string;
                         timeZone: string;
+                        /** @enum {string} */
+                        datePrecision?: "DAY";
                         image: string;
+                        /** Format: uri */
+                        officialUrl?: string;
                         genres: string[];
                         saleId: string;
                         /** @enum {string} */

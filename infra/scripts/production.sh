@@ -130,6 +130,15 @@ case "$command" in
     node infra/scripts/smoke-catalog.mjs "$site_url" "$api_origin_url"
     printf 'Verified %s and its private S3 and catalog origins.\n' "$site_url"
     ;;
+  catalog-plan|publish-catalog)
+    mode=plan
+    if [ "$command" = publish-catalog ]; then
+      mode=apply
+    fi
+    table=$(terraform -chdir="$prod_dir" output -raw catalog_table_name)
+    actor=$(aws_call sts get-caller-identity --query Arn --output text)
+    node apps/api/scripts/publish-catalog.ts --mode "$mode" --input "$3" --table "$table" --actor "$actor"
+    ;;
   *)
     printf 'Unknown deployment action: %s.\n' "$command" >&2
     exit 1
