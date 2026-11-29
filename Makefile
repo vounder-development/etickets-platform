@@ -3,12 +3,12 @@
 
 INFRA_BUILD := $(abspath .build/infra)
 
-.PHONY: help check-aws check-release bootstrap build-web infra-check plan deploy
+.PHONY: help check-aws check-release bootstrap install-deps build-web build-api infra-check plan deploy
 help:
 	@printf '%s\n' 'make infra-check   Check Terraform formatting and modules locally' \
 	  'make bootstrap     Create or update the protected Terraform state backend' \
-	  'make plan          Build the site and save its production Terraform plan' \
-	  'make deploy        Apply the freshly generated production plan and smoke-test the site'
+	  'make plan          Build the site and API and save the production Terraform plan' \
+	  'make deploy        Apply the production plan and smoke-test the site and API'
 
 check-aws:
 	@infra/scripts/production.sh check "$(INFRA_BUILD)"
@@ -28,19 +28,24 @@ check-release:
 bootstrap:
 	@infra/scripts/production.sh bootstrap "$(INFRA_BUILD)"
 
-build-web:
+install-deps:
 	pnpm install --frozen-lockfile
+
+build-web: install-deps
 	EPS_BUILD_ID=$$(git rev-parse HEAD) EPS_DESIGN=electric NEXT_PUBLIC_EPS_ARTBOARD_PREVIEW=0 pnpm build:web
 	node infra/scripts/prepare-site.mjs apps/web/out "$(INFRA_BUILD)/site"
 
+build-api: install-deps
+	pnpm build:api
+
 infra-check:
 	terraform fmt -check -recursive infra
-	terraform -chdir=infra/bootstrap init -backend=false -lockfile=readonly -input=false
-	terraform -chdir=infra/bootstrap validate
-	terraform -chdir=infra/environments/prod init -backend=false -lockfile=readonly -input=false
-	terraform -chdir=infra/environments/prod validate
+	TF_DATA_DIR="$(INFRA_BUILD)/validate/bootstrap" terraform -chdir=infra/bootstrap init -backend=false -lockfile=readonly -input=false
+	TF_DATA_DIR="$(INFRA_BUILD)/validate/bootstrap" terraform -chdir=infra/bootstrap validate
+	TF_DATA_DIR="$(INFRA_BUILD)/validate/prod" terraform -chdir=infra/environments/prod init -backend=false -lockfile=readonly -input=false
+	TF_DATA_DIR="$(INFRA_BUILD)/validate/prod" terraform -chdir=infra/environments/prod validate
 
-plan: check-aws build-web
+plan: check-aws build-web build-api
 	@infra/scripts/production.sh plan "$(INFRA_BUILD)"
 
 deploy: check-release plan

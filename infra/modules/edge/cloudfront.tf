@@ -74,6 +74,19 @@ resource "aws_cloudfront_distribution" "site" {
     origin_access_control_id = aws_cloudfront_origin_access_control.site.id
   }
 
+  origin {
+    origin_id                = "catalog-api"
+    domain_name              = var.api_origin_hostname
+    origin_access_control_id = aws_cloudfront_origin_access_control.api.id
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+  }
+
   default_cache_behavior {
     target_origin_id           = "private-s3"
     allowed_methods            = ["GET", "HEAD"]
@@ -89,11 +102,16 @@ resource "aws_cloudfront_distribution" "site" {
     }
   }
 
-  custom_error_response {
-    error_code            = 403
-    error_caching_min_ttl = 0
-    response_code         = 404
-    response_page_path    = "/404.html"
+  ordered_cache_behavior {
+    path_pattern               = "/v1/*"
+    target_origin_id           = "catalog-api"
+    allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods             = ["GET", "HEAD"]
+    viewer_protocol_policy     = "https-only"
+    cache_policy_id            = data.aws_cloudfront_cache_policy.disabled.id
+    origin_request_policy_id   = aws_cloudfront_origin_request_policy.api.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.site.id
+    compress                   = true
   }
 
   restrictions {

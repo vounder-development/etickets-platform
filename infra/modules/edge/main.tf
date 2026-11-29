@@ -75,12 +75,21 @@ resource "aws_s3_bucket_policy" "site" {
   bucket = aws_s3_bucket.site.id
   policy = jsonencode({
     Version = "2012-10-17"
+    # S3 returns a real 404 on missing objects for this distribution. This
+    # avoids rewriting API errors through a distribution-wide error page.
     Statement = [{
       Sid       = "AllowSiteDistribution"
       Effect    = "Allow"
       Principal = { Service = "cloudfront.amazonaws.com" }
       Action    = "s3:GetObject"
       Resource  = "${aws_s3_bucket.site.arn}/*"
+      Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.site.arn } }
+      }, {
+      Sid       = "AllowSiteDistributionMissingObjectStatus"
+      Effect    = "Allow"
+      Principal = { Service = "cloudfront.amazonaws.com" }
+      Action    = "s3:ListBucket"
+      Resource  = aws_s3_bucket.site.arn
       Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.site.arn } }
       }, {
       Sid       = "DenyInsecureTransport"
@@ -101,6 +110,10 @@ output "site_url" {
 
 output "distribution_id" {
   value = aws_cloudfront_distribution.site.id
+}
+
+output "distribution_arn" {
+  value = aws_cloudfront_distribution.site.arn
 }
 
 output "origin_url" {

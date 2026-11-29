@@ -18,7 +18,14 @@ Pentru testarea operațiilor de organizator și a scanării la poartă, porneșt
 ```sh
 pnpm check
 pnpm build:web
+pnpm build:api
 make infra-check
+```
+
+Cu o instanță DynamoDB Local pe loopback, poți rula și contractul adaptorului de catalog pe baza de date:
+
+```sh
+EPS_DYNAMODB_TEST_ENDPOINT=http://127.0.0.1:8000 pnpm test
 ```
 
 ## Deploy
@@ -32,7 +39,9 @@ make plan
 make deploy
 ```
 
-`make bootstrap` creează backendul Terraform cu versionare S3 și criptare KMS, apoi îi migrează starea. `make deploy` verifică SSO, exportă frontendul, aplică planul și verifică HTTPS, catalogul și blocarea accesului direct la S3. Stackul de producție servește frontendul static. Cumpărarea și datele private sunt disponibile în profilul local. Pentru un domeniu propriu, setează `TF_VAR_public_domain` cu `name` și `zone_id` din Route 53.
+`make bootstrap` creează backendul Terraform cu versionare S3 și criptare KMS, apoi îi migrează starea. `make deploy` verifică SSO, construiește frontendul și pachetul Lambda, aplică planul și verifică accesul HTTPS și refuzul accesului direct la origini.
+
+CloudFront folosește hostname-ul său implicit în acest increment. Rutele publice `/v1/events`, `/v1/events/{eventId}` și `/v1/discovery/recommendations` folosesc o funcție Lambda read-only, cu acces semnat de CloudFront și catalog persistent în DynamoDB. Tabela de producție pornește goală și primește doar evenimente publicate de organizatori. Adaptorul de publicare are contracte locale. Conectarea lui la autentificarea organizatorilor și stocul de producție sunt etapele următoare.
 
 ## Starea livrării
 
@@ -40,6 +49,8 @@ make deploy
 | --- | --- |
 | Frontend, stoc, plată simulată, recuperare, invitații și bilete | Traseu local verificat |
 | CloudFront, WAF, S3 privat și backend de stare Terraform | Stack de producție pentru frontend |
-| DynamoDB, Valkey, API Gateway, Cognito, SES, SQS și workeri | Integrarea în AWS rămâne deschisă |
+| Catalog AWS | DynamoDB cu PITR și Lambda read-only prin CloudFront, cu publicarea operatorilor de conectat |
+| API Gateway regional | Așteaptă un domeniu pentru origine și certificat ACM regional |
+| Stoc, Cognito, Valkey, SES, SQS și workeri | Integrarea în AWS rămâne deschisă |
 | Plăți live | Necesită adaptorul NETOPIA, POS aprobat și validarea IPN și refund în sandbox |
 | Acceptarea de capacitate și recuperare | Necesită un staging dedicat și măsurători conform blueprintului |

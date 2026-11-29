@@ -111,12 +111,14 @@ case "$command" in
     terraform -chdir="$prod_dir" validate
     terraform -chdir="$prod_dir" plan -input=false -lock-timeout=5m \
       -var="aws_account_id=$account" -var="aws_region=$region" \
-      -var="web_build_dir=$build_dir/site" -out="$build_dir/prod.tfplan"
+      -var="web_build_dir=$build_dir/site" -var="api_package_path=$build_dir/api.zip" \
+      -out="$build_dir/prod.tfplan"
     ;;
   apply)
     terraform -chdir="$prod_dir" apply -input=false -lock-timeout=5m "$build_dir/prod.tfplan"
     site_url=$(terraform -chdir="$prod_dir" output -raw site_url)
     origin_url=$(terraform -chdir="$prod_dir" output -raw origin_url)
+    api_origin_url=$(terraform -chdir="$prod_dir" output -raw catalog_function_url)
     curl -fSs --max-time 15 --retry 4 --retry-all-errors -o /dev/null "$site_url/"
     curl -fSs --max-time 15 --retry 4 --retry-all-errors -o /dev/null "$site_url/evenimente/"
     missing_status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$site_url/__eps-missing-check__/")
@@ -125,7 +127,8 @@ case "$command" in
       printf 'Unexpected HTTP status in smoke test. Missing path: %s. Direct S3 origin: %s.\n' "$missing_status" "$origin_status" >&2
       exit 1
     fi
-    printf 'Verified %s and its private S3 origin.\n' "$site_url"
+    node infra/scripts/smoke-catalog.mjs "$site_url" "$api_origin_url"
+    printf 'Verified %s and its private S3 and catalog origins.\n' "$site_url"
     ;;
   *)
     printf 'Unknown deployment action: %s.\n' "$command" >&2

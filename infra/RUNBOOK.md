@@ -1,12 +1,14 @@
-# Operarea frontendului EPS
+# Operarea EPS
 
 ## Verificare după deploy
 
-`make deploy` verifică pagina principală, catalogul, răspunsul 404 pentru o rută inexistentă și răspunsul 403 de la originea S3. Pentru o eroare, citește ultimul rezultat al planului și statusul distribuției configurate în Terraform. Verifică răspunsurile `Content-Security-Policy` și `Cache-Control` și încarcă pagina într-un browser cu consola deschisă.
+`make deploy` verifică paginile statice, filtrarea catalogului și cererea Sheii prin CloudFront, apoi confirmă răspunsul 403 de la originile S3 și Lambda. Pentru o eroare, citește ultimul rezultat al planului și statusul distribuției. Verifică răspunsurile `Content-Security-Policy` și `Cache-Control` și consola din browser.
+
+Pentru erori de catalog, caută `correlationId` din răspuns în grupul CloudWatch `/aws/lambda/eps-prod-catalog`. Verifică versiunea aliasului `live` și permisiunile de citire pe partițiile publice ale tabelei. Un `200` cu lista goală este așteptat înaintea primei publicări. Un `403` de la Function URL fără semnătură este așteptat. [Accesul CloudFront la funcții Lambda](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda.html)
 
 ## Revenire la o versiune
 
-Identifică ultimul commit verificat, inversează commitul defect printr-un revert care păstrează istoricul, împinge schimbarea în `main` și rulează `make deploy` local cu sesiunea `vounder-prod`. Terraform reinstalează documentele și funcția de rutare care aparțin build-ului. Verifică rutele afectate după ce distribuția revine în starea `Deployed`.
+Identifică ultimul commit verificat, inversează commitul defect printr-un revert care păstrează istoricul, împinge schimbarea în `main` și rulează `make deploy` local cu sesiunea `vounder-prod`. Terraform reinstalează documentele, funcția de rutare și pachetul Lambda ale build-ului. Păstrează modulul de persistență și tabela protejată când revii la o versiune de cod. Verifică rutele afectate după ce distribuția revine în starea `Deployed`.
 
 ## Acces la state
 

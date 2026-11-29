@@ -76,10 +76,11 @@ module "edge" {
     aws.edge = aws.edge
   }
 
-  name          = "eps-prod"
-  bucket_name   = "eps-web-prod-${var.aws_account_id}-${var.aws_region}"
-  web_build_dir = var.web_build_dir
-  public_domain = var.public_domain
+  name                = "eps-prod"
+  bucket_name         = "eps-web-prod-${var.aws_account_id}-${var.aws_region}"
+  web_build_dir       = var.web_build_dir
+  public_domain       = var.public_domain
+  api_origin_hostname = trimsuffix(trimprefix(module.compute.catalog_function_url, "https://"), "/")
 }
 
 output "site_url" {
