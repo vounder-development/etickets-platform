@@ -1,0 +1,450 @@
+import { createElement as h } from "react";
+import { ApiError, clearFragment, mutate, request, resourceLink, session } from "./api";
+import { commerceApi } from "./api-client";
+import { eventPath, input, money, orderHref, orderPath, plainText, presentDate, report, segment, ticketHref, ticketPath, value } from "./view-data.mjs";
+
+const activeTicket = (board) => board.resources.tickets?.find((ticket) => ticket.ticketId === board.resources.editTicketId);
+const statusLabel = {
+  READY: "Gata de acces",
+  CHECKED_IN: "Intrat",
+  VOID: "Anulat",
+  ASSIGNED: "Check-in online necesar",
+  INVITED: "Invitație în așteptare",
+  PENDING: "Asignează participantul",
+};
+const paymentLabel = {
+  PAYMENT_STARTING: "Plată în inițiere",
+  PAYMENT_READY: "Plată disponibilă",
+  PAYMENT_VERIFYING: "Plată în verificare",
+  PAYMENT_FAILED: "Plată refuzată",
+  TICKETS_ISSUING: "Bilete în emitere",
+  TICKETS_READY: "Bilete emise",
+  EXPIRED: "Expirată",
+  REFUND_PENDING: "Rambursare în curs",
+  REFUNDED: "Rambursată",
+  SUPPORT_REVIEW: "În verificare",
+};
+const accessLabel = { STANDARD: "Acces general", GOLDEN: "Golden Circle", VIP: "VIP", DAY: "Bilet de o zi" };
+const cardStyle = {
+  borderRadius: 16, background: "#1a1c23", border: "1px solid #2b2e38", padding: "14px 16px",
+  display: "flex", flexDirection: "column", gap: 10,
+};
+const buttonStyle = {
+  display: "inline-flex", alignItems: "center", justifyContent: "center", minHeight: 44, borderRadius: 999,
+  paddingInline: 14, color: "inherit", background: "transparent", border: "1px solid #3a3e4a",
+  fontWeight: 700, textDecoration: "none", cursor: "pointer",
+};
+const orderActionHref = (order) => order.status === "TICKETS_READY"
+  ? orderHref(order.orderId)
+  : resourceLink("/payment-verification/", { id: order.orderId });
+
+function signIn(path = "/cont/") {
+  return resourceLink("/v1/auth/login", { returnTo: path });
+}
+
+function entryData(ticket) {
+  return statusLabel[ticket.admissionStatus] ?? statusLabel[ticket.assignmentStatus];
+}
+
+function fullName(attendee) {
+  return attendee ? `${attendee.firstName} ${attendee.lastName}` : undefined;
+}
+
+async function mountAccount(board) {
+  try {
+    await session();
+    const profile = await request("/me", board.abort.signal);
+    if (!profile.customerId) {
+      board.updateResources({ guest: true, profile });
+      return;
+    }
+    const [orders, tickets] = await Promise.all([
+      request("/me/orders", board.abort.signal),
+      request("/me/tickets", board.abort.signal),
+    ]);
+    const eventIds = [...new Set([...orders, ...tickets].map(({ eventId }) => eventId).filter(Boolean))];
+    const eventResults = await Promise.allSettled(eventIds.map((id) => request(eventPath(id), board.abort.signal)));
+    const events = Object.fromEntries(eventResults.flatMap((result) => result.status === "fulfilled" ? [[result.value.eventId, result.value]] : []));
+    board.updateResources({ profile, accountOrders: orders, accountTickets: tickets, events });
+  } catch (error) {
+    if (error instanceof ApiError && [401, 403].includes(error.status)) board.updateResources({ guest: true });
+    else report(board, error, true);
+  }
+}
+
+async function readOrder(board, id) {
+  const signal = board.abort.signal;
+  try {
+    const order = await commerceApi.order(id, signal);
+    if (order.status !== "TICKETS_READY") {
+      window.location.replace(resourceLink("/payment-verification/", { id }));
+      return;
+    }
+    const tickets = await commerceApi.orderTickets(id, signal);
+    const selected = tickets.some((ticket) => ticket.ticketId === board.resources.editTicketId &&
+      !["VOID", "CHECKED_IN"].includes(ticket.admissionStatus) && ticket.onlineCheckIn !== "COMPLETED")
+      ? board.resources.editTicketId : tickets.find((ticket) => ticket.assignmentStatus === "PENDING" && ticket.nextAction === "ASSIGN_ATTENDEE")?.ticketId;
+    board.updateResources({ order, tickets, editTicketId: selected, error: undefined, block: false });
+  } catch (error) {
+    report(board, error, true);
+  }
+}
+
+async function readTicket(board, id) {
+  const signal = board.abort.signal;
+  try {
+    const ticket = await commerceApi.ticket(id, signal);
+    const event = await request(eventPath(ticket.eventId), signal).catch(() => undefined);
+    board.updateResources({ ticket, event, error: undefined, block: false });
+  } catch (error) {
+    report(board, error, true);
+  }
+}
+
+async function saveAttendee(board, ticket, fields) {
+  if (board.resources.pending || fields.some((field) => !input(board, field)?.reportValidity())) return;
+  const [firstName, lastName] = fields.map((field) => value(board, field));
+  if (!firstName || !lastName) return;
+  await ticketMutation(board, ticket, "/attendee", {
+    firstName, lastName, version: ticket.version,
+  }, "PATCH");
+}
+
+async function ticketMutation(board, ticket, suffix, payload, method = "POST") {
+  if (board.resources.pending) return;
+  board.updateResources({ pending: true, error: undefined });
+  try {
+    const result = await mutate(`${ticketPath(ticket.ticketId)}${suffix}`, payload, { signal: board.abort.signal, method });
+    if (board.props.route === "order") {
+      const invitations = { ...board.resources.invitations };
+      if (result.invitationId) invitations[ticket.ticketId] = result.invitationId;
+      else if (method === "DELETE" || method === "PATCH") delete invitations[ticket.ticketId];
+      board.updateResources({ invitations, editTicketId: undefined });
+      await readOrder(board, board.resources.order.orderId);
+    } else {
+      await readTicket(board, ticket.ticketId);
+    }
+    return result;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      if (board.props.route === "order") await readOrder(board, board.resources.order.orderId);
+      else await readTicket(board, ticket.ticketId);
+    }
+    report(board, error);
+    return undefined;
+  } finally {
+    board.updateResources({ pending: false });
+  }
+}
+
+async function recover(board) {
+  if (board.resources.pending || !input(board, "fe")?.reportValidity() || !input(board, "fr")?.reportValidity()) return;
+  const order = board.state.kind !== "ticket";
+  const email = value(board, "fe");
+  const reference = value(board, "fr");
+  if (!email || !reference) return;
+  board.updateResources({ pending: true, error: undefined });
+  try {
+    await mutate(order ? "/session/order-links" : "/session/ticket-links", {
+      email, [order ? "orderReference" : "ticketReference"]: reference,
+    }, { signal: board.abort.signal });
+    board.setState({ sent: true });
+  } catch (error) {
+    report(board, error);
+  } finally {
+    board.updateResources({ pending: false });
+  }
+}
+
+function releaseHold(board) {
+  window.clearTimeout(board.holdTimer);
+  if (!board.claiming && board.state.holding) board.setState({ holding: false });
+}
+
+async function claim(board) {
+  if (!board.inviteToken || board.claiming) return;
+  board.claiming = true;
+  try {
+    const { ticketId } = await mutate("/session/ticket-invitation-claims", { token: board.inviteToken }, { signal: board.abort.signal });
+    board.inviteToken = undefined;
+    board.updateResources({ claimedTicketId: ticketId, error: undefined });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) board.updateResources({ expired: true });
+    else report(board, error);
+  } finally {
+    board.claiming = false;
+    board.setState({ holding: false });
+  }
+}
+
+function startHold(board) {
+  if (!board.inviteToken || board.state.holding || board.claiming) return;
+  board.setState({ holding: true });
+  board.holdTimer = window.setTimeout(() => void claim(board), 1100);
+}
+
+export function mountTickets(board, query) {
+  const id = query.get("id");
+  switch (board.props.route) {
+    case "cont": void mountAccount(board); break;
+    case "order":
+      if (id) void readOrder(board, id);
+      else board.updateResources({ error: "Deschide comanda din cont sau din e-mailul EPS.", block: true });
+      break;
+    case "ticket":
+    case "gate-ticket":
+      if (id) void readTicket(board, id);
+      else board.updateResources({ error: "Deschide biletul din cont sau din e-mailul EPS.", block: true });
+      break;
+    case "ticket-invitation": {
+      board.inviteToken ??= clearFragment();
+      board.updateResources({ inviteLoaded: true, expired: !board.inviteToken });
+      board.abort.signal.addEventListener("abort", () => window.clearTimeout(board.holdTimer), { once: true });
+      break;
+    }
+  }
+}
+
+export function ticketStatus(board) {
+  const { route } = board.props;
+  const { accountOrders, guest, ticket, tickets, error, block, inviteLoaded } = board.resources;
+  if (!["ticket", "gate-ticket", "order", "cont", "ticket-invitation"].includes(route)) return null;
+  if (error && block) {
+    return { block: true, error, message: error, href: "/find-order/", action: "Găsește comanda sau biletul" };
+  }
+  if (route === "cont" && guest) {
+    return { block: true, message: "Conectează-te pentru a vedea comenzile și biletele tale.",
+      href: signIn(), action: "Intră în cont", secondaryHref: "/find-order/", secondaryAction: "Găsește comanda" };
+  }
+  if (route === "cont" && !accountOrders) return { block: true, message: "Încărcăm contul…" };
+  if (route === "order" && !tickets) return { block: true, message: "Încărcăm biletele comenzii…" };
+  if (["ticket", "gate-ticket"].includes(route) && !ticket) return { block: true, message: "Încărcăm biletul…" };
+  if (route === "ticket-invitation" && !inviteLoaded) return { block: true, message: "Se deschide invitația…" };
+  return null;
+}
+
+function accountValues(board, values) {
+  const { accountTickets, accountOrders, events } = board.resources;
+  if (!accountTickets || !values.cards) return values;
+  const ownedOrders = new Set(accountOrders.map(({ orderId }) => orderId));
+  const sel = Math.min(board.state.sel, accountTickets.length - 1);
+  const cards = accountTickets.map((ticket, index) => {
+    const reference = values.cards[index % values.cards.length];
+    const offset = index - (accountTickets.length - 1) / 2;
+    const selected = index === sel;
+    const transform = `translateX(${offset * 92}px) rotate(${offset * 7}deg)`;
+    return {
+      ...reference, key: ticket.ticketId, event: ticket.eventTitle ?? events[ticket.eventId]?.name,
+      img: events[ticket.eventId]?.image, meta: accessLabel[ticket.accessType] ?? ticket.accessType,
+      holder: fullName(ticket.attendee) ?? "", status: entryData(ticket),
+      source: ownedOrders.has(ticket.orderId) ? "Comanda ta" : "Bilet primit",
+      action: ticket.admissionStatus === "READY" ? "Deschide biletul" : "Vezi biletul",
+      href: ticketHref(ticket.ticketId), aria: entryData(ticket),
+      pick: () => board.setState({ sel: index }), pressed: String(selected),
+      style: `--t:${transform};transform:${transform}${selected ? " translateY(-30px)" : ""};z-index:${selected ? 20 : 10 - Math.abs(offset)};outline:${selected ? "3px solid #EF233C" : "none"}`,
+    };
+  });
+  const orders = accountOrders.map((order, index) => ({
+    ...values.orders[index % values.orders.length],
+    key: order.orderId,
+    img: events[order.eventId]?.image,
+    ref: [order.orderReference, order.createdAt ? presentDate(order.createdAt) : undefined].filter(Boolean).join(" · "),
+    event: order.eventTitle ?? events[order.eventId]?.name,
+    items: `${order.quantity ?? 1} × ${accessLabel[order.accessType] ?? order.accessType ?? "Bilet"}`,
+    status: paymentLabel[order.status],
+    note: "",
+    total: money(order.totalMinor),
+    action: "Deschide comanda",
+    href: orderActionHref(order),
+  }));
+  return { ...values, cards, sel: cards[sel] ?? {}, orders };
+}
+
+export function ticketValues(board, values) {
+  const { route } = board.props;
+  const { ticket, expired, claimedTicketId } = board.resources;
+  if (route === "cont") return accountValues(board, values);
+  if (route === "find-order") return { ...values, refValue: "", submit: () => recover(board) };
+  if (route === "ticket-invitation") {
+    return {
+      ...values,
+      pending: !expired && !claimedTicketId, expired, claimed: Boolean(claimedTicketId), showUndo: false,
+      claim: () => claim(board), accept: () => claim(board),
+      holdStart: () => startHold(board), holdEnd: () => releaseHold(board),
+      keyDown: (event) => {
+        if ([" ", "Enter"].includes(event.key)) {
+          event.preventDefault();
+          if (!event.repeat) startHold(board);
+        }
+      },
+    };
+  }
+  if (ticket) {
+    return {
+      ...values,
+      ready: ticket.admissionStatus === "READY" && Boolean(ticket.qrImage),
+      checkedIn: ticket.admissionStatus === "CHECKED_IN",
+      voided: ticket.admissionStatus === "VOID",
+      cells: [],
+    };
+  }
+  if (route === "order" && board.resources.tickets) {
+    return {
+      ...values,
+      open: Boolean(activeTicket(board)), savedPerson: false, savedInvite: false,
+      save: () => {
+        const ticket = activeTicket(board);
+        if (!ticket) return;
+        if (board.state.mode === "invite") {
+          if (input(board, "p4e")?.reportValidity()) {
+            void ticketMutation(board, ticket, "/invitations", { email: value(board, "p4e"), version: ticket.version });
+          }
+        } else void saveAttendee(board, ticket, ["p4f", "p4l"]);
+      },
+      resend: async () => {
+        try {
+          await mutate(`${orderPath(board.resources.order.orderId)}/notifications/resend`, {}, { signal: board.abort.signal });
+          board.setState({ resent: true });
+          board.updateResources({ error: undefined });
+        } catch (error) {
+          report(board, error);
+        }
+      },
+    };
+  }
+  return values;
+}
+
+function summaryCards(board) {
+  const { tickets, pending, invitations } = board.resources;
+  const editing = activeTicket(board);
+  return tickets.map((ticket, index) => {
+    if (ticket.ticketId === editing?.ticketId) return null;
+    const invitation = ticket.invitationId ?? invitations?.[ticket.ticketId];
+    const invitePending = ticket.assignmentStatus === "INVITED";
+    const canEdit = ticket.admissionStatus === "ACTION_REQUIRED" && !invitePending;
+    const action = canEdit
+      ? h("button", { type: "button", style: buttonStyle, disabled: pending, onClick: () => {
+        board.updateResources({ editTicketId: ticket.ticketId });
+        board.setState({ mode: "person", saved: false, torn: false, drag: false, tx: 0 });
+      } }, ticket.assignmentStatus === "PENDING" ? "Asignează participantul" : "Schimbă titularul")
+      : null;
+    const child = invitePending && invitation
+      ? h("button", { type: "button", style: buttonStyle, disabled: pending, onClick: () => ticketMutation(board, ticket, `/invitations/${segment(invitation)}`, undefined, "DELETE") }, "Anulează invitația")
+      : invitePending ? null : h("a", { href: ticketHref(ticket.ticketId), style: buttonStyle },
+          ticket.admissionStatus === "READY" ? "Vezi codul QR" : ticket.onlineCheckIn === "REQUIRED" && ticket.assignmentStatus === "ASSIGNED" ? "Finalizează check-in-ul" : "Vezi biletul");
+    return h("article", { key: ticket.ticketId, style: cardStyle },
+      h("div", { style: { display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13 } },
+        h("span", { style: { color: "#8e97a4" } }, `Bilet ${index + 1} din ${tickets.length}`),
+        h("strong", null, entryData(ticket))),
+      h("strong", null, fullName(ticket.attendee) ?? (accessLabel[ticket.accessType] ?? ticket.accessType)),
+      child,
+      action,
+    );
+  });
+}
+
+function ticketActions(board) {
+  const { ticket, pending } = board.resources;
+  if (ticket.nextAction === "CHECK_IN") {
+    return h("button", { type: "button", disabled: pending, style: buttonStyle,
+      onClick: () => ticketMutation(board, ticket, "/check-in", { version: ticket.version }) }, "Finalizează check-in-ul");
+  }
+  if (ticket.nextAction !== "ASSIGN_ATTENDEE") return null;
+  const controls = [
+    ["attendee-first-name", "Prenume", ticket.attendee?.firstName],
+    ["attendee-last-name", "Nume", ticket.attendee?.lastName],
+  ];
+  return h("form", { style: cardStyle, onSubmit: (event) => { event.preventDefault(); void saveAttendee(board, ticket, controls.map(([id]) => id)); } },
+    ...controls.map(([id, label, initial]) => h("label", { key: id, htmlFor: id, style: { display: "grid", gap: 6 } },
+      label, h("input", { id, required: true, maxLength: 100, defaultValue: initial,
+        style: { minHeight: 44, color: "inherit", background: "#111217", border: "1px solid #3a3e4a", borderRadius: 10, paddingInline: 10 } }))),
+    h("button", { type: "submit", disabled: pending, style: buttonStyle }, "Salvează participantul"),
+  );
+}
+
+export function ticketElement(board, tag, props, _scope, children) {
+  const { route } = board.props;
+  const { accountOrders, accountTickets, profile, order, tickets, ticket, event, pending, claimedTicketId } = board.resources;
+  const relevant = ["find-order", "ticket-invitation", "cont", "order", "ticket", "gate-ticket"].includes(route);
+  if (!relevant) return { props, children };
+  const text = plainText(children);
+  if (route === "find-order") {
+    if (tag === "input") {
+      props.defaultValue = "";
+      props.required = true;
+    }
+    if (tag === "form") props.onSubmit = (e) => { e.preventDefault(); void recover(board); };
+    if (props["data-eps-click"] === "submit") props.disabled = pending;
+    if (text.includes("ioana.test@exemplu.ro")) {
+      if (tag === "strong") return { props, children: [value(board, "fe") || "adresa indicată"] };
+      if (tag === "p") return { props, children: ["Dacă datele corespund, vei primi un link pe adresa indicată."] };
+    }
+    if (props.href === "/cont/") props.href = signIn();
+  }
+  if (route === "ticket-invitation") {
+    if (props.href === "/ticket/" && claimedTicketId) props.href = ticketHref(claimedTicketId);
+    if (props.href === "/cont/") return null;
+    if (text === "Invitație de la Ioana M.") return { props, children: ["Invitație EPS"] };
+    if (tag === "div" && props.className === "rise") return { props, children: [h("p", { style: { padding: "20px", margin: 0, fontWeight: 700 } }, "1 bilet")] };
+    if (tag === "p" && text.includes("Invitația a fost trimisă la")) return { props, children: ["Revendică invitația pentru a deschide biletul."] };
+    if (tag === "p" && text.includes("Cere-i Ioanei")) return { props, children: ["Linkul nu mai este valabil. Cere expeditorului să trimită o invitație nouă."] };
+  }
+  if (route === "cont" && accountOrders && accountTickets) {
+    if (props.id === "hi") return { props, children: ["Contul meu"] };
+    if (tag === "p" && text.startsWith("ioana.test@exemplu.ro")) return { props, children: [profile.email] };
+    if (tag === "section" && ["Biletul selectat", "Următorul tău eveniment"].includes(props["aria-label"]) && !accountTickets.length) return null;
+    if (tag === "div" && props.className === "fan" && !accountTickets.length) return { props, children: ["Nu ai încă bilete."] };
+    if (tag === "span" && text === "5 BILETE · 2 EVENIMENTE") return { props, children: [`${accountTickets.length} BILETE`] };
+    if (text === "Deconectează-te" || text === "Ieși din cont") props.onClick = async (e) => {
+      e.preventDefault();
+      try { await mutate("/auth/logout", {}, { signal: board.abort.signal }); window.location.assign("/"); }
+      catch (error) { report(board, error); }
+    };
+  }
+  if (route === "order" && order && tickets) {
+    const editing = activeTicket(board);
+    if (tag === "article") {
+      if (props["aria-labelledby"] === "b4") return editing ? { props: { ...props, key: editing.ticketId }, children } : null;
+      if (text.startsWith("Bilet 1 din 4")) return { tag: "div", props: { style: { display: "grid", gap: 10 } }, children: summaryCards(board) };
+      return null;
+    }
+    if (props.id === "b4" && editing) {
+      const index = tickets.findIndex(({ ticketId }) => ticketId === editing.ticketId) + 1;
+      return { props, children: [`Bilet ${index} din ${tickets.length}`] };
+    }
+    if (tag === "input" && ["p4f", "p4l", "p4e"].includes(props.id)) {
+      props.defaultValue = props.id === "p4f" ? editing?.attendee?.firstName ?? "" : props.id === "p4l" ? editing?.attendee?.lastName ?? "" : "";
+      props.required = true;
+    }
+    if (props["data-eps-click"] === "save") props.disabled = pending;
+    if (text === "Comanda TDL-3814") return { props, children: [`Comanda ${order.orderReference ?? order.orderId}`] };
+    if (text.startsWith("Tideline 2027 · 4 × Golden Circle") || text === "Tideline 2027 · Golden Circle · 4 zile") {
+      return { props, children: [`${order.eventTitle ?? ""} · ${order.quantity} × ${accessLabel[order.accessType] ?? order.accessType} · ${money(order.totalMinor)}`] };
+    }
+    if (text.startsWith("Asignează toate biletele până") || text.startsWith("L-am trimis la io")) return null;
+    if (text === "BILET 4 · GOLDEN CIRCLE" && editing) return { props, children: [accessLabel[editing.accessType] ?? editing.accessType] };
+  }
+  if (["ticket", "gate-ticket"].includes(route) && ticket) {
+    if (tag === "svg" && props.role === "img" && props["aria-label"]?.includes("QR")) {
+      if (!ticket.qrImage?.startsWith("data:image/png;base64,")) return null;
+      return { tag: "img", props: { width: props.width, height: props.height, src: ticket.qrImage, alt: "Cod QR pentru acces", style: { maxWidth: "100%", objectFit: "contain" } }, children: [] };
+    }
+    if (tag === "button" && text.includes("Descarcă PDF")) {
+      props.onClick = () => window.location.assign(`/v1${ticketPath(ticket.ticketId)}/document`);
+    }
+    if (tag === "main" && ticket.admissionStatus === "ACTION_REQUIRED") children.push(ticketActions(board));
+    if (tag === "h1") return { props, children: [ticket.eventTitle ?? event?.name ?? "Bilet"] };
+    if (text === "Golden Circle · 9–12 iulie · Poarta Nord") {
+      const sub = [accessLabel[ticket.accessType] ?? ticket.accessType, event ? presentDate(event.startAt, event.timeZone) : undefined, event?.venue].filter(Boolean);
+      return { props, children: [sub.join(" · ")] };
+    }
+    if (text === "Ioana Mureșan") return { props, children: [fullName(ticket.attendee) ?? "Bilet la purtător"] };
+    if (text.startsWith("TDL-3814-1")) return { props, children: [ticket.ticketReference ?? ticket.ticketId] };
+    if (text === "Bilet 1 din 4") return { props, children: ["Bilet"] };
+    if (text.startsWith("Accesul a fost înregistrat") || text.startsWith("A fost anulat pe 2 decembrie")) return null;
+    if (text === "09.07 · 17:42") return null;
+    if (props.href === "/order/") props.href = "/cont/";
+  }
+  return { props, children };
+}

@@ -1,0 +1,6 @@
+/.next/
+/out/
+/public/assets/
+/src/generated/
+/next-env.d.ts
+/tsconfig.tsbuildinfo

@@ -1,0 +1,79 @@
+html, body {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #111217;
+  color: #dfe5eb;
+}
+
+.eps-artboard {
+  display: flow-root;
+}
+
+.eps-artboard > .eps-frame {
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+.eps-mobile {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .eps-desktop {
+    display: none;
+  }
+
+  .eps-mobile {
+    display: flow-root;
+  }
+}
+
+.eps-message {
+  max-width: 390px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  color: inherit;
+  font: 16px/1.5 Geist, system-ui, sans-serif;
+}
+
+.eps-message a, .eps-message button {
+  color: inherit;
+  font: inherit;
+}
+
+.eps-message button {
+  min-height: 44px;
+  padding-inline: 16px;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.eps-feedback {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  left: 16px;
+  z-index: 100;
+  margin: 0 auto;
+  padding: 12px 16px;
+  border: 1px solid #ef233c;
+  border-radius: 12px;
+  background: #1a1c23;
+  box-shadow: 0 6px 24px #0009;
+}
+
+.eps-resume-payment {
+  min-height: 44px;
+  margin-top: 8px;
+  padding-inline: 16px;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}

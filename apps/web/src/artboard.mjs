@@ -1,0 +1,87 @@
+import { Component, createElement as h, Fragment } from "react";
+import styleToJS from "style-to-js";
+import { originalLink } from "./routes.mjs";
+import { artboardMount, artboardProps, artboardValues, connected, pageState } from "./flows.mjs";
+
+export class DCLogic extends Component {
+  constructor(props) {
+    super(props);
+    this.state = {};
+  }
+}
+
+export function fragment(...children) {
+  return h(Fragment, null, ...children);
+}
+
+export function style(value) {
+  return typeof value === "string" ? styleToJS(value, { reactCompat: true }) : value;
+}
+
+export function element(board, tag, sourceProps, scope, ...children) {
+  const props = { ...sourceProps };
+  if (typeof props.href === "string") props.href = originalLink(props.href);
+  if (typeof props.src === "string" && props.src.startsWith("./assets/")) {
+    props.src = props.src.slice(1);
+  }
+  if (props["data-eps-frame"]) {
+    props.ref = (frame) => { board.frame = frame; };
+    props.className = [props.className, "eps-frame"].filter(Boolean).join(" ");
+    delete props["data-eps-frame"];
+  }
+
+  const result = connected ? artboardProps(board, tag, props, scope, children) : { props, children };
+  if (!result) return null;
+  return h(result.tag ?? tag, result.props, ...result.children);
+}
+
+export function defineArtboard(Design, name, defaults, view) {
+  class Artboard extends Design {
+    static defaultProps = defaults;
+    artboardName = name;
+    resources = {};
+    abort = new AbortController();
+
+    constructor(props) {
+      super({ ...defaults, ...props });
+      if (typeof this.state.now === "number") this.state = { ...this.state, now: 0 };
+    }
+
+    updateResources(values) {
+      this.resources = { ...this.resources, ...values };
+      if (!this.abort.signal.aborted) this.forceUpdate();
+    }
+
+    componentDidMount() {
+      this.abort = new AbortController();
+      if (typeof this.state.now === "number") this.setState({ now: Date.now() });
+      if (!connected || !["queue", "payment-confirmed"].includes(this.props.route)) super.componentDidMount?.();
+      if (connected) artboardMount(this);
+    }
+
+    componentWillUnmount() {
+      this.abort.abort();
+      super.componentWillUnmount?.();
+    }
+
+    render() {
+      const state = connected ? pageState(this) : null;
+      const values = this.renderVals?.() ?? {};
+      const content = state?.block
+        ? h("main", { className: "eps-message" },
+            h("p", { role: state.error ? "alert" : "status" }, state.message),
+            state.href && h("a", { href: state.href }, state.action),
+            state.secondaryHref && h("p", null, h("a", { href: state.secondaryHref }, state.secondaryAction)))
+        : fragment(
+            state?.message && h("p", { role: "alert", className: "eps-message eps-feedback" }, state.message),
+            view(this, connected ? artboardValues(this, values) : values),
+          );
+      return h("div", { className: ["eps-artboard", this.props.className].filter(Boolean).join(" ") }, content);
+    }
+  }
+
+  /** @param {{ route: string, className?: string }} props */
+  return function ArtboardView(props) {
+    return h(Artboard, props);
+  };
+}
