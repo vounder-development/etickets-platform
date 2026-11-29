@@ -1,6 +1,6 @@
 import { Children, cloneElement, createElement as h, isValidElement } from "react";
 import { resourceLink } from "./api";
-import { eventCard, eventDates, eventPlace, eventPrice, eventStatus, hasOfficialArtwork, officialEventUrl, saleIsActive, typeLabels } from "./catalog-view";
+import { eventCard, eventDates, eventPlace, eventPrice, eventStatus, hasProgrammeArtwork, saleIsActive, typeLabels } from "./catalog-view";
 import { coverProps, eventHref, plainText } from "./view-data.mjs";
 
 const categories = {
@@ -41,7 +41,7 @@ function featuredContent(children, event) {
     if (text === "Plaja Vadu, Constanța") return cloneElement(child, {}, eventPlace(event));
     if (text === "de la 159 lei") return cloneElement(child, {}, eventPrice(event), ...nodes(child.props.children));
     if (child.props.className === "sticker") {
-      return saleIsActive(event) || officialEventUrl(event) ? null : cloneElement(child, {}, eventStatus(event));
+      return saleIsActive(event) || event.programmeOnly ? null : cloneElement(child, {}, eventStatus(event));
     }
     return cloneElement(child, {}, featuredContent(child.props.children, event));
   });
@@ -62,7 +62,7 @@ function mobileCards(list, events) {
             src: card.img,
             loading: "lazy",
             decoding: "async",
-            style: { ...image.props.style, objectFit: card.officialArtwork ? "contain" : image.props.style.objectFit },
+            style: { ...image.props.style, objectFit: card.programmeArtwork ? "contain" : image.props.style.objectFit },
           })
           : h("span", coverProps(image.props.style))),
         cloneElement(summary, {}, fields.map((field, fieldIndex) =>
@@ -86,12 +86,16 @@ function featuredArtwork(event) {
 export function homepageElement(board, tag, props, children) {
   const items = board.resources.items;
   if (!items) return { props, children };
+  if (tag === "p" && items.length && items.every((event) => event.programmeOnly) &&
+      /biletele alese|biletele potrivite/i.test(plainText(children))) {
+    return { props, children: ["Trei întrebări. Sheii îți arată evenimentele potrivite gusturilor tale."] };
+  }
 
   if (tag === "a" && props.href === "/event/" && props["aria-label"]?.startsWith("Tideline 2027")) {
     const [featured] = items;
     if (!featured) return null;
     const link = { ...props, href: eventHref(featured.slug), "aria-label": featured.name };
-    if (hasOfficialArtwork(featured)) {
+    if (hasProgrammeArtwork(featured)) {
       return {
         props: { ...link, style: { ...link.style, padding: 0, overflow: "hidden" } },
         children: featuredArtwork(featured),

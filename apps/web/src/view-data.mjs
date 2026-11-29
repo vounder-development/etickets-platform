@@ -44,6 +44,9 @@ export function imageIn(children) {
   }
 }
 
+export const selectionHref = ({ eventId, eventSlug, offerId, offerVersion, quantity }) =>
+  resourceLink("/queue/", { eventId, slug: eventSlug, offerId, offerVersion, quantity });
+
 export const eventHref = (slug) => resourceLink("/event/", { slug });
 export const ticketHref = (id) => resourceLink("/ticket/", { id });
 export const orderHref = (id) => resourceLink("/order/", { id });

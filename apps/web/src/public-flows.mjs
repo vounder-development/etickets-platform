@@ -1,10 +1,12 @@
 import { createElement as h, cloneElement, Children } from "react";
 import { ApiError, resourceLink } from "./api";
 import { publicApi } from "./api-client";
-import { accessLabels, availableOffers, eventDates, eventPlace, eventPrice, eventStatus, formatEventDate, hasOfficialArtwork, officialEventUrl, typeLabels } from "./catalog-view";
+import { accessLabels, availableOffers, eventDates, eventPlace, eventPrice, eventStatus, hasProgrammeArtwork, typeLabels } from "./catalog-view";
 import { catalogElement, catalogValues, mountCatalog } from "./catalog-interaction.mjs";
 import { homepageElement, homepageValues } from "./homepage.mjs";
-import { coverProps, eventHref, imageIn, money, plainText, presentDate, report } from "./view-data.mjs";
+import { programmeAnchor, programmeContent, programmeProps } from "./event-programme.mjs";
+import { sheiiElement, sheiiValues } from "./sheii.mjs";
+import { coverProps, eventHref, imageIn, money, plainText, report, selectionHref } from "./view-data.mjs";
 
 const fileToEvent = new Map(Object.entries({
   "491dc3782d106f753a814e6a65bbd5f6.webp": "livada-de-visini",
@@ -90,54 +92,6 @@ function eventValues(board, values) {
   };
 }
 
-function sheiiValues(board, values) {
-  if (!values.budgetOpts) return values;
-  const budgets = ["SARAC", "BOGAT", "UNLIMITED"];
-  const options = values.budgetOpts.map((option, index) => ({
-    ...option,
-    pick: async () => {
-      if (board.resources.recommending) return;
-      const { genre, party } = board.state;
-      const preferences = {
-        genres: [genre],
-        party: ({ solo: "SOLO", duo: "DUO", gang: "CREW" })[party],
-        quantity: values.qty ?? (party === "gang" ? board.state.gang : party === "duo" ? 2 : 1),
-        budget: budgets[index],
-      };
-      board.updateResources({ recommending: true, error: undefined });
-      try {
-        const recommendations = await publicApi.recommendations(preferences, board.abort.signal);
-        board.updateResources({ recommendations, recommending: false });
-        option.pick();
-      } catch (error) {
-        board.updateResources({ recommending: false });
-        report(board, error);
-      }
-    },
-  }));
-  if (!board.resources.recommendations) return { ...values, budgetOpts: options };
-  const recs = board.resources.recommendations.map((item, index) => {
-    const original = values.recs.find(({ name }) => name === item.name) ?? values.recs[0];
-    return {
-      ...original,
-      key: item.eventId,
-      ...item,
-      img: item.image,
-      short: item.name.toLocaleLowerCase("ro-RO"),
-      dates: presentDate(item.startAt),
-      place: item.venue,
-      why: item.reason,
-      offer: item.offerName,
-      qtyLine: `${item.quantity} × ${money(item.unitPriceMinor)}`,
-      total: money(item.totalMinor),
-      scratch: index === 0,
-      hasNote: false,
-      posterStyle: original?.posterStyle ?? "position:relative;height:120px;padding:16px 18px;display:flex;align-items:flex-end;overflow:hidden;background:#DFE5EB;color:#111217",
-    };
-  });
-  return { ...values, budgetOpts: options, recs, empty: recs.length === 0 };
-}
-
 export function publicValues(board, values) {
   switch (board.props.route) {
     case "": return homepageValues(board, values);
@@ -154,21 +108,6 @@ const detailCard = {
   background: "#1A1C23",
   border: "1px solid #2B2E38",
 };
-const detailGrid = { display: "grid", gap: 12 };
-
-function eventSchedule(event) {
-  if (!event.schedule.length) {
-    return event.lineup.length ? h("p", { key: "artists", style: detailCard }, event.lineup.join(" · ")) : null;
-  }
-  const options = { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
-  return h("ul", { key: "schedule", style: { ...detailGrid, listStyle: "none", padding: 0, margin: 0 } },
-    ...[...event.schedule].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).map((entry, index) =>
-      h("li", { key: index, style: { ...detailCard, display: "flex", flexWrap: "wrap", gap: "6px 20px", justifyContent: "space-between" } },
-        h("strong", null, entry.artist),
-        h("span", null, `${entry.stage} · ${formatEventDate(event, entry.startsAt, options)}`))),
-  );
-}
-
 function eventAccess(event) {
   const access = [...event.access];
   if (event.policy.assignmentRequired) access.push("Biletele se asignează pe nume.");
@@ -186,10 +125,11 @@ function eventElement(board, tag, props, scope, children) {
     return { tag: "div", props: { ...props, style: { ...props.style, justifyContent: "flex-end" } }, children };
   }
   if (!event) return { props, children };
-  const officialArtwork = hasOfficialArtwork(event);
+  const programmeArtwork = hasProgrammeArtwork(event);
   const selected = availableOffers(event).find(({ offerId }) => offerId === selectedOfferId);
   const status = eventStatus(event);
-  const officialUrl = officialEventUrl(event);
+  const programme = event.programmeOnly;
+  const programmeId = programmeAnchor(mobile);
   const text = plainText(children);
   if (props.href === "/queue/") {
     if (!selected) {
@@ -207,15 +147,15 @@ function eventElement(board, tag, props, scope, children) {
   if (tag === "input" && props.type === "radio") props.disabled = scope.o?.unavailable;
   if (props["data-eps-click"] === "inc") props.disabled = !selected || quantity >= Math.min(selected.maxQuantity, selected.availability);
   if (props["data-eps-click"] === "dec") props.disabled = !selected || quantity <= 1;
-  if (props.href === "#oferte" && officialUrl) {
+  if (props.href === "#oferte" && programme) {
     const arrow = Children.toArray(children).find((child) => child?.type === "svg");
-    return { props: { ...props, href: officialUrl, rel: "noreferrer" }, children: ["Site-ul organizatorului", arrow] };
+    return { props: { ...props, href: `#${programmeId}` }, children: ["Program și artiști", arrow] };
   }
   if (props.href === "#oferte" && !selected) return null;
-  if (props.id === "oferte" && officialUrl) return null;
+  if (props.id === "oferte" && programme) return null;
   if (tag === "h1") {
     const fontSize = mobile ? "clamp(32px, 10vw, 58px)" : "clamp(48px, 8vw, 150px)";
-    const artworkHeading = mobile && officialArtwork ? { position: "static", padding: "16px 16px 12px", lineHeight: 1 } : {};
+    const artworkHeading = mobile && programmeArtwork ? { position: "static", padding: "16px 16px 12px", lineHeight: 1 } : {};
     return { props: { ...props, style: { ...props.style, ...artworkHeading, fontSize, overflowWrap: "anywhere" } }, children: [event.name] };
   }
   if (tag === "ul" && props["aria-label"] === "Pe scurt") {
@@ -225,12 +165,12 @@ function eventElement(board, tag, props, scope, children) {
   }
   if (tag === "img" && board.artboardName.startsWith("V2-")) {
     if (!event.image) return { tag: "span", props: coverProps(props.style), children: [] };
-    const posterStyle = !officialArtwork ? {} : mobile
+    const posterStyle = !programmeArtwork ? {} : mobile
       ? { position: "static", display: "block", width: "100%", height: "auto", maxHeight: 390, objectFit: "contain" }
       : { objectFit: "contain" };
     return { props: { ...props, src: event.image, alt: "", style: { ...props.style, ...posterStyle } }, children };
   }
-  if (mobile && officialArtwork && tag === "div" && props.style?.height === "270px") {
+  if (mobile && programmeArtwork && tag === "div" && props.style?.height === "270px") {
     const heading = Children.toArray(children).find((child) => child.type === "h1");
     if (heading) {
       const [image, metadata] = ["img", "div"].map((type) => Children.toArray(children).find((child) => child.type === type));
@@ -238,45 +178,42 @@ function eventElement(board, tag, props, scope, children) {
     }
   }
   if (tag === "figcaption") return { props, children: [eventPlace(event)] };
-  if (!selected && props.id === "mo2") return { props, children: [officialUrl ? "detalii" : "bilete"] };
+  if (!selected && props.id === "mo2") return { props, children: [programme ? "detalii" : "bilete"] };
   if (!selected && text === "TAXE INCLUSE") return null;
   if (text === "09—12.07 · VADU") return { props, children: [`${eventDates(event)} · ${event.venue}`] };
-  if (text === "DE LA 159 LEI · TAXE INCLUSE") return officialUrl ? null : { props, children: [eventPrice(event).toUpperCase()] };
+  if (text === "DE LA 159 LEI · TAXE INCLUSE") return programme ? null : { props, children: [eventPrice(event).toUpperCase()] };
   const section = props["aria-labelledby"];
-  if (section === "lu" || section === "bs") {
+  const hasProgramme = programme || event.lineup.length || event.schedule.length;
+  if (section === "lu") {
+    return hasProgramme ? { props: programmeProps(programmeId), children: programmeContent(event, programmeId) } : null;
+  }
+  if (section === "bs") {
     const [heading] = Children.toArray(children).filter((child) => child?.type === "h2");
-    const content = section === "lu" ? [eventSchedule(event)] : eventAccess(event);
-    if (section === "bs" && event.description) content.unshift(h("p", { key: "description" }, event.description));
-    return content.some(Boolean) ? { props, children: [heading, ...content] } : null;
+    const content = eventAccess(event);
+    if (event.description) content.unshift(h("p", { key: "description" }, event.description));
+    return content.length ? { props, children: [heading, ...content] } : null;
   }
   if (section === "mo2") {
-    const detail = [
+    const details = [
       event.description && h("p", { key: "description" }, event.description),
-      eventSchedule(event),
       ...eventAccess(event),
     ];
-    if (officialUrl) {
+    const localProgramme = hasProgramme
+      ? h("section", { key: "programme", ...programmeProps(programmeId) }, programmeContent(event, programmeId))
+      : null;
+    if (programme) {
       const heading = Children.toArray(children).find((child) => child?.type === "div");
-      const link = h("a", {
-        key: "organizer-site",
-        href: officialUrl,
-        rel: "noreferrer",
-        style: { alignSelf: "flex-start", padding: "12px 20px", borderRadius: 999, color: "#111217", background: "#DFE5EB", fontWeight: 700, textDecoration: "none" },
-      }, "Site-ul organizatorului");
-      return { props, children: [heading, link, ...detail] };
+      const link = h("a", { key: "programme-link", href: `#${programmeId}`, className: "eps-programme-link" }, "Program și artiști");
+      return { props, children: [heading, ...details, link, localProgramme] };
     }
     const statusText = !selected
       ? h("p", { key: "sale-status", role: "status", style: { margin: 0, color: "#B9C1CB" } }, status)
       : null;
-    return { props, children: [...children, statusText, ...detail] };
+    return { props, children: [...children, statusText, ...details, localProgramme] };
   }
   if (!selected && mobile &&
       tag === "div" && props.style?.position === "absolute" && props.style?.bottom?.startsWith("calc(10px")) return null;
   return { props, children };
-}
-
-export function selectionHref({ eventId, eventSlug, offerId, offerVersion, quantity }) {
-  return resourceLink("/queue/", { eventId, slug: eventSlug, offerId, offerVersion, quantity });
 }
 
 export function publicElement(board, tag, props, scope, children) {
@@ -287,10 +224,16 @@ export function publicElement(board, tag, props, scope, children) {
   if (tag === "img" && ((scope.e && !scope.e.img) || (scope.r && !scope.r.img))) {
     return { tag: "span", props: coverProps(props.style), children: [] };
   }
+  if (route === "sheii") {
+    const view = sheiiElement(board, tag, props, scope, children);
+    if (!view) return null;
+    if (view.tag) return view;
+    ({ props, children } = view);
+  }
   if (tag === "img" && scope.e?.slug) {
     props.loading = "lazy";
     props.decoding = "async";
-    if (scope.e.officialArtwork) props.style = { ...props.style, objectFit: "contain" };
+    if (scope.e.programmeArtwork) props.style = { ...props.style, objectFit: "contain" };
   }
   if (route === "") {
     const view = homepageElement(board, tag, props, children);
@@ -302,9 +245,7 @@ export function publicElement(board, tag, props, scope, children) {
     const slug = scope.e?.slug ?? scope.r?.eventSlug ?? fileToEvent.get(image?.split("/").at(-1)) ?? "tideline";
     props.href = eventHref(slug);
   }
-  if (route === "sheii" && props.href === "/queue/" && scope.r?.eventId) {
-    props.href = selectionHref(scope.r);
-  }
+
   if (route === "" && props.href === "/gate-ticket/") props.href = "/cont/";
   if (route === "" && tag === "form" && props.role === "search") {
     props.onSubmit = (event) => {

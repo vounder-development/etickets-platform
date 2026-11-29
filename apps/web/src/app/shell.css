@@ -235,3 +235,88 @@ body {
 .eps-site-nav-tickets[aria-current] {
   box-shadow: 0 0 0 2px #ef233c;
 }
+
+.eps-event-programme {
+  display: grid;
+  gap: 16px;
+  scroll-margin-block-start: 24px;
+}
+
+.eps-event-programme h2 {
+  margin: 0;
+  font: 800 clamp(26px, 5vw, 48px)/1.05 Unbounded, "Arial Black", sans-serif;
+  letter-spacing: -0.045em;
+}
+
+.eps-programme-meta {
+  margin: 0;
+  color: #b9c1cb;
+}
+
+.eps-programme-list, .eps-programme-music {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eps-programme-list {
+  display: grid;
+  gap: 12px;
+}
+
+.eps-programme-artist-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+}
+
+.eps-programme-slot, .eps-programme-artist {
+  padding: 16px;
+  border: 1px solid #2b2e38;
+  border-radius: 18px;
+  background: #1a1c23;
+}
+
+.eps-programme-slot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  justify-content: space-between;
+}
+
+.eps-programme-slot span {
+  color: #b9c1cb;
+}
+
+.eps-programme-artist h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.eps-programme-music {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.eps-programme-music a, .eps-programme-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 14px;
+  border: 1px solid #3a3e4a;
+  border-radius: 999px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+a.eps-programme-link {
+  justify-self: start;
+  color: #111217;
+  background: #dfe5eb;
+}
+
+.eps-sheii-artists {
+  margin: 0;
+  color: #b9c1cb;
+  font-size: 14px;
+}
