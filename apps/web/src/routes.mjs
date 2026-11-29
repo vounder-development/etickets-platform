@@ -3,7 +3,7 @@ export const routes = {
   evenimente: { electric: ["V2-Catalog"], poster: ["Catalog"] },
   event: { electric: ["V2-Eveniment", "V2-Mobil-Eveniment"], poster: ["Eveniment", "Mobil-Eveniment"] },
   sheii: { electric: ["V2-Sheii"], poster: ["Sheii-Quiz"] },
-  "sheii-results": { electric: ["V2-Sheii"], poster: ["Sheii-Rezultate"], posterOnly: true },
+  "sheii-results": { electric: [], poster: ["Sheii-Rezultate"], posterOnly: true },
   queue: { electric: ["V2-Coada"], poster: ["Coada"] },
   checkout: { electric: ["V2-Checkout"], poster: ["Checkout"] },
   "payment-verification": { electric: ["V2-Plata-Verificare"], poster: ["Plata-Verificare"] },
