@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { routes } from '@eps/contracts/http';
-import type { EventQuery } from '@eps/core/catalog/application/catalog';
+import type { EventFacets, EventQuery } from '@eps/core/catalog/application/catalog';
 import type { PublicEvent } from '@eps/core/catalog/domain/event';
 import type { Preferences, recommend } from '@eps/core/discovery/application/recommend';
 
@@ -8,6 +8,7 @@ type Awaitable<T> = T | Promise<T>;
 
 export interface PublicCatalog {
   listEvents(query: EventQuery): Awaitable<{ items: PublicEvent[]; nextCursor?: string }>;
+  getFacets(type?: EventQuery['type']): Awaitable<EventFacets>;
   getEvent(idOrSlug: string): Awaitable<PublicEvent | undefined>;
   recommend(preferences: Preferences): Awaitable<ReturnType<typeof recommend>>;
 }
@@ -47,8 +48,12 @@ export async function respondWithCatalog(request: Request, catalog: PublicCatalo
     if (list) {
       const query = routes.events.query.safeParse(Object.fromEntries(url.searchParams));
       if (!query.success) return error(400, 'INVALID_INPUT', 'Parametrii cererii sunt invalizi.');
-      const { limit, ...filters } = query.data;
-      return json(await catalog.listEvents({ ...filters, limit: limit === undefined ? undefined : Number(limit) }));
+      const { limit, facets, ...filters } = query.data;
+      const [page, metadata] = await Promise.all([
+        catalog.listEvents({ ...filters, limit: limit === undefined ? undefined : Number(limit) }),
+        facets ? catalog.getFacets(filters.type) : undefined
+      ]);
+      return json(metadata ? { ...page, facets: metadata } : page);
     }
     if (event) {
       const result = await catalog.getEvent(event);

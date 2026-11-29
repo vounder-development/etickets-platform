@@ -4,7 +4,7 @@ import {
   BatchGetCommand, DynamoDBDocumentClient, GetCommand, QueryCommand,
   type BatchGetCommandInput, type QueryCommandInput,
 } from '@aws-sdk/lib-dynamodb';
-import { searchText, type EventQuery } from '@eps/core/catalog/application/catalog';
+import { eventFacets, searchText, type EventQuery } from '@eps/core/catalog/application/catalog';
 import { normalizeGenre, type EventDetails } from '@eps/core/catalog/domain/event';
 import {
   aliasKey, catalogEvent, headKey, publicScope, publicSort, publishedAliasKey, publishedKey, tenantKey,
@@ -82,13 +82,13 @@ export function createCatalogQueries({ tableName, client }: { tableName: string;
     return head?.kind === 'EVENT' ? head : undefined;
   }
 
-  async function inspectEvent(reference: string): Promise<{ state: CatalogHead['state']; event: EventDetails } | undefined> {
+  async function inspectEvent(reference: string): Promise<{ state: CatalogHead['state']; event: EventDetails; revision: number } | undefined> {
     let head = await readHead(reference);
     if (!head) {
       const alias = await read<Key & { kind: 'ALIAS'; eventId: string }>(aliasKey(reference));
       if (alias?.kind === 'ALIAS') head = await readHead(alias.eventId);
     }
-    if (head) return { state: head.state, event: catalogEvent(head) };
+    if (head) return { state: head.state, event: catalogEvent(head), revision: head.revision };
   }
 
   async function readPublished(eventId: string) {
@@ -144,6 +144,22 @@ export function createCatalogQueries({ tableName, client }: { tableName: string;
     findPublished,
     readHead,
     inspectEvent,
+    async getFacets(type?: EventDetails['type']) {
+      const events: Pick<EventDetails, 'type' | 'genres'>[] = [];
+      let next: QueryCommandInput['ExclusiveStartKey'];
+      do {
+        const page = await client.send(new QueryCommand({
+          TableName: tableName, KeyConditionExpression: '#pk = :pk',
+          ProjectionExpression: '#type, #genres',
+          ExpressionAttributeNames: { '#pk': 'pk', '#type': 'eventType', '#genres': 'genres' },
+          ExpressionAttributeValues: { ':pk': publicScope({}) },
+          ExclusiveStartKey: next, ConsistentRead: true,
+        }));
+        for (const item of page.Items ?? []) events.push({ type: item.eventType, genres: item.genres ?? [] });
+        next = page.LastEvaluatedKey;
+      } while (next);
+      return eventFacets(events, type);
+    },
     async listPublished(query: EventQuery = {}): Promise<{ items: EventDetails[]; nextCursor?: string }> {
       const pk = publicScope(query);
       const cursor = query.cursor ? await readPublished(query.cursor) : undefined;
@@ -185,6 +201,6 @@ export function createCatalogQueries({ tableName, client }: { tableName: string;
 
 export function createDynamoCatalogReader({ tableName, client = catalogClient() }: DynamoCatalogOptions) {
   if (!tableName.trim()) throw new Error('A DynamoDB catalog table is required');
-  const { listPublished, findPublished } = createCatalogQueries({ tableName, client });
-  return { listPublished, findPublished };
+  const { listPublished, findPublished, getFacets } = createCatalogQueries({ tableName, client });
+  return { listPublished, findPublished, getFacets };
 }

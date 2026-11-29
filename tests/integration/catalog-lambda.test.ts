@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { catalogHandler } from '../../apps/api/src/catalog-lambda.ts';
-import { createLocalCatalog, listEvents } from '../../packages/core/src/catalog/application/catalog.ts';
+import { createLocalCatalog, eventFacets, listEvents, type EventQuery } from '../../packages/core/src/catalog/application/catalog.ts';
 import { isPublishable, type EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
 import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
 import { createProductionCatalog } from '../../packages/bootstrap/src/aws-catalog.ts';
@@ -10,6 +10,7 @@ function setup() {
   const memory = createLocalCatalog(demoEvents);
   const service = createProductionCatalog({
     async listPublished(query = {}) { return listEvents(memory, query); },
+    async getFacets(type?: EventQuery['type']) { return eventFacets(memory.listPublished(), type); },
     async findPublished(id) { return memory.findPublished(id); }
   });
   return catalogHandler(service);
@@ -75,6 +76,7 @@ test('official programme entries publish without inventing an EPS offer', async 
 
   const handler = catalogHandler(createProductionCatalog({
     async listPublished() { return { items: [event] }; },
+    async getFacets(type?: EventQuery['type']) { return eventFacets([event], type); },
     async findPublished() { return event; }
   }));
   const result = await handler({ httpMethod: 'GET', path: '/v1/events/official-2027' });
@@ -84,4 +86,23 @@ test('official programme entries publish without inventing an EPS offer', async 
   assert.equal(detail.datePrecision, 'DAY');
   assert.deepEqual(detail.offers, []);
   assert.equal(detail.saleState, 'CLOSED');
+});
+
+test('catalog facets are opt-in and genres are scoped to the selected published type', async () => {
+  const handler = setup();
+  const catalogue = await handler({ httpMethod: 'GET', path: '/v1/events' });
+  assert.equal(JSON.parse(catalogue.body).facets, undefined);
+
+  const response = await handler({
+    httpMethod: 'GET', path: '/v1/events',
+    queryStringParameters: { type: 'CONCERT', q: 'no-match', limit: '1', facets: '1' }
+  });
+  assert.equal(response.statusCode, 200);
+  const page = JSON.parse(response.body);
+  assert.deepEqual(page.items, []);
+  assert.deepEqual(page.facets.types, [
+    { value: 'FESTIVAL', count: 5 }, { value: 'CONCERT', count: 1 },
+    { value: 'SHOW', count: 2 }, { value: 'SPORT', count: 1 }
+  ]);
+  assert.deepEqual(page.facets.genres, [{ value: 'pop', count: 1 }]);
 });

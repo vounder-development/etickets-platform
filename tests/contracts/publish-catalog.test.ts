@@ -35,7 +35,7 @@ function fakePublisher(previous: Existing[] = []) {
       assert.equal(entries.has(candidate.eventId), false);
       writes.push(`draft:${candidate.eventId}`);
       requests.push(mutation);
-      entries.set(candidate.eventId, { state: 'DRAFT', event: candidate });
+      entries.set(candidate.eventId, { state: 'DRAFT', event: candidate, revision: 1 });
       return candidate;
     },
     async publishDraft(tenant, id, mutation, expected) {
@@ -44,8 +44,18 @@ function fakePublisher(previous: Existing[] = []) {
       assert.deepEqual(expected, row.event);
       writes.push(`publish:${id}`);
       requests.push(mutation);
-      entries.set(id, { ...row, state: 'PUBLISHED' });
+      entries.set(id, { ...row, state: 'PUBLISHED', revision: row.revision + 1 });
       return row.event;
+    },
+    async revisePublishedImage(expected, image, mutation) {
+      const { event, revision } = expected;
+      const row = entries.get(event.eventId);
+      assert.deepEqual(row, { state: 'PUBLISHED', event, revision });
+      const updated = { ...event, image };
+      writes.push(`image:${event.eventId}`);
+      requests.push(mutation);
+      entries.set(event.eventId, { ...row, state: 'PUBLISHED', event: updated, revision: revision + 1 });
+      return updated;
     },
   };
   return { catalog, reads, writes, requests };
@@ -74,7 +84,7 @@ test('a reserved foreign draft alias blocks the entire import', async () => {
   const first = event('new');
   const second = event('conflict');
   const { catalog, writes } = fakePublisher([{
-    state: 'DRAFT', event: event('foreign', { tenantId: 'another-tenant', slug: second.slug }),
+    state: 'DRAFT', event: event('foreign', { tenantId: 'another-tenant', slug: second.slug }), revision: 1,
   }]);
   await assert.rejects(
     publishCatalog([first, second], { catalog, ...context, mode: 'apply' }),
@@ -88,10 +98,10 @@ test('plan is read-only and apply resumes exact drafts and skips previously publ
   const second = event('published');
   const third = event('new', { officialUrl: 'https://nibiru.net/organizare?campaign=summer' });
   const { catalog, writes, requests } = fakePublisher([
-    { state: 'DRAFT', event: first }, { state: 'PUBLISHED', event: second },
+    { state: 'DRAFT', event: first, revision: 1 }, { state: 'PUBLISHED', event: second, revision: 2 },
   ]);
   const input = [first, second, third];
-  const counts = { CREATE: 1, RESUME: 1, SKIP: 1 };
+  const counts = { CREATE: 1, RESUME: 1, SKIP: 1, ADD_IMAGE: 0 };
   assert.deepEqual(await publishCatalog(input, { catalog, ...context, mode: 'plan' }), counts);
   assert.deepEqual(writes, []);
   assert.deepEqual(await publishCatalog(input, { catalog, ...context, mode: 'apply' }), counts);
@@ -99,6 +109,28 @@ test('plan is read-only and apply resumes exact drafts and skips previously publ
   assert.match(requests[1]?.idempotencyKey ?? '', /^catalog-import:draft:[0-9a-f]{64}$/);
   assert.match(requests[2]?.idempotencyKey ?? '', /^catalog-import:publish:[0-9a-f]{64}$/);
   assert.equal(requests[2]?.reason, 'Import informativ din sursa oficială https://nibiru.net/organizare');
-  assert.deepEqual(await publishCatalog(input, { catalog, ...context, mode: 'apply' }), { CREATE: 0, RESUME: 0, SKIP: 3 });
+  assert.deepEqual(await publishCatalog(input, { catalog, ...context, mode: 'apply' }), { CREATE: 0, RESUME: 0, SKIP: 3, ADD_IMAGE: 0 });
   assert.equal(writes.length, 3);
+});
+
+test('a published blank image can be revised without changing event data and then replays as a skip', async () => {
+  const original = event('published');
+  const withImage = { ...original, image: '/assets/official-poster.webp' };
+  const { catalog, writes, requests } = fakePublisher([{ state: 'PUBLISHED', event: original, revision: 2 }]);
+  const counts = { CREATE: 0, RESUME: 0, SKIP: 0, ADD_IMAGE: 1 };
+  assert.deepEqual(await publishCatalog([withImage], { catalog, ...context, mode: 'plan' }), counts);
+  assert.deepEqual(writes, []);
+  await assert.rejects(publishCatalog([{ ...withImage, name: 'Alt eveniment' }], { catalog, ...context, mode: 'apply' }),
+    /Conflicte în catalog \(1\)/);
+  await assert.rejects(publishCatalog([{ ...withImage, image: '/assets/official-poster.png' }], { catalog, ...context, mode: 'apply' }),
+    /Conflicte în catalog \(1\)/);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(await publishCatalog([withImage], { catalog, ...context, mode: 'apply' }), counts);
+  assert.deepEqual(writes, ['image:published']);
+  assert.match(requests[0]?.idempotencyKey ?? '', /^catalog-import:image:[0-9a-f]{64}$/);
+  assert.deepEqual(await publishCatalog([withImage], { catalog, ...context, mode: 'apply' }),
+    { CREATE: 0, RESUME: 0, SKIP: 1, ADD_IMAGE: 0 });
+  await assert.rejects(publishCatalog([{ ...withImage, image: '/assets/replacement.webp' }], { catalog, ...context, mode: 'apply' }),
+    /Conflicte în catalog \(1\)/);
+  assert.deepEqual(writes, ['image:published']);
 });

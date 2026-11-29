@@ -554,6 +554,7 @@ export interface operations {
                 genre?: string;
                 q?: string;
                 cursor?: string;
+                facets?: "1";
                 limit?: string;
             };
             header?: never;
@@ -621,6 +622,17 @@ export interface operations {
                             }[];
                         }[];
                         nextCursor?: string;
+                        facets?: {
+                            types: {
+                                /** @enum {string} */
+                                value: "FESTIVAL" | "CONCERT" | "SHOW" | "SPORT" | "EXPERIENCE";
+                                count: number;
+                            }[];
+                            genres: {
+                                value: string;
+                                count: number;
+                            }[];
+                        };
                     };
                 };
             };

@@ -6,6 +6,7 @@ import { mayOperate } from '@eps/core/organizers/domain/staff';
 import type { LocalPlatform } from '../../../packages/bootstrap/src/local.ts';
 import type { LocalSession } from '../../../packages/bootstrap/src/local-sessions.ts';
 import { ticketPDF, ticketQR } from './documents.ts';
+import { eventFacets, type EventQuery } from '@eps/core/catalog/application/catalog';
 import { apiHeaders, respondWithCatalog } from './public-catalog.ts';
 
 const paths = routeEntries.map(([id, route]) => ({
@@ -20,6 +21,7 @@ export function createApi(platform: LocalPlatform, origin: string) {
   const publicCatalog = {
     listEvents: platform.listEvents,
     recommend: platform.recommend,
+    getFacets: (type?: EventQuery['type']) => eventFacets(catalog.listPublished(), type),
     getEvent(id: string) {
       const event = catalog.findPublished(id);
       return event ? platform.publishable(event) : undefined;

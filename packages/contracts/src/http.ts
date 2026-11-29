@@ -25,9 +25,13 @@ const event = z.strictObject({
   access: z.array(text).max(30), description: z.string().max(3000)
 });
 const publicEvent = event.extend({ offers: z.array(offer.extend({ currency: z.literal('RON'), availability: money })) });
-const eventList = z.object({ items: z.array(publicEvent), nextCursor: id.optional() });
+const publicFacets = z.object({
+  types: z.array(z.object({ value: type, count: z.number().int().positive() })),
+  genres: z.array(z.object({ value: text, count: z.number().int().positive() }))
+});
+const eventList = z.object({ items: z.array(publicEvent), nextCursor: id.optional(), facets: publicFacets.optional() });
 const eventQuery = z.object({ type: type.optional(), from: date.optional(), to: date.optional(), city: text.optional(),
-  genre: text.optional(), q: text.optional(), cursor: id.optional(),
+  genre: text.optional(), q: text.optional(), cursor: id.optional(), facets: z.literal('1').optional(),
   limit: z.string().regex(/^(?:[1-9]|[1-4][0-9]|50)$/).optional()
 });
 const preferences = z.strictObject({

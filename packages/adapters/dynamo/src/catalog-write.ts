@@ -25,7 +25,7 @@ export class DynamoCatalogError extends Error {
 type Write = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
 type Put = NonNullable<Write['Put']>;
 type MutationPlan = { writes: Write[]; result: EventDetails; revision: number };
-type MutationOperation = 'SAVE_DRAFT' | 'PUBLISH' | 'PAUSE' | 'RESUME';
+type MutationOperation = 'SAVE_DRAFT' | 'PUBLISH' | 'PAUSE' | 'RESUME' | 'ADD_IMAGE';
 type WriterOptions = {
   tableName: string;
   client: DynamoDBDocumentClient;
@@ -34,6 +34,19 @@ type WriterOptions = {
 };
 
 const IDEMPOTENCY_SECONDS = 7 * 24 * 60 * 60;
+const officialHosts = new Set(['nibiru.net', 'www.nibiru.net', 'beach-please.ro', 'www.beach-please.ro']);
+const catalogImage = /^\/assets\/[\w-]+(?:\.[\w-]+)*\.webp$/u;
+
+export function isOfficialCatalogSource(value: unknown): value is string {
+  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return url.protocol === 'https:' && officialHosts.has(url.hostname) && !url.port && !url.username && !url.password;
+}
+
+export function canAddPublishedImage(event: EventDetails, image: string): boolean {
+  return event.image === '' && isOfficialCatalogSource(event.officialUrl) && isPublishable(event)
+    && image.length <= 500 && image.trim() === image && catalogImage.test(image);
+}
 
 function hash(input: unknown) {
   const payload = JSON.stringify(input, (_key, value: unknown) => {
@@ -206,6 +219,42 @@ export function createCatalogWriter({ tableName, client, readHead, now }: Writer
             ...publicProjection(draft.event).map(projection => put(projection, absent())),
           ],
           result: draft.event,
+          revision,
+        };
+      });
+    },
+    async revisePublishedImage(
+      expected: { event: EventDetails; revision: number }, image: string, mutation: CatalogMutation,
+    ): Promise<EventDetails> {
+      const { tenantId, eventId } = expected.event;
+      if (!Number.isSafeInteger(expected.revision) || expected.revision < 1 || !canAddPublishedImage(expected.event, image)) {
+        throw new DynamoCatalogError('INVALID_EVENT');
+      }
+      return mutate(tenantId, eventId, 'ADD_IMAGE', mutation, { expected, image }, async () => {
+        const current = await tenantHead(tenantId, eventId);
+        const prior = catalogEvent(current);
+        if (current.state !== 'PUBLISHED' || current.revision !== expected.revision || hash(prior) !== hash(expected.event)) {
+          throw new DynamoCatalogError('EVENT_CONFLICT');
+        }
+        const revision = current.revision + 1;
+        const event = { ...prior, image };
+        const head: CatalogHead = { ...current, event, revision, publishedVersion: revision };
+        const guard = currentRevision(current);
+        return {
+          writes: [
+            put(head, {
+              ConditionExpression: `${guard.ConditionExpression} AND #event = :event`,
+              ExpressionAttributeNames: { ...guard.ExpressionAttributeNames, '#event': 'event' },
+              ExpressionAttributeValues: { ...guard.ExpressionAttributeValues, ':event': current.event },
+            }),
+            put({ ...releaseKey(eventId, revision), kind: 'RELEASE', tenantId, version: revision, event }, absent()),
+            put(publishedEvent(head), {
+              ConditionExpression: '#revision = :revision AND #event = :event',
+              ExpressionAttributeNames: { '#revision': 'revision', '#event': 'event' },
+              ExpressionAttributeValues: { ':revision': current.revision, ':event': prior },
+            }),
+          ],
+          result: catalogEvent(head),
           revision,
         };
       });

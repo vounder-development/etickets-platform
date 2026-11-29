@@ -22,6 +22,13 @@ function fixture(overrides: Partial<EventDetails> = {}): EventDetails {
   };
 }
 
+function informativeFixture(): EventDetails {
+  return fixture({
+    tenantId: 'tenant-info', eventId: 'published-festival', slug: 'public-festival',
+    officialUrl: 'https://www.nibiru.net/', image: '', saleState: 'CLOSED', offers: [],
+  });
+}
+
 function mutation(idempotencyKey: string, actorId = 'operator') {
   return { idempotencyKey, actorId, reason: 'Verificare de contract' };
 }
@@ -131,6 +138,55 @@ test('a draft commits its identity, tenant index, audit and replay record withou
   assert.equal(writes, 1);
 });
 
+test('a published image revision checks expected snapshots and writes only head, release, public head and receipts', async () => {
+  const sample = informativeFixture();
+  const image = '/assets/festival-poster.webp';
+  const expected = { event: sample, revision: 2 };
+  const rows = new Map<string, unknown>();
+  const keyOf = ({ pk, sk }: { pk: string; sk: string }) => JSON.stringify([pk, sk]);
+  const head = {
+    pk: `EVENT#${sample.eventId}`, sk: 'CURRENT', kind: 'EVENT', tenantId: sample.tenantId,
+    revision: 2, publishedVersion: 2, state: 'PUBLISHED', event: sample,
+  };
+  rows.set(keyOf(head), head);
+  let writes = 0;
+  const client = clientMock(({ constructor, input }) => {
+    if (constructor.name === 'GetCommand') return { Item: rows.get(keyOf(input.Key as { pk: string; sk: string })) };
+    assert.equal(constructor.name, 'TransactWriteCommand');
+    writes++;
+    const transaction = input.TransactItems as {
+      Put: { Item: typeof head & { operation?: string }; ConditionExpression: string; ExpressionAttributeValues?: Record<string, unknown> };
+    }[];
+    assert.deepEqual(transaction.map(({ Put }) => Put.Item.kind), ['IDEMPOTENCY', 'EVENT', 'RELEASE', 'PUBLISHED', 'AUDIT']);
+    const [ , draft, release, publicRow, audit ] = transaction.map(row => row.Put);
+    assert.match(draft!.ConditionExpression, /#revision = :revision.*#event = :event/);
+    assert.equal(draft!.ExpressionAttributeValues?.[':revision'], 2);
+    assert.deepEqual(draft!.ExpressionAttributeValues?.[':event'], sample);
+    assert.equal(release!.Item.sk, 'RELEASE#0000000003');
+    assert.equal(release!.ConditionExpression, 'attribute_not_exists(#pk)');
+    assert.equal(publicRow!.Item.revision, 3);
+    assert.equal(publicRow!.Item.event.image, image);
+    assert.deepEqual(publicRow!.ExpressionAttributeValues, { ':revision': 2, ':event': sample });
+    assert.equal(audit!.Item.operation, 'ADD_IMAGE');
+    for (const { Put } of transaction) rows.set(keyOf(Put.Item), Put.Item);
+    return {};
+  });
+  const catalog = createDynamoCatalog({ tableName: 'catalog', client });
+  await assert.rejects(catalog.revisePublishedImage(expected, '/assets/../poster.webp', mutation('bad-path')), failure('INVALID_EVENT'));
+  await assert.rejects(catalog.revisePublishedImage(expected, `${image}\n`, mutation('trailing-newline')), failure('INVALID_EVENT'));
+  await assert.rejects(catalog.revisePublishedImage({ ...expected, revision: 1 }, image, mutation('old-rev')), failure('EVENT_CONFLICT'));
+  await assert.rejects(catalog.revisePublishedImage({ ...expected, event: { ...sample, name: 'Other' } }, image, mutation('old-data')),
+    failure('EVENT_CONFLICT'));
+  const updated = { ...sample, image };
+  assert.deepEqual(await catalog.revisePublishedImage(expected, image, mutation('image-0001')), updated);
+  assert.deepEqual(await catalog.revisePublishedImage(expected, image, mutation('image-0001')), updated);
+  await assert.rejects(catalog.revisePublishedImage(expected, '/assets/alternative.webp', mutation('image-0001')),
+    failure('IDEMPOTENCY_CONFLICT'));
+  await assert.rejects(catalog.revisePublishedImage({ event: updated, revision: 3 }, '/assets/alternative.webp', mutation('replacement')),
+    failure('INVALID_EVENT'));
+  assert.equal(writes, 1);
+});
+
 const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
 
 test('DynamoDB Local enforces catalog transactions and public/tenant query contracts', { skip: !endpoint }, async t => {
@@ -140,7 +196,7 @@ test('DynamoDB Local enforces catalog transactions and public/tenant query contr
   'EPS_DYNAMODB_TEST_ENDPOINT must be a loopback HTTP origin');
   const require = createRequire(new URL('../../packages/adapters/dynamo/package.json', import.meta.url));
   const { CreateTableCommand, DeleteTableCommand, DynamoDBClient, waitUntilTableExists } = require('@aws-sdk/client-dynamodb');
-  const { DynamoDBDocumentClient, GetCommand, QueryCommand } = require('@aws-sdk/lib-dynamodb');
+  const { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } = require('@aws-sdk/lib-dynamodb');
   const service = new DynamoDBClient({
     endpoint: url.origin, region: 'eu-central-1',
     credentials: { accessKeyId: 'catalogtest', secretAccessKey: 'catalog-test-local-only' },
@@ -219,4 +275,30 @@ test('DynamoDB Local enforces catalog transactions and public/tenant query contr
   const entries = audit.Items as { operation: string; actorId: string }[];
   assert.deepEqual(entries.map(entry => entry.operation).sort(), ['PAUSE', 'PUBLISH', 'RESUME', 'SAVE_DRAFT', 'SAVE_DRAFT']);
   assert.ok(entries.every(entry => entry.actorId === 'operator'));
+
+  const informative = informativeFixture();
+  await catalog.saveDraft(informative, mutation('informative-draft'));
+  await catalog.publishDraft(informative.tenantId, informative.eventId, mutation('informative-publish'));
+  const expected = { event: informative, revision: 2 };
+  const image = '/assets/festival-poster.webp';
+  const publicKey = { pk: `PUBLISHED#${informative.eventId}`, sk: 'CURRENT' };
+  const publishedHead = (await client.send(new GetCommand({ TableName: tableName, Key: publicKey }))).Item;
+  await client.send(new PutCommand({
+    TableName: tableName, Item: { ...publishedHead, event: { ...informative, name: 'Projection drift' } },
+  }));
+  await assert.rejects(catalog.revisePublishedImage(expected, image, mutation('informative-image')), failure('EVENT_CONFLICT'));
+  assert.deepEqual((await catalog.inspectEvent(informative.eventId))?.event, informative);
+  await client.send(new PutCommand({ TableName: tableName, Item: publishedHead }));
+  const updated = { ...informative, image };
+  assert.deepEqual(await Promise.all([
+    catalog.revisePublishedImage(expected, image, mutation('informative-image')),
+    catalog.revisePublishedImage(expected, image, mutation('informative-image')),
+  ]), [updated, updated]);
+  assert.deepEqual(await reader.findPublished(informative.slug), updated);
+  assert.deepEqual((await reader.listPublished({ q: informative.name })).items.find(item => item.eventId === informative.eventId), updated);
+  const releaseKeys = await client.send(new QueryCommand({
+    TableName: tableName, KeyConditionExpression: 'pk = :pk AND begins_with(sk, :release)',
+    ExpressionAttributeValues: { ':pk': `EVENT#${informative.eventId}`, ':release': 'RELEASE#' },
+  }));
+  assert.deepEqual(releaseKeys.Items?.map((row: { event: EventDetails }) => row.event), [informative, updated]);
 });

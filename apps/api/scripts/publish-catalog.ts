@@ -3,23 +3,22 @@ import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { routes } from '@eps/contracts/http';
 import { isPublishable, type EventDetails } from '@eps/core/catalog/domain/event';
-import { createDynamoCatalog, type CatalogMutation } from '@eps/dynamo/catalog';
+import { canAddPublishedImage, createDynamoCatalog, isOfficialCatalogSource, type CatalogMutation } from '@eps/dynamo/catalog';
 
 type Mode = 'plan' | 'apply';
 type ImportedEvent = { event: EventDetails; reason: string };
-type Action = 'CREATE' | 'RESUME' | 'SKIP';
-type PlannedEvent = ImportedEvent & { action: Action };
-type Publisher = Pick<ReturnType<typeof createDynamoCatalog>, 'inspectEvent' | 'saveDraft' | 'publishDraft'>;
-
-const officialHosts = new Set(['nibiru.net', 'www.nibiru.net', 'beach-please.ro', 'www.beach-please.ro']);
+type PlannedEvent = ImportedEvent & (
+  { action: 'CREATE' | 'RESUME' | 'SKIP' }
+  | { action: 'ADD_IMAGE'; expected: { event: EventDetails; revision: number } }
+);
+type Publisher = Pick<ReturnType<typeof createDynamoCatalog>, 'inspectEvent' | 'saveDraft' | 'publishDraft' | 'revisePublishedImage'>;
 
 function officialSource(value: unknown) {
   if (typeof value !== 'string' || !URL.canParse(value)) throw new Error('Lipsește URL-ul oficial.');
-  const url = new URL(value);
-  if (url.protocol !== 'https:' || !officialHosts.has(url.hostname) || url.port || url.username || url.password) {
+  if (!isOfficialCatalogSource(value)) {
     throw new Error('Sursa trebuie să fie un URL HTTPS de pe un domeniu oficial aprobat.');
   }
-  return url;
+  return new URL(value);
 }
 
 function importedEvent(input: unknown, now: number): ImportedEvent {
@@ -77,11 +76,21 @@ async function planImport(rows: ImportedEvent[], catalog: Publisher) {
     const existing = await Promise.all(references.map(reference => catalog.inspectEvent(reference)));
     if (existing.every(result => result === undefined)) {
       plan.push({ ...row, action: 'CREATE' });
-    } else if (existing.every(result => result && result.state === existing[0]?.state && isDeepStrictEqual(result.event, row.event))) {
-      plan.push({ ...row, action: existing[0]?.state === 'PUBLISHED' ? 'SKIP' : 'RESUME' });
-    } else {
-      conflicts.push(`${row.event.eventId} (${row.event.slug}) are deja o referință sau o versiune diferită în catalog.`);
+      continue;
     }
+    const [previous] = existing;
+    if (previous && existing.every(result => isDeepStrictEqual(result, previous))) {
+      if (isDeepStrictEqual(previous.event, row.event)) {
+        plan.push({ ...row, action: previous.state === 'PUBLISHED' ? 'SKIP' : 'RESUME' });
+        continue;
+      }
+      if (previous.state === 'PUBLISHED' && canAddPublishedImage(previous.event, row.event.image)
+        && isDeepStrictEqual({ ...previous.event, image: row.event.image }, row.event)) {
+        plan.push({ ...row, action: 'ADD_IMAGE', expected: { event: previous.event, revision: previous.revision } });
+        continue;
+      }
+    }
+    conflicts.push(`${row.event.eventId} (${row.event.slug}) are deja o referință sau o versiune diferită în catalog.`);
   }
   if (conflicts.length) throw new Error(`Conflicte în catalog (${conflicts.length})\n${conflicts.join('\n')}`);
   return plan;
@@ -93,28 +102,35 @@ export async function publishCatalog(
   },
 ) {
   const plan = await planImport(validateManifest(input, now), catalog);
-  const counts = { CREATE: 0, RESUME: 0, SKIP: 0 };
+  const counts = { CREATE: 0, RESUME: 0, SKIP: 0, ADD_IMAGE: 0 };
   for (const { action } of plan) counts[action]++;
-  log(`Catalog ${mode} · total ${plan.length} · noi ${counts.CREATE} · drafturi ${counts.RESUME} · deja publicate ${counts.SKIP}`);
+  log(`Catalog ${mode} · total ${plan.length} · noi ${counts.CREATE} · drafturi ${counts.RESUME} · deja publicate ${counts.SKIP} · imagini noi ${counts.ADD_IMAGE}`);
   if (mode !== 'apply') return counts;
 
   let published = 0;
-  for (const { action, event, reason } of plan) {
+  let revised = 0;
+  for (const row of plan) {
+    const { action, event, reason } = row;
     if (action === 'SKIP') continue;
     const digest = createHash('sha256').update(JSON.stringify({ event, reason })).digest('hex');
-    const metadata = (step: 'draft' | 'publish'): CatalogMutation => ({
+    const metadata = (step: 'draft' | 'publish' | 'image'): CatalogMutation => ({
       actorId, reason, idempotencyKey: `catalog-import:${step}:${digest}`,
     });
     try {
+      if (action === 'ADD_IMAGE') {
+        await catalog.revisePublishedImage(row.expected, event.image, metadata('image'));
+        revised++;
+        continue;
+      }
       if (action === 'CREATE') await catalog.saveDraft(event, metadata('draft'), { createOnly: true });
       await catalog.publishDraft(event.tenantId, event.eventId, metadata('publish'), event);
       published++;
     } catch (failure) {
       const reason = failure instanceof Error ? failure.message : 'eroare necunoscută';
-      throw new Error(`Importul s-a oprit la ${event.eventId} după ${published} publicări. ${reason}`);
+      throw new Error(`Importul s-a oprit la ${event.eventId} după ${published} publicări și ${revised} imagini adăugate. ${reason}`);
     }
   }
-  log(`Evenimente publicate în această execuție · ${published}`);
+  log(`Evenimente publicate · ${published} · imagini adăugate · ${revised}`);
   return counts;
 }
 

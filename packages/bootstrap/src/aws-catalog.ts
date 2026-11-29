@@ -1,5 +1,5 @@
 import { publicEvent } from '../../core/src/catalog/application/catalog.ts';
-import type { EventQuery } from '../../core/src/catalog/application/catalog.ts';
+import type { EventFacets, EventQuery } from '../../core/src/catalog/application/catalog.ts';
 import type { EventDetails } from '../../core/src/catalog/domain/event.ts';
 import { normalizeGenre } from '../../core/src/catalog/domain/event.ts';
 import { recommend } from '../../core/src/discovery/application/recommend.ts';
@@ -7,6 +7,7 @@ import type { Preferences } from '../../core/src/discovery/application/recommend
 
 interface PublishedCatalog {
   listPublished(query?: EventQuery): Promise<{ items: EventDetails[]; nextCursor?: string }>;
+  getFacets(type?: EventQuery['type']): Promise<EventFacets>;
   findPublished(id: string): Promise<EventDetails | undefined>;
 }
 
@@ -19,6 +20,7 @@ export function createProductionCatalog(repository: PublishedCatalog, clock = Da
   }
 
   return {
+    getFacets: (type?: EventQuery['type']) => repository.getFacets(type),
     async listEvents(query: EventQuery) {
       const page = await repository.listPublished(query);
       return { ...page, items: page.items.map(projection) };

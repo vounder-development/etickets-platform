@@ -1,4 +1,4 @@
-import { isPublishable, normalizeGenre } from '../domain/event.ts';
+import { eventTypes, isPublishable, normalizeGenre } from '../domain/event.ts';
 import type { EventDetails, PublicEvent } from '../domain/event.ts';
 
 export interface EventQuery {
@@ -10,6 +10,35 @@ export interface EventQuery {
   to?: string;
   cursor?: string;
   limit?: number;
+}
+
+type Facet<T extends string> = { value: T; count: number };
+type FacetEvent = Pick<EventDetails, 'type' | 'genres'>;
+
+export interface EventFacets {
+  types: Facet<EventDetails['type']>[];
+  genres: Facet<string>[];
+}
+
+export function eventFacets(events: Iterable<FacetEvent>, selectedType?: EventDetails['type']): EventFacets {
+  const types = new Map<EventDetails['type'], number>();
+  const genres = new Map<string, number>();
+  for (const event of events) {
+    types.set(event.type, (types.get(event.type) ?? 0) + 1);
+    if (!selectedType || event.type === selectedType) {
+      for (const genre of new Set(event.genres.map(normalizeGenre).filter(Boolean))) {
+        genres.set(genre, (genres.get(genre) ?? 0) + 1);
+      }
+    }
+  }
+  return {
+    types: eventTypes.flatMap(value => {
+      const count = types.get(value);
+      return count ? [{ value, count }] : [];
+    }),
+    genres: Array.from(genres, ([value, count]) => ({ value, count }))
+      .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value, 'ro'))
+  };
 }
 
 export interface CatalogReadRepository {
