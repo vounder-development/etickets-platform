@@ -17,9 +17,10 @@ resource "aws_cloudfront_origin_request_policy" "api" {
   name = "${var.name}-api"
 
   headers_config {
-    header_behavior = "whitelist"
+    # Preserve the viewer payload digest for OAC signing and use the origin's Host.
+    header_behavior = "allExcept"
     headers {
-      items = ["Content-Type", "X-Amz-Content-Sha256"]
+      items = ["Host"]
     }
   }
 
