@@ -1,0 +1,10 @@
+const routes = ${routes};
+
+function handler(event) {
+  const request = event.request;
+  const route = request.uri.endsWith('/') ? request.uri : request.uri + '/';
+  if (Object.prototype.hasOwnProperty.call(routes, route)) {
+    request.uri = routes[route];
+  }
+  return request;
+}

@@ -1,0 +1,134 @@
+#!/bin/sh
+set -eu
+
+command=$1
+build_dir=$2
+region=eu-central-1
+profile=vounder-prod
+export AWS_PROFILE="$profile" AWS_REGION="$region" AWS_DEFAULT_REGION="$region" AWS_PAGER=""
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE
+unset AWS_ROLE_ARN AWS_WEB_IDENTITY_TOKEN_FILE AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_CREDENTIALS_FULL_URI
+unset AWS_CONTAINER_AUTHORIZATION_TOKEN AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE
+
+aws_call() {
+  aws --profile "$profile" --region "$region" "$@"
+}
+
+if ! account=$(aws_call configure get sso_account_id) || ! sso_session=$(aws_call configure get sso_session) ||
+  [ -z "$account" ] || [ -z "$sso_session" ]; then
+  printf 'Configure the AWS IAM Identity Center profile %s before deploying.\n' "$profile" >&2
+  exit 1
+fi
+if ! authenticated_account=$(aws_call sts get-caller-identity --query Account --output text); then
+  printf 'Refresh AWS SSO with aws sso login --profile %s.\n' "$profile" >&2
+  exit 1
+fi
+if [ "$authenticated_account" != "$account" ]; then
+  printf 'The AWS identity does not match the account configured in %s.\n' "$profile" >&2
+  exit 1
+fi
+
+bucket="eps-terraform-$account-$region"
+bootstrap_key=bootstrap/terraform.tfstate
+bootstrap_dir="$build_dir/bootstrap"
+prod_dir=infra/environments/prod
+
+state_key_arn() {
+  aws_call kms describe-key --key-id alias/eps-terraform-state --query KeyMetadata.Arn --output text
+}
+
+prepare_bootstrap_backend() {
+  cat > "$bootstrap_dir/backend.tf" <<'BACKEND'
+terraform {
+  backend "s3" {
+    key          = "bootstrap/terraform.tfstate"
+    encrypt      = true
+    use_lockfile = true
+  }
+}
+BACKEND
+}
+
+bootstrap_plan_and_apply() {
+  terraform -chdir="$bootstrap_dir" validate
+  terraform -chdir="$bootstrap_dir" plan -input=false -lock-timeout=5m \
+    -var="aws_account_id=$account" -var="aws_region=$region" -out=bootstrap.tfplan
+  terraform -chdir="$bootstrap_dir" apply -input=false -lock-timeout=5m bootstrap.tfplan
+}
+
+case "$command" in
+  check)
+    printf 'AWS SSO profile %s verified in %s.\n' "$profile" "$region"
+    ;;
+  bootstrap)
+    umask 077
+    mkdir -p "$bootstrap_dir"
+    cp infra/bootstrap/main.tf infra/bootstrap/.terraform.lock.hcl "$bootstrap_dir/"
+    if check=$(aws_call s3api head-object --bucket "$bucket" --key "$bootstrap_key" --expected-bucket-owner "$account" 2>&1); then
+      prepare_bootstrap_backend
+      terraform -chdir="$bootstrap_dir" init -reconfigure -lockfile=readonly -input=false \
+        -backend-config="bucket=$bucket" -backend-config="region=$region" \
+        -backend-config="kms_key_id=$(state_key_arn)"
+      bootstrap_plan_and_apply
+      exit 0
+    fi
+    case "$check" in
+      *'(404)'*|*'(NoSuchBucket)'*) ;;
+      *) printf '%s\n' "$check" >&2; exit 1 ;;
+    esac
+
+    if bucket_check=$(aws_call s3api head-bucket --bucket "$bucket" --expected-bucket-owner "$account" 2>&1); then
+      if [ ! -s "$bootstrap_dir/terraform.tfstate" ]; then
+        printf 'State bucket %s exists without the bootstrap state object or local state.\n' "$bucket" >&2
+        exit 1
+      fi
+    else
+      case "$bucket_check" in
+        *'(404)'*|*'(NoSuchBucket)'*) ;;
+        *) printf '%s\n' "$bucket_check" >&2; exit 1 ;;
+      esac
+    fi
+
+    rm -f "$bootstrap_dir/backend.tf"
+    terraform -chdir="$bootstrap_dir" init -reconfigure -lockfile=readonly -input=false
+    bootstrap_plan_and_apply
+    kms_key_arn=$(terraform -chdir="$bootstrap_dir" output -raw kms_key_arn)
+    prepare_bootstrap_backend
+    terraform -chdir="$bootstrap_dir" init -migrate-state -force-copy -lockfile=readonly -input=false \
+      -backend-config="bucket=$bucket" -backend-config="region=$region" \
+      -backend-config="kms_key_id=$kms_key_arn"
+    ;;
+  plan)
+    umask 077
+    if ! aws_call s3api head-object --bucket "$bucket" --key "$bootstrap_key" --expected-bucket-owner "$account" >/dev/null; then
+      printf 'The protected Terraform backend must be initialized with make bootstrap.\n' >&2
+      exit 1
+    fi
+    kms_key_arn=$(state_key_arn)
+    terraform -chdir="$prod_dir" init -reconfigure -lockfile=readonly -input=false \
+      -backend-config="bucket=$bucket" -backend-config="region=$region" \
+      -backend-config="kms_key_id=$kms_key_arn"
+    terraform -chdir="$prod_dir" validate
+    terraform -chdir="$prod_dir" plan -input=false -lock-timeout=5m \
+      -var="aws_account_id=$account" -var="aws_region=$region" \
+      -var="web_build_dir=$build_dir/site" -out="$build_dir/prod.tfplan"
+    ;;
+  apply)
+    terraform -chdir="$prod_dir" apply -input=false -lock-timeout=5m "$build_dir/prod.tfplan"
+    site_url=$(terraform -chdir="$prod_dir" output -raw site_url)
+    origin_url=$(terraform -chdir="$prod_dir" output -raw origin_url)
+    curl -fSs --max-time 15 --retry 4 --retry-all-errors -o /dev/null "$site_url/"
+    curl -fSs --max-time 15 --retry 4 --retry-all-errors -o /dev/null "$site_url/evenimente/"
+    missing_status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$site_url/__eps-missing-check__/")
+    origin_status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$origin_url/index.html")
+    if [ "$missing_status" != 404 ] || [ "$origin_status" != 403 ]; then
+      printf 'Unexpected HTTP status in smoke test. Missing path: %s. Direct S3 origin: %s.\n' "$missing_status" "$origin_status" >&2
+      exit 1
+    fi
+    printf 'Verified %s and its private S3 origin.\n' "$site_url"
+    ;;
+  *)
+    printf 'Unknown deployment action: %s.\n' "$command" >&2
+    exit 1
+    ;;
+esac
