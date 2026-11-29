@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Tideline · bilete pe mobil · Noapte electrică</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&amp;family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111217}
+*{box-sizing:border-box}
+a{color:#DFE5EB}a:hover{color:#FF5A6C}
+:focus-visible{outline:3px solid #EF233C;outline-offset:3px}
+input,button{font:inherit}
+@property --beam{syntax:'<angle>';initial-value:0deg;inherits:false}
+@keyframes beam{to{--beam:360deg}}
+@keyframes bump{0%{transform:translateY(0)}40%{transform:translateY(-6px)}100%{transform:translateY(0)}}
+.beam{position:relative;isolation:isolate}
+.beam::before{content:"";position:absolute;inset:-3px;border-radius:inherit;padding:3px;background:conic-gradient(from var(--beam),transparent 0 62%,#EF233C 80%,#DFE5EB 90%,transparent 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:beam 3.2s linear infinite;z-index:-1}
+.bump{animation:bump 260ms ease-out}
+@media (prefers-reduced-motion: reduce){.beam::before,.bump{animation:none}}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #111217; color: #DFE5EB; font-family: Geist, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5">
+
+<div style="height: 844px; overflow-y: auto; padding-bottom: 136px">
+<div style="position: relative; height: 270px; overflow: hidden; background: #111217">
+<img src="./assets/534108905e6ff1d62609e347b3504948.webp" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%">
+<span aria-hidden="true" style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(17,18,23,.8) 0%, rgba(17,18,23,0) 45%, rgba(17,18,23,0) 70%, #111217 100%)"></span>
+<header style="position: relative; display: flex; align-items: center; justify-content: space-between; padding: 8px 12px">
+<a href="V2-Mobil-Home.dc.html" aria-label="Înapoi" style="width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: #111217; color: #DFE5EB">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></a>
+<span style="padding: 4px 10px; border-radius: 999px; background: #111217; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 12px; letter-spacing: 0.06em">09—12.07 · VADU</span>
+</header>
+<h1 style="position: absolute; left: 16px; bottom: 12px; margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 58px; line-height: 0.82; letter-spacing: -0.07em">tideline<span aria-hidden="true" style="color: #EF233C">.</span></h1>
+</div>
+
+<section aria-labelledby="mo2" style="padding: 18px 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h2 id="mo2" style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 26px; letter-spacing: -0.045em">alege biletele</h2>
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; color: #8E97A4">TAXE INCLUSE</span>
+</div>
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px">
+<legend style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Tip de bilet</legend>
+<sc-for list="{{ offers }}" as="o" hint-placeholder-count="4">
+<label style="{{ o.cardStyle }}">
+<span aria-hidden="true" style="position: absolute; top: -11px; right: 92px; width: 22px; height: 22px; border-radius: 50%; background: #111217"></span>
+<span aria-hidden="true" style="position: absolute; bottom: -11px; right: 92px; width: 22px; height: 22px; border-radius: 50%; background: #111217"></span>
+<span style="flex: 1; min-width: 0; padding: 14px 14px 14px 16px; display: flex; gap: 12px; align-items: flex-start">
+<input type="radio" name="mo2" checked="{{ o.checked }}" onChange="{{ o.pick }}" style="width: 22px; height: 22px; margin: 2px 0 0; accent-color: #EF233C; flex: 0 0 auto">
+<span style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-weight: 700">{{ o.name }}</span><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; color: #8E97A4; text-transform: uppercase">{{ o.kind }}</span><span style="font-size: 14px; color: #B9C1CB">{{ o.benefits }}</span></span>
+</span>
+<span style="{{ o.stubStyle }}">{{ o.price }}</span>
+</label>
+</sc-for>
+</fieldset>
+</section>
+</div>
+
+<div style="position: absolute; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); padding: 10px 10px 10px 18px; border-radius: 999px; background: #DFE5EB; color: #111217; display: flex; align-items: center; justify-content: space-between; gap: 8px">
+<div style="display: flex; align-items: center; gap: 2px" role="group" aria-label="Câte persoane">
+<button type="button" aria-label="Scade cantitatea" onClick="{{ dec }}" style="width: 40px; height: 44px; border: 0; background: transparent; color: #111217; font-size: 22px; font-weight: 700; cursor: pointer">−</button>
+<output aria-live="polite" key="{{ qtyKey }}" class="bump" style="min-width: 24px; text-align: center; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 20px">{{ qty }}</output>
+<button type="button" aria-label="Crește cantitatea" onClick="{{ inc }}" style="width: 40px; height: 44px; border: 0; background: transparent; color: #111217; font-size: 22px; font-weight: 700; cursor: pointer">+</button>
+</div>
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 18px">{{ total }}</span>
+<a href="V2-Coada.dc.html" class="beam" aria-label="Continuă" style="width: 52px; height: 52px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: #111217; color: #DFE5EB">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#EF233C" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { offer: 'gc', qty: 4 }; }
+  money(lei) { return String(lei).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' lei'; }
+  renderVals() {
+    const s = this.state;
+    const offers = [
+      { id: 'ga', name: 'Abonament General', kind: '4 zile · toate scenele', benefits: 'Acces în toate zilele.', lei: 329 },
+      { id: 'gc', name: 'Golden Circle', kind: '4 zile · în fața scenei', benefits: 'Bar separat, intrare rapidă.', lei: 449 },
+      { id: 'vip', name: 'VIP Lounge', kind: '4 zile · mai sunt puține', benefits: 'Terasă, toalete, parcare. Max. 4.', lei: 790 },
+      { id: 'day', name: 'O zi · vineri', kind: '09.07 · de la 16:00', benefits: 'Doar vineri.', lei: 159 }
+    ];
+    const cur = offers.find((o) => o.id === s.offer);
+    const max = cur.id === 'vip' ? 4 : 8;
+    const qty = Math.min(s.qty, max);
+    return {
+      offers: offers.map((o) => {
+        const on = o.id === s.offer;
+        return {
+          ...o, price: this.money(o.lei), checked: on, pick: () => this.setState({ offer: o.id }),
+          cardStyle: 'position: relative; display: flex; align-items: stretch; border-radius: 18px; cursor: pointer; background: #1A1C23; border: 2px solid ' + (on ? '#EF233C' : '#2B2E38'),
+          stubStyle: 'width: 104px; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; border-left: 2px dashed ' + (on ? '#111217' : '#2B2E38') + '; border-radius: 0 16px 16px 0; font-family: \'Geist Mono\', ui-monospace, monospace; font-weight: 700; font-size: 16px; ' + (on ? 'background: #DFE5EB; color: #111217' : 'color: #DFE5EB')
+        };
+      }),
+      qty, qtyKey: 'q' + qty,
+      dec: () => this.setState({ qty: Math.max(1, qty - 1) }),
+      inc: () => this.setState({ qty: Math.min(max, qty + 1) }),
+      total: this.money(cur.lei * qty)
+    };
+  }
+}
+</script>
+</body>
+</html>

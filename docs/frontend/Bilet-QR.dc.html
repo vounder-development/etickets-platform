@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Bilet · cod QR</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#171622}
+*{box-sizing:border-box}
+a{color:#FF9276}a:hover{color:#FFB6A3}
+:focus-visible{outline:3px solid #FF9276;outline-offset:3px}
+button{font:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; overflow: hidden; background: #171622; color: #F9F4ED; font-family: Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5; display: flex; flex-direction: column">
+
+<header style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px 8px 16px">
+<span style="font-weight: 700">Bilet 1 din 4</span>
+<a href="Comanda-Bilete.dc.html" style="display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid #4A4662; color: #F9F4ED; font-weight: 700; text-decoration: none">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>Ieși</a>
+</header>
+
+<main style="flex: 1; padding: 8px 16px 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h1 style="margin: 0; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 40px; line-height: 0.95; text-transform: uppercase">Tideline 2027</h1>
+<span style="color: #CFC8D8">Golden Circle · 9–12 iulie · Poarta Nord</span>
+</div>
+
+<sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}">
+<section aria-label="Cod de acces" style="background: #FFFFFF; color: #111111; border-radius: 20px; padding: 24px 24px 18px; display: flex; flex-direction: column; align-items: center; gap: 14px">
+<svg width="260" height="260" viewBox="0 0 29 29" role="img" aria-label="Cod QR pentru biletul lui Ioana Mureșan" shape-rendering="crispEdges">
+<rect width="29" height="29" fill="#FFFFFF"></rect>
+<sc-for list="{{ cells }}" as="c" hint-placeholder-count="0"><rect x="{{ c.x }}" y="{{ c.y }}" width="1" height="1" fill="#111111"></rect></sc-for>
+<path d="M2 2h7v7H2zM3 3v5h5V3zM4 4h3v3H4zM20 2h7v7h-7zM21 3v5h5V3zM22 4h3v3h-3zM2 20h7v7H2zM3 21v5h5v-5zM4 22h3v3H4z" fill="#111111" fill-rule="evenodd"></path>
+</svg>
+<div style="display: flex; flex-direction: column; align-items: center">
+<span style="font-weight: 800; font-size: 20px">Ioana Mureșan</span>
+<span style="font-size: 14px; color: #444444; font-variant-numeric: tabular-nums">TDL-3814-1 · arată cu actul de identitate</span>
+</div>
+</section>
+<p style="margin: 0; display: flex; gap: 8px; align-items: center; justify-content: center; font-size: 14px; color: #8EE0B0; font-weight: 700"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg>Gata de acces · check-in online finalizat</p>
+</sc-if>
+
+<sc-if value="{{ checkedIn }}" hint-placeholder-val="{{ false }}">
+<section role="status" style="border-radius: 20px; padding: 28px 22px; background: #1F3A2C; border: 1px solid #2F5A43; display: flex; flex-direction: column; gap: 10px">
+<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#8EE0B0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M7 12l3.5 3.5L17 9"></path></svg>
+<h2 style="margin: 0; font-size: 22px">Ești înăuntru</h2>
+<p style="margin: 0; color: #D6EFE0">Accesul a fost înregistrat la Poarta Nord, vineri 9 iulie, 17:42. Brățara îți asigură intrarea în zilele următoare.</p>
+</section>
+</sc-if>
+
+<sc-if value="{{ voided }}" hint-placeholder-val="{{ false }}">
+<section role="status" style="border-radius: 20px; padding: 28px 22px; background: #2A2030; border: 2px dashed #6A5A78; display: flex; flex-direction: column; gap: 10px">
+<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#FF9276" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M5 19L19 5"></path></svg>
+<h2 style="margin: 0; font-size: 22px">Biletul nu mai este valabil</h2>
+<p style="margin: 0; color: #DCD5E3">A fost anulat pe 2 decembrie, la cererea cumpărătorului. Codul vechi nu mai deschide poarta.</p>
+<a href="Main.dc.html" style="font-weight: 700">Contactează suportul EPS</a>
+</section>
+</sc-if>
+
+<div style="display: flex; flex-direction: column; gap: 10px; margin-top: auto">
+<sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}">
+<button type="button" style="min-height: 52px; border-radius: 999px; border: 1px solid #4A4662; background: transparent; color: #F9F4ED; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>Descarcă PDF</button>
+<p style="margin: 0; font-size: 13px; color: #BDB6C8; text-align: center">La poartă semnalul e slab. Descarcă biletul înainte să pleci.</p>
+</sc-if>
+<sc-if value="{{ voided }}" hint-placeholder-val="{{ false }}">
+<a href="Comanda-Bilete.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; border: 1px solid #4A4662; color: #F9F4ED; font-weight: 700; text-decoration: none">Înapoi la comandă</a>
+</sc-if>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"ticketState":{"editor":"enum","options":["READY","CHECKED_IN","VOID"],"default":"READY"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.props.ticketState ?? 'READY';
+    const cells = [];
+    let seed = 3814;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    const inFinder = (x, y) => (x < 10 && y < 10) || (x > 18 && y < 10) || (x < 10 && y > 18);
+    for (let y = 1; y < 28; y++) for (let x = 1; x < 28; x++) {
+      if (inFinder(x, y)) continue;
+      if (rnd() > 0.52) cells.push({ x, y });
+    }
+    return { ready: st === 'READY', checkedIn: st === 'CHECKED_IN', voided: st === 'VOID', cells };
+  }
+}
+</script>
+</body>
+</html>

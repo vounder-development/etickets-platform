@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Invitație la bilet · Tideline 2027 · Noapte electrică</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&amp;family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111217}
+*{box-sizing:border-box}
+a{color:#DFE5EB}a:hover{color:#FF5A6C}
+:focus-visible{outline:3px solid #EF233C;outline-offset:3px}
+button{font:inherit}
+@keyframes flapOpen{0%{transform:perspective(600px) rotateX(0)}100%{transform:perspective(600px) rotateX(178deg);opacity:0}}
+@keyframes riseUp{0%{transform:translateY(150px) scale(.94)}100%{transform:none}}
+@keyframes envAway{to{transform:translateY(60px);opacity:0}}
+.env-flap{animation:flapOpen 520ms cubic-bezier(.3,.7,.3,1) 200ms both}
+.rise{animation:riseUp 700ms cubic-bezier(.2,.8,.2,1) 600ms both}
+.env-back,.env-front{animation:envAway 500ms ease-in 1300ms forwards}
+@media (prefers-reduced-motion: reduce){.env-flap,.rise,.env-back,.env-front{animation:none}.env-flap,.env-back,.env-front{display:none}}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #111217; color: #DFE5EB; font-family: Geist, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5; display: flex; flex-direction: column">
+<span aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 38%; height: 6px; background: #EF233C; z-index: 3"></span>
+
+<header style="display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; border-bottom: 1px solid #22242C">
+<span style="display: flex; align-items: center; gap: 8px; min-height: 44px">
+<svg width="22" height="22" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="10" width="5" height="12" rx="2.5" fill="#EF233C"></rect><rect x="11.5" y="4" width="5" height="20" rx="2.5" fill="#EF233C"></rect><rect x="21" y="8" width="5" height="14" rx="2.5" fill="#EF233C"></rect></svg>
+<span style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 17px; letter-spacing: -0.045em">EPS</span></span>
+</header>
+
+<main style="flex: 1; padding: 28px 20px 24px; display: flex; flex-direction: column; gap: 18px">
+
+<sc-if value="{{ pending }}" hint-placeholder-val="{{ true }}">
+<p style="margin: 0; font-size: 13px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #B9C1CB">Invitație de la Ioana M.</p>
+<h1 style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 35px; line-height: 0.92; text-transform: lowercase; letter-spacing: -0.045em">Ai primit un bilet<span aria-hidden="true" style="color: #EF233C">.</span></h1>
+</sc-if>
+<sc-if value="{{ claimed }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; display: inline-flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #DFE5EB"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg>Revendicat</p>
+<h1 role="status" style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 35px; line-height: 0.92; text-transform: lowercase; letter-spacing: -0.045em">Biletul e al tău<span aria-hidden="true" style="color: #EF233C">.</span></h1>
+</sc-if>
+<sc-if value="{{ expired }}" hint-placeholder-val="{{ false }}">
+<h1 style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 35px; line-height: 0.92; text-transform: lowercase; letter-spacing: -0.045em">Invitația a expirat<span aria-hidden="true" style="color: #EF233C">.</span></h1>
+<p style="margin: 0; color: #C5CCD5">Linkul nu mai e valabil. Cere-i Ioanei să-ți trimită o invitație nouă din comanda ei.</p>
+</sc-if>
+
+<div style="position: relative; padding-top: 8px">
+<span aria-hidden="true" class="env-back" style="position: absolute; left: -8px; right: -8px; top: 70px; bottom: -10px; z-index: 1; border-radius: 18px; background: #DFE5EB"></span>
+<span aria-hidden="true" class="env-front" style="position: absolute; left: -8px; right: -8px; bottom: -10px; height: 150px; z-index: 3; border-radius: 0 0 18px 18px; background: #C5CCD5; clip-path: polygon(0 0, 50% 55%, 100% 0, 100% 100%, 0 100%)"></span>
+<span aria-hidden="true" class="env-flap" style="position: absolute; left: -8px; right: -8px; top: 70px; height: 120px; z-index: 3; background: #B9C1CB; clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: 50% 0"></span>
+<div class="rise" style="position: relative; z-index: 2; border-radius: 20px; background: #22242C; overflow: hidden; border: 1px solid #2B2E38">
+<div aria-hidden="true" style="position: absolute; width: 150px; height: 150px; border-radius: 50%; background: #EF233C; right: -40px; top: -40px"></div>
+<div style="position: relative; padding: 20px; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #B9C1CB">Golden Circle · 4 zile · 1 bilet</span>
+<span style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 33px; line-height: 0.86; text-transform: lowercase; letter-spacing: -0.045em">Tideline<br>2027</span>
+<span style="font-weight: 600">9–12 iulie · Plaja Vadu, Constanța</span>
+</div>
+</div>
+</div>
+
+<sc-if value="{{ pending }}" hint-placeholder-val="{{ true }}">
+<p style="margin: 0; color: #B9C1CB; font-size: 15px">Invitația a fost trimisă la <strong style="color: #DFE5EB">el•••@exemplu.ro</strong>. Când o revendici, biletul trece pe numele tău și apare în biletele tale.</p>
+<div style="display: flex; flex-direction: column; gap: 10px; margin-top: auto">
+<button type="button" aria-describedby="hold-hint" onPointerDown="{{ holdStart }}" onPointerUp="{{ holdEnd }}" onPointerLeave="{{ holdEnd }}" onKeyDown="{{ keyDown }}" onKeyUp="{{ holdEnd }}" style="position: relative; overflow: hidden; min-height: 60px; border-radius: 999px; border: 0; background: #DFE5EB; color: #111217; font-weight: 800; font-size: 19px; cursor: pointer; touch-action: none; user-select: none"><span aria-hidden="true" style="{{ fillStyle }}"></span><span style="position: relative">{{ holdLabel }}</span></button>
+<p id="hold-hint" style="margin: 0; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8E97A4; text-align: center">ȚINE APĂSAT 1 SECUNDĂ · SAU ȚINE APĂSAT SPACE</p>
+<a href="V2-Cont.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 48px; color: #DFE5EB; font-weight: 700">Am cont · mă conectez întâi</a>
+<p style="margin: 0; font-size: 13px; color: #8E97A4; text-align: center">Expiră pe 12 decembrie 2026.</p>
+</div>
+</sc-if>
+<sc-if value="{{ showUndo }}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{ undo }}" style="align-self: flex-start; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #3A3E4A; background: transparent; color: #DFE5EB; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 13px; cursor: pointer">ANULEAZĂ · {{ undoN }}s</button>
+</sc-if>
+<sc-if value="{{ claimed }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; color: #B9C1CB; font-size: 15px">Mai ai un pas: check-in-ul online, până pe 7 iulie. Îți trimitem și un link pe e-mail, ca să deschizi biletul de pe alt telefon.</p>
+<a href="V2-Bilet-QR.dc.html" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 56px; border-radius: 999px; background: #DFE5EB; color: #111217; font-weight: 800; font-size: 17px; text-decoration: none">Deschide biletul</a>
+</sc-if>
+<sc-if value="{{ expired }}" hint-placeholder-val="{{ false }}">
+<a href="V2-Home.dc.html" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; border: 1px solid #3A3E4A; color: #DFE5EB; font-weight: 700; text-decoration: none">Mergi la EPS</a>
+</sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"inviteState":{"editor":"enum","options":["validă","expirată"],"default":"validă"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { claimed: false, holding: false, undo: 0 }; }
+  start() { if (this.state.holding || this.state.claimed) return; this.setState({ holding: true }); this._h = setTimeout(() => { this.setState({ holding: false, claimed: true, undo: 5 }); this._u = setInterval(() => { const n = this.state.undo - 1; this.setState({ undo: Math.max(0, n) }); if (n <= 0) clearInterval(this._u); }, 1000); }, 1100); }
+  stop() { clearTimeout(this._h); if (this.state.holding) this.setState({ holding: false }); }
+  componentWillUnmount() { clearTimeout(this._h); clearInterval(this._u); }
+  renderVals() {
+    const exp = (this.props.inviteState ?? 'validă') === 'expirată';
+    return {
+      expired: exp, claimed: !exp && this.state.claimed, pending: !exp && !this.state.claimed,
+      holdStart: () => this.start(),
+      holdEnd: () => this.stop(),
+      keyDown: (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); this.start(); } },
+      holdLabel: this.state.holding ? 'Ține apăsat…' : 'Revendică biletul',
+      fillStyle: 'position: absolute; left: 0; top: 0; bottom: 0; background: #EF233C; width: ' + (this.state.holding ? '100%' : '0%') + '; transition: width ' + (this.state.holding ? '1100ms linear' : '200ms ease-out'),
+      showUndo: this.state.claimed && this.state.undo > 0, undoN: this.state.undo,
+      undo: () => { clearInterval(this._u); this.setState({ claimed: false, undo: 0 }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

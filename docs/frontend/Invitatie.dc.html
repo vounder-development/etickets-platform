@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Invitație la bilet · Tideline 2027</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#171622}
+*{box-sizing:border-box}
+a{color:#FF9276}a:hover{color:#FFB6A3}
+:focus-visible{outline:3px solid #FF9276;outline-offset:3px}
+button{font:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; overflow: hidden; background: #171622; color: #F9F4ED; font-family: Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5; display: flex; flex-direction: column">
+
+<header style="display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; border-bottom: 1px solid #2E2B40">
+<span style="display: flex; align-items: center; gap: 8px; min-height: 44px">
+<svg width="22" height="22" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="10" width="5" height="12" rx="2.5" fill="#FF9276"></rect><rect x="11.5" y="4" width="5" height="20" rx="2.5" fill="#FF9276"></rect><rect x="21" y="8" width="5" height="14" rx="2.5" fill="#FF9276"></rect></svg>
+<span style="font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 24px">EPS</span></span>
+</header>
+
+<main style="flex: 1; padding: 28px 20px 24px; display: flex; flex-direction: column; gap: 18px">
+
+<sc-if value="{{ pending }}" hint-placeholder-val="{{ true }}">
+<p style="margin: 0; font-size: 13px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #9BE5DB">Invitație de la Ioana M.</p>
+<h1 style="margin: 0; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 48px; line-height: 0.92; text-transform: uppercase">Ai primit un bilet</h1>
+</sc-if>
+<sc-if value="{{ claimed }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; display: inline-flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #8EE0B0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg>Revendicat</p>
+<h1 role="status" style="margin: 0; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 48px; line-height: 0.92; text-transform: uppercase">Biletul e al tău</h1>
+</sc-if>
+<sc-if value="{{ expired }}" hint-placeholder-val="{{ false }}">
+<h1 style="margin: 0; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 48px; line-height: 0.92; text-transform: uppercase">Invitația a expirat</h1>
+<p style="margin: 0; color: #DCD5E3">Linkul nu mai e valabil. Cere-i Ioanei să-ți trimită o invitație nouă din comanda ei.</p>
+</sc-if>
+
+<div style="position: relative; border-radius: 20px; background: #0E3440; overflow: hidden; border: 1px solid #2B5A63">
+<div aria-hidden="true" style="position: absolute; width: 150px; height: 150px; border-radius: 50%; background: #FFC46B; right: -40px; top: -40px"></div>
+<div style="position: relative; padding: 20px; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #9BE5DB">Golden Circle · 4 zile · 1 bilet</span>
+<span style="font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 46px; line-height: 0.86; text-transform: uppercase">Tideline<br>2027</span>
+<span style="font-weight: 600">9–12 iulie · Plaja Vadu, Constanța</span>
+</div>
+</div>
+
+<sc-if value="{{ pending }}" hint-placeholder-val="{{ true }}">
+<p style="margin: 0; color: #CFC8D8; font-size: 15px">Invitația a fost trimisă la <strong style="color: #F9F4ED">el•••@exemplu.ro</strong>. Când o revendici, biletul trece pe numele tău și apare în biletele tale.</p>
+<div style="display: flex; flex-direction: column; gap: 10px; margin-top: auto">
+<button type="button" onClick="{{ claim }}" style="min-height: 56px; border-radius: 999px; border: 0; background: #FF9276; color: #171622; font-weight: 800; font-size: 17px; cursor: pointer">Revendică biletul</button>
+<a href="Cont.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 48px; color: #F9F4ED; font-weight: 700">Am cont · mă conectez întâi</a>
+<p style="margin: 0; font-size: 13px; color: #BDB6C8; text-align: center">Expiră pe 12 decembrie 2026.</p>
+</div>
+</sc-if>
+<sc-if value="{{ claimed }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; color: #CFC8D8; font-size: 15px">Mai ai un pas: check-in-ul online, până pe 7 iulie. Îți trimitem și un link pe e-mail, ca să deschizi biletul de pe alt telefon.</p>
+<a href="Bilet-QR.dc.html" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 56px; border-radius: 999px; background: #FF9276; color: #171622; font-weight: 800; font-size: 17px; text-decoration: none">Deschide biletul</a>
+</sc-if>
+<sc-if value="{{ expired }}" hint-placeholder-val="{{ false }}">
+<a href="Main.dc.html" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; border: 1px solid #4A4662; color: #F9F4ED; font-weight: 700; text-decoration: none">Mergi la EPS</a>
+</sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"inviteState":{"editor":"enum","options":["validă","expirată"],"default":"validă"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { claimed: false }; }
+  renderVals() {
+    const exp = (this.props.inviteState ?? 'validă') === 'expirată';
+    return {
+      expired: exp, claimed: !exp && this.state.claimed, pending: !exp && !this.state.claimed,
+      claim: () => this.setState({ claimed: true })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>EPS · Contul meu · Noapte electrică</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&amp;family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111217}
+*{box-sizing:border-box}
+a{color:#DFE5EB}a:hover{color:#FF5A6C}
+:focus-visible{outline:3px solid #EF233C;outline-offset:3px}
+button{font:inherit}
+.flap{position:relative;display:inline-block;width:.74em;height:1.12em;line-height:1.12em;text-align:center;background:#22242C;border-radius:.12em;perspective:400px;overflow:hidden;box-shadow:inset 0 -2px 0 rgba(0,0,0,.35)}
+.flap::after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:#111217}
+.flap>span{display:block;transform-origin:50% 50%;animation:flip 420ms cubic-bezier(.3,.6,.3,1) both}
+@keyframes flip{0%{transform:rotateX(-92deg);filter:brightness(.4)}60%{transform:rotateX(12deg)}100%{transform:none;filter:none}}
+.fan{position:relative;height:440px}
+.fcard{position:absolute;left:50%;bottom:20px;width:224px;height:332px;margin-left:-112px;padding:0;border:0;border-radius:22px;overflow:hidden;background:#1A1C23;color:#DFE5EB;text-align:left;cursor:pointer;transform-origin:50% 120%;transition:transform .45s cubic-bezier(.2,.8,.2,1),box-shadow .3s;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+.fcard:hover{transform:var(--t) translateY(-26px)!important}
+.fcard img{display:block;width:100%;height:170px;object-fit:cover}
+@keyframes deal{from{opacity:0;transform:translateY(120px) rotate(0)}}
+.fcard{animation:deal 600ms cubic-bezier(.2,.8,.2,1) both}
+@media (prefers-reduced-motion: reduce){.flap>span,.fcard{animation:none}.fcard{transition:none}}
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; background: #111217; color: #DFE5EB; font-family: Geist, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5; overflow: hidden">
+
+<header style="max-width: 1360px; margin: 0 auto; padding: 18px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px">
+<a href="V2-Home.dc.html" aria-label="EPS, pagina principală" style="display: inline-flex; align-items: baseline; gap: 2px; text-decoration: none; color: #DFE5EB; min-height: 44px; padding-top: 4px"><span style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 30px; letter-spacing: -0.04em">eps</span><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #EF233C"></span></a>
+<nav aria-label="Navigație principală" style="display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 999px; background: #1A1C23; border: 1px solid #2B2E38; margin-left: auto">
+<a href="V2-Home.dc.html" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; color: #DFE5EB; font-weight: 600; text-decoration: none">Acasă</a>
+<a href="V2-Catalog.dc.html" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; color: #DFE5EB; font-weight: 600; text-decoration: none">Evenimente</a>
+<a href="V2-Cont.dc.html" aria-current="page" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; background: #DFE5EB; color: #111217; font-weight: 600; text-decoration: none">Biletele mele</a>
+</nav>
+<a href="V2-Home.dc.html" style="display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border-radius: 999px; border: 1px solid #3A3E4A; color: #DFE5EB; font-weight: 600; text-decoration: none">Deconectează-te</a>
+</header>
+
+<main style="max-width: 1360px; margin: 0 auto; padding: 32px 32px 96px; display: flex; flex-direction: column; gap: 40px">
+
+<section aria-labelledby="hi" style="display: flex; flex-wrap: wrap; gap: 16px">
+<div style="flex: 1 1 420px; min-width: 0; padding: 36px; border-radius: 32px; background: #1A1C23; border: 1px solid #2B2E38; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; position: relative; overflow: hidden">
+<span aria-hidden="true" style="position: absolute; width: 300px; height: 300px; border-radius: 50%; border: 36px solid #EF233C; right: -140px; bottom: -150px"></span>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h1 id="hi" style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 72px; line-height: 0.9; letter-spacing: -0.06em">salut,<br>ioana<span aria-hidden="true" style="color: #EF233C">.</span></h1>
+<p style="margin: 0; color: #B9C1CB">ioana.test@exemplu.ro · <span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; font-weight: 700">✓ E-MAIL VERIFICAT</span></p>
+</div>
+<a href="V2-Gaseste-Comanda.dc.html" style="position: relative; align-self: flex-start; font-weight: 600">Ai cumpărat ca invitat? Adaugă o comandă în cont</a>
+</div>
+
+<div style="flex: 2 1 640px; min-width: 0; position: relative; overflow: hidden; border-radius: 32px; background: #111217; border: 1px solid #2B2E38; padding: 32px; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; min-height: 340px">
+<img src="./assets/07df1ca40f20f4df0792af5a955f24fb.webp" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55">
+<span aria-hidden="true" style="position: absolute; inset: 0; background: linear-gradient(90deg, rgba(17,18,23,.95) 0%, rgba(17,18,23,.55) 55%, rgba(17,18,23,.2) 100%)"></span>
+<div style="position: relative; display: flex; flex-direction: column; gap: 4px">
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; font-weight: 700; letter-spacing: 0.08em">URMĂTORUL TĂU EVENIMENT</span>
+<span style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 44px; line-height: 0.95; letter-spacing: -0.05em">tideline 2027</span>
+<span style="color: #C5CCD5">Porțile se deschid vineri, 9 iulie, la 16:00 · Plaja Vadu</span>
+</div>
+<div style="position: relative; display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end" role="timer" aria-label="{{ countLabel }}">
+<sc-for list="{{ units }}" as="u" hint-placeholder-count="4">
+<div aria-hidden="true" style="display: flex; flex-direction: column; gap: 6px">
+<span style="display: flex; gap: 4px; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 56px">
+<sc-for list="{{ u.digits }}" as="d" hint-placeholder-count="2"><span class="flap" key="{{ d.key }}"><span>{{ d.ch }}</span></span></sc-for>
+</span>
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #B9C1CB">{{ u.label }}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</section>
+
+<section aria-labelledby="hand" style="display: flex; flex-wrap: wrap; gap: 32px; align-items: center">
+<div style="flex: 3 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px">
+<h2 id="hand" style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 44px; letter-spacing: -0.045em">biletele mele<span aria-hidden="true" style="color: #EF233C">.</span></h2>
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; color: #8E97A4">5 BILETE · 2 EVENIMENTE</span>
+</div>
+<div class="fan" role="group" aria-label="Alege un bilet">
+<sc-for list="{{ cards }}" as="c" hint-placeholder-count="5">
+<button type="button" class="fcard" aria-pressed="{{ c.pressed }}" aria-label="{{ c.aria }}" onClick="{{ c.pick }}" style="{{ c.style }}">
+<img src="{{ c.img }}" alt="">
+<span aria-hidden="true" style="position: absolute; left: -11px; top: 159px; width: 22px; height: 22px; border-radius: 50%; background: #111217"></span><span aria-hidden="true" style="position: absolute; right: -11px; top: 159px; width: 22px; height: 22px; border-radius: 50%; background: #111217"></span>
+<span style="display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-top: 2px dashed #2B2E38">
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; font-weight: 700; color: #8E97A4">{{ c.meta }}</span>
+<span style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 20px; line-height: 1; letter-spacing: -0.04em">{{ c.event }}</span>
+<span style="font-weight: 600">{{ c.holder }}</span>
+<span style="{{ c.badgeStyle }}">{{ c.status }}</span>
+</span>
+</button>
+</sc-for>
+</div>
+</div>
+
+<aside aria-live="polite" style="flex: 2 1 340px; min-width: 0; padding: 28px; border-radius: 28px; background: #DFE5EB; color: #111217; display: flex; flex-direction: column; gap: 14px; position: relative; overflow: hidden">
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #4B5260">{{ sel.meta }}</span>
+<h3 style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 32px; line-height: 1; letter-spacing: -0.045em">{{ sel.event }}</h3>
+<dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px">
+<dt style="color: #4B5260">Titular</dt><dd style="margin: 0; font-weight: 700">{{ sel.holder }}</dd>
+<dt style="color: #4B5260">Stare</dt><dd style="margin: 0; font-weight: 700">{{ sel.status }}</dd>
+<dt style="color: #4B5260">Din</dt><dd style="margin: 0">{{ sel.source }}</dd>
+</dl>
+<a href="{{ sel.href }}" style="display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; border-radius: 999px; background: #111217; color: #DFE5EB; font-weight: 700; text-decoration: none">{{ sel.action }} <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EF233C" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+</aside>
+</section>
+
+<section aria-labelledby="orders" style="display: flex; flex-direction: column; gap: 14px">
+<h2 id="orders" style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 44px; letter-spacing: -0.045em">comenzi<span aria-hidden="true" style="color: #EF233C">.</span></h2>
+<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{ orders }}" as="o" hint-placeholder-count="4">
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 14px 16px 14px 14px; border-radius: 22px; background: #1A1C23; border: 1px solid #2B2E38">
+<img src="{{ o.img }}" alt="" style="width: 64px; height: 64px; border-radius: 14px; object-fit: cover">
+<div style="flex: 1 1 240px; display: flex; flex-direction: column"><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8E97A4">{{ o.ref }}</span><span style="font-weight: 700; font-size: 17px">{{ o.event }}</span><span style="color: #B9C1CB; font-size: 15px">{{ o.items }}</span></div>
+<div style="flex: 0 1 260px; display: flex; flex-direction: column; gap: 2px"><span style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700"><span aria-hidden="true" style="{{ o.dot }}"></span>{{ o.status }}</span><span style="font-size: 14px; color: #B9C1CB">{{ o.note }}</span></div>
+<span style="min-width: 110px; text-align: right; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 17px">{{ o.total }}</span>
+<a href="{{ o.href }}" style="{{ o.btn }}">{{ o.action }}</a>
+</li>
+</sc-for>
+</ul>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1700}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sel: 0, now: Date.now() }; }
+  componentDidMount() { this._t = setInterval(() => this.setState({ now: Date.now() }), 1000); }
+  componentWillUnmount() { clearInterval(this._t); }
+  renderVals() {
+    const TDL = './assets/534108905e6ff1d62609e347b3504948.webp', LUP = './assets/bb064a010f13705526a97263dc9bcc17.webp';
+    const target = Date.UTC(2027, 6, 9, 13, 0, 0);
+    let diff = Math.max(0, Math.floor((target - this.state.now) / 1000));
+    const d = Math.floor(diff / 86400); diff -= d * 86400;
+    const h = Math.floor(diff / 3600); diff -= h * 3600;
+    const m = Math.floor(diff / 60); const s = diff - m * 60;
+    const unit = (v, len, label) => ({ label, digits: String(v).padStart(len, '0').split('').map((ch, i) => ({ ch, key: label + i + ch })) });
+    const cards = [
+      { event: 'Tideline 2027', img: TDL, meta: 'BILET 1/4 · GOLDEN CIRCLE', holder: 'Ioana Mureșan (tu)', status: 'Gata de acces', ok: true, source: 'comanda ta TDL-3814', action: 'Deschide biletul', href: 'V2-Bilet.dc.html' },
+      { event: 'Tideline 2027', img: TDL, meta: 'BILET 2/4 · GOLDEN CIRCLE', holder: 'Andrei Pop', status: 'Check-in online necesar', source: 'comanda ta TDL-3814', action: 'Vezi biletele comenzii', href: 'V2-Comanda-Bilete.dc.html' },
+      { event: 'Tideline 2027', img: TDL, meta: 'BILET 3/4 · GOLDEN CIRCLE', holder: 'Invitație la m•••@exemplu.ro', status: 'Invitație în așteptare', source: 'comanda ta TDL-3814', action: 'Vezi biletele comenzii', href: 'V2-Comanda-Bilete.dc.html' },
+      { event: 'Tideline 2027', img: TDL, meta: 'BILET 4/4 · GOLDEN CIRCLE', holder: 'Neasignat', status: 'Asignează participantul', source: 'comanda ta TDL-3814', action: 'Asignează biletul', href: 'V2-Comanda-Bilete.dc.html' },
+      { event: 'Lupii vs Corsarii', img: LUP, meta: 'TRIBUNA A · R7 L12', holder: 'Ioana Mureșan (tu)', status: 'Gata de acces', ok: true, source: 'invitație de la Mihai S.', action: 'Deschide biletul', href: 'V2-Bilet.dc.html' }
+    ];
+    const n = cards.length, sel = this.state.sel;
+    return {
+      countLabel: 'Până la Tideline: ' + d + ' zile, ' + h + ' ore și ' + m + ' minute',
+      units: [unit(d, 3, 'ZILE'), unit(h, 2, 'ORE'), unit(m, 2, 'MIN'), unit(s, 2, 'SEC')],
+      cards: cards.map((c, i) => {
+        const off = i - (n - 1) / 2, on = i === sel;
+        const t = 'translateX(' + (off * 92) + 'px) rotate(' + (off * 7) + 'deg)' + (on ? ' translateY(-30px)' : '');
+        return {
+          ...c, pressed: String(on), aria: c.event + ', ' + c.holder + ', ' + c.status,
+          pick: () => this.setState({ sel: i }),
+          style: '--t: translateX(' + (off * 92) + 'px) rotate(' + (off * 7) + 'deg); transform: ' + t + '; z-index: ' + (on ? 20 : 10 - Math.abs(off)) + '; animation-delay: ' + (i * 80) + 'ms; outline: ' + (on ? '3px solid #EF233C' : 'none') + '; outline-offset: 0',
+          badgeStyle: 'align-self: flex-start; margin-top: 6px; padding: 3px 8px; border-radius: 6px; font-family: \'Geist Mono\', ui-monospace, monospace; font-size: 11px; font-weight: 700; text-transform: uppercase; ' + (c.ok ? 'background: #DFE5EB; color: #111217' : 'background: #22242C; color: #DFE5EB; box-shadow: inset 3px 0 0 #EF233C')
+        };
+      }),
+      sel: cards[sel],
+      orders: [
+        { img: TDL, ref: 'TDL-3814 · 28.11.2026', event: 'Tideline 2027', items: '4 × Golden Circle', status: 'Acțiune necesară', note: 'Bilete emise · 2 de asignat', total: '1.796 lei', action: 'Asignează', href: 'V2-Comanda-Bilete.dc.html', hot: true },
+        { img: './assets/33ee2b35ab7941cbf9a7af4d3830fd85.webp', ref: 'MSV-2207 · 27.11.2026', event: 'Mira Sava · Turneul Ecou', items: '2 × Tribună', status: 'Plată în verificare', note: 'Așteptăm confirmarea băncii', total: '340 lei', action: 'Redeschide', href: 'V2-Plata-Verificare.dc.html' },
+        { img: './assets/491dc3782d106f753a814e6a65bbd5f6.webp', ref: 'LDV-0915 · 02.10.2026', event: 'Livada de vișini', items: '2 × Stal · reprogramat', status: 'Rambursată', note: '160 lei returnați pe 9 oct.', total: '160 lei', action: 'Detalii', href: 'V2-Comanda-Bilete.dc.html' },
+        { img: LUP, ref: 'LCC-4410 · 19.11.2026', event: 'Lupii Cluj – Corsarii Constanța', items: '3 × Tribuna A', status: 'Expirată', note: 'Rezervarea a expirat. Nu s-a încasat nimic.', total: '105 lei', action: 'Alege din nou', href: 'V2-Eveniment.dc.html' }
+      ].map((o) => ({
+        ...o,
+        dot: 'width: 10px; height: 10px; border-radius: 50%; ' + (o.hot ? 'background: #EF233C' : 'border: 2px solid #8E97A4'),
+        btn: 'display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; font-weight: 700; text-decoration: none; ' + (o.hot ? 'background: #DFE5EB; color: #111217' : 'border: 1px solid #3A3E4A; color: #DFE5EB')
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

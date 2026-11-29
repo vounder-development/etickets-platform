@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>EPS · Evenimente · Noapte electrică</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&amp;family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111217}
+*{box-sizing:border-box}
+a{color:#DFE5EB}a:hover{color:#FF5A6C}
+:focus-visible{outline:3px solid #EF233C;outline-offset:3px}
+input,select,button{font:inherit}
+@keyframes cardIn{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
+.card{animation:cardIn 380ms cubic-bezier(.2,.8,.2,1) both}
+.tcard{transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.tcard:hover{transform:translateY(-6px) rotate(-.6deg)}
+.tcard img{transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+.tcard:hover img{transform:scale(1.07)}
+.spot::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(340px circle at var(--mx,50%) var(--my,-40%),rgba(239,35,60,.22),transparent 45%);opacity:0;transition:opacity .3s}
+.spot:hover::after{opacity:1}
+@media (prefers-reduced-motion: reduce){.card{animation:none}.tcard,.tcard img{transition:none}.tcard:hover{transform:none}.tcard:hover img{transform:none}}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #111217; color: #DFE5EB; font-family: Geist, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5; overflow: hidden">
+
+<header style="max-width: 1360px; margin: 0 auto; padding: 18px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px">
+<a href="V2-Home.dc.html" aria-label="EPS, pagina principală" style="display: inline-flex; align-items: baseline; gap: 2px; text-decoration: none; color: #DFE5EB; min-height: 44px; padding-top: 4px"><span style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 30px; letter-spacing: -0.04em">eps</span><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #EF233C"></span></a>
+<nav aria-label="Navigație principală" style="display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 999px; background: #1A1C23; border: 1px solid #2B2E38; margin-left: auto">
+<a href="V2-Home.dc.html" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; color: #DFE5EB; font-weight: 600; text-decoration: none">Acasă</a>
+<a href="V2-Catalog.dc.html" aria-current="page" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; background: #DFE5EB; color: #111217; font-weight: 600; text-decoration: none">Evenimente</a>
+<a href="V2-Sheii.dc.html" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; color: #DFE5EB; font-weight: 600; text-decoration: none">Sheii</a>
+</nav>
+<a href="V2-Cont.dc.html" style="display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border-radius: 999px; background: #DFE5EB; color: #111217; font-weight: 700; text-decoration: none">Biletele mele</a>
+</header>
+
+<main style="max-width: 1360px; margin: 0 auto; padding: 40px 32px 96px; display: flex; flex-direction: column; gap: 28px">
+<div style="position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+<h1 style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: clamp(56px, 8vw, 120px); line-height: 0.85; letter-spacing: -0.06em">toate<br>evenimentele<span aria-hidden="true" style="color: #EF233C">.</span></h1>
+<p role="status" style="margin: 0; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; font-weight: 700; color: #8E97A4"><span aria-hidden="true" style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #EF233C; margin-right: 8px"></span>DISPONIBILITATE ACTUALIZATĂ ACUM 1 MIN</p>
+</div>
+
+<form role="search" aria-label="Filtre" style="display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 28px; background: #1A1C23; border: 1px solid #2B2E38">
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+<div style="flex: 3 1 280px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 18px; border-radius: 999px; background: #111217; border: 1px solid #3A3E4A">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8E97A4" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+<label for="cq2" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Caută</label>
+<input id="cq2" type="search" placeholder="artist, eveniment, loc…" style="flex: 1; min-width: 0; height: 50px; border: 0; background: transparent; color: #DFE5EB">
+</div>
+<label style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)" for="co2">Oraș</label>
+<select id="co2" style="flex: 1 1 160px; height: 52px; padding: 0 16px; border-radius: 999px; background: #111217; color: #DFE5EB; border: 1px solid #3A3E4A"><option>Toate orașele</option><option>București</option><option>Cluj-Napoca</option><option>Constanța</option></select>
+<label style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)" for="cd2">Perioadă</label>
+<select id="cd2" style="flex: 1 1 160px; height: 52px; padding: 0 16px; border-radius: 999px; background: #111217; color: #DFE5EB; border: 1px solid #3A3E4A"><option>Oricând</option><option>Decembrie 2026</option><option>Vara 2027</option></select>
+</div>
+<div role="group" aria-label="Tip de eveniment" style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-for list="{{ types }}" as="t" hint-placeholder-count="6">
+<button type="button" aria-pressed="{{ t.pressed }}" onClick="{{ t.pick }}" style="{{ t.style }}">{{ t.label }} <span style="opacity: .7">{{ t.count }}</span></button>
+</sc-for>
+</div>
+</form>
+
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+<span aria-live="polite" style="font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700">{{ countLabel }}</span>
+<sc-if value="{{ filtered }}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{ clear }}" aria-label="Elimină filtrul de tip" style="display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 14px; border-radius: 999px; border: 1px solid #EF233C; background: transparent; color: #DFE5EB; font-weight: 600; cursor: pointer">{{ activeLabel }} <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#EF233C" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</sc-if>
+</div>
+
+<ul key="{{ listKey }}" style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 20px">
+<sc-for list="{{ events }}" as="e" hint-placeholder-count="8">
+<li class="card" style="{{ e.delay }}"><a href="V2-Eveniment.dc.html" class="tcard spot" onMouseMove="{{ track }}" style="position: relative; height: 100%; display: flex; flex-direction: column; overflow: hidden; border-radius: 24px; background: #1A1C23; color: #DFE5EB; text-decoration: none">
+<div aria-hidden="true" style="position: relative; height: 280px; overflow: hidden; background: #111217">
+<img src="{{ e.img }}" alt="" style="width: 100%; height: 100%; object-fit: cover; display: block">
+<span style="{{ e.titleStyle }}">{{ e.poster }}</span>
+<sc-if value="{{ e.hasSticker }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; right: 14px; top: 16px; padding: 6px 10px; border-radius: 8px; background: #111217; color: #DFE5EB; border: 2px solid #DFE5EB; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 12px; text-transform: uppercase; transform: rotate(-8deg)">{{ e.sticker }}</span></sc-if>
+</div>
+<span aria-hidden="true" style="position: absolute; left: -13px; top: 267px; width: 26px; height: 26px; border-radius: 50%; background: #111217"></span><span aria-hidden="true" style="position: absolute; right: -13px; top: 267px; width: 26px; height: 26px; border-radius: 50%; background: #111217"></span>
+<div style="padding: 18px 22px 20px; display: flex; flex-direction: column; gap: 4px; flex: 1; border-top: 2px dashed #2B2E38">
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8E97A4">{{ e.meta }}</span>
+<h2 style="margin: 0; font-size: 18px; font-weight: 700">{{ e.name }}</h2>
+<span style="color: #8E97A4; font-size: 15px">{{ e.place }}</span>
+<span style="margin-top: auto; padding-top: 8px; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700">{{ e.price }}</span>
+</div>
+</a></li>
+</sc-for>
+</ul>
+
+<button type="button" style="align-self: center; min-height: 54px; padding: 0 28px; border-radius: 999px; border: 1px solid #3A3E4A; background: transparent; color: #DFE5EB; font-weight: 600; cursor: pointer">Încarcă mai multe</button>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { type: 'all' }; }
+  renderVals() {
+    const T = 'position: absolute; font-family: Unbounded, \'Arial Black\', sans-serif; font-weight: 800; line-height: 0.86; letter-spacing: -0.06em; white-space: pre-line; ';
+    const top = T + 'left: 18px; top: 16px; color: #DFE5EB; font-size: ';
+    const all = [
+      { type: 'teatru', img: './assets/491dc3782d106f753a814e6a65bbd5f6.webp', poster: 'livada\nde vișini', titleStyle: top + '36px', meta: 'TEATRU · 10.12.2026 · 19:00', name: 'Livada de vișini', place: 'Teatrul Odeon, București', price: 'de la 80 lei' },
+      { type: 'teatru', img: './assets/75c413d30dbd3f38e16e1feec69424e4.webp', poster: 'fără\nfiltru', titleStyle: top + '42px', sticker: 'epuizat', meta: 'STAND-UP · 16.12.2026 · 20:00', name: 'Radu Ilie · Fără filtru', place: 'Teatrul Luceafărul, Iași', price: 'epuizat' },
+      { type: 'sport', img: './assets/bb064a010f13705526a97263dc9bcc17.webp', poster: 'lupii\nvs corsarii', titleStyle: T + 'left: 18px; bottom: 16px; color: #111217; font-size: 34px', meta: 'BASCHET · 18.12.2026 · 19:30', name: 'Lupii Cluj – Corsarii Constanța', place: 'BT Arena, Cluj-Napoca', price: 'de la 35 lei' },
+      { type: 'concerte', img: './assets/33ee2b35ab7941cbf9a7af4d3830fd85.webp', poster: 'mira\nsava', titleStyle: top + '50px', sticker: 'ultimele bilete', meta: 'CONCERT · 13.03.2027 · 20:00', name: 'Mira Sava · Turneul Ecou', place: 'Sala Palatului, București', price: 'de la 120 lei' },
+      { type: 'festivaluri', img: './assets/d84a2bc7f69b1f5a88af541a0343770c.webp', poster: 'bloc\nfest', titleStyle: top + '50px', meta: 'FESTIVAL · 18—20.06.2027', name: 'Bloc Fest', place: 'Parcul Tineretului, București', price: 'de la 219 lei' },
+      { type: 'festivaluri', img: './assets/cdf941d623e932c0d84ff06ae2ffb484.webp', poster: 'câmpia\nsonoră', titleStyle: top + '40px', meta: 'FESTIVAL · 25—27.06.2027', name: 'Câmpia Sonoră', place: 'Sibiu', price: 'de la 249 lei' },
+      { type: 'festivaluri', img: './assets/534108905e6ff1d62609e347b3504948.webp', poster: 'tide\nline', titleStyle: top + '54px', meta: 'FESTIVAL · 09—12.07.2027', name: 'Tideline 2027', place: 'Plaja Vadu, Constanța', price: 'de la 159 lei' },
+      { type: 'festivaluri', img: './assets/db11645716aa6ed00c835f5a78a44fc6.webp', poster: 'pulsar\nweekend', titleStyle: top + '40px', meta: 'FESTIVAL · 06—08.08.2027', name: 'Pulsar Weekend', place: 'Cetatea Rupea', price: 'de la 289 lei' },
+      { type: 'festivaluri', img: './assets/c2694ed7ebedd7ffa33633e6312fe331.webp', poster: 'neon\ndelta', titleStyle: top + '48px', sticker: 'în curând', meta: 'FESTIVAL · 21—23.08.2027', name: 'Neon Delta', place: 'Sulina', price: 'vânzare din 01.02' }
+    ];
+    const types = [['all', 'Toate'], ['festivaluri', 'Festivaluri'], ['concerte', 'Concerte'], ['teatru', 'Teatru și stand-up'], ['sport', 'Sport'], ['altele', 'Alte evenimente']];
+    const t = this.state.type;
+    const list = all.filter((e) => t === 'all' || e.type === t);
+    const cur = types.find((x) => x[0] === t);
+    return {
+      types: types.map(([id, label]) => ({
+        label, count: id === 'all' ? all.length : all.filter((e) => e.type === id).length,
+        pressed: String(id === t), pick: () => this.setState({ type: id }),
+        style: 'min-height: 44px; padding: 0 16px; border-radius: 999px; cursor: pointer; font-weight: 600; ' + (id === t ? 'background: #DFE5EB; color: #111217; border: 1px solid #DFE5EB' : 'background: transparent; color: #DFE5EB; border: 1px solid #3A3E4A')
+      })),
+      filtered: t !== 'all', activeLabel: cur[1], clear: () => this.setState({ type: 'all' }),
+      countLabel: list.length + (list.length === 1 ? ' EVENIMENT' : ' EVENIMENTE'),
+      listKey: 'l-' + t,
+      events: list.map((e, i) => ({ ...e, hasSticker: !!e.sticker, sticker: e.sticker || '', delay: 'animation-delay: ' + (i * 45) + 'ms' })),
+      track: (ev) => { const el = ev.currentTarget, r = el.getBoundingClientRect(); el.style.setProperty('--mx', (ev.clientX - r.left) + 'px'); el.style.setProperty('--my', (ev.clientY - r.top) + 'px'); }
+    };
+  }
+}
+</script>
+</body>
+</html>

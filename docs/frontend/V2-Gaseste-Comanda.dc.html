@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Găsește comanda · Noapte electrică</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&amp;family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111217}
+*{box-sizing:border-box}
+a{color:#DFE5EB}a:hover{color:#FF5A6C}
+:focus-visible{outline:3px solid #EF233C;outline-offset:3px}
+input,button{font:inherit}
+@keyframes flapClose{from{transform:scaleY(-1)}to{transform:scaleY(1)}}
+@keyframes seal{0%{transform:scale(0)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
+@keyframes fly{0%{transform:none;opacity:1}100%{transform:translate(220px,-70px) rotate(-14deg) scale(.45);opacity:0}}
+@keyframes trail{from{stroke-dashoffset:200;opacity:0}30%{opacity:1}to{stroke-dashoffset:0;opacity:0}}
+.env-flap{animation:flapClose 380ms cubic-bezier(.3,.7,.3,1) 150ms both}
+.env-seal{animation:seal 300ms cubic-bezier(.2,.9,.3,1.3) 520ms both}
+.env-fly{animation:fly 700ms cubic-bezier(.6,0,.4,1) 1000ms forwards}
+.env-trail path{stroke-dasharray:6 8;animation:trail 900ms ease-out 1000ms both}
+@media (prefers-reduced-motion: reduce){.env-flap,.env-seal,.env-fly,.env-trail path{animation:none}}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #111217; color: #DFE5EB; font-family: Geist, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5; display: flex; flex-direction: column">
+<span aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 38%; height: 6px; background: #EF233C; z-index: 3"></span>
+
+<header style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #22242C">
+<a href="V2-Mobil-Home.dc.html" aria-label="Înapoi" style="width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; color: #DFE5EB">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></a>
+<span style="font-weight: 700">Recuperare</span>
+</header>
+
+<main style="flex: 1; padding: 24px 16px; display: flex; flex-direction: column; gap: 18px">
+<h1 style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 32px; line-height: 0.95; text-transform: lowercase; letter-spacing: -0.045em">Găsește comanda<span aria-hidden="true" style="color: #EF233C">.</span></h1>
+
+<div role="group" aria-label="Ce cauți" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 4px; border-radius: 12px; background: #1A1C23">
+<button type="button" aria-pressed="{{ isOrder }}" onClick="{{ pickOrder }}" style="{{ orderStyle }}">Am cumpărat</button>
+<button type="button" aria-pressed="{{ isTicket }}" onClick="{{ pickTicket }}" style="{{ ticketStyle }}">Am primit un bilet</button>
+</div>
+
+<sc-if value="{{ form }}" hint-placeholder-val="{{ true }}">
+<p style="margin: 0; color: #B9C1CB">{{ lead }}</p>
+<form style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="fe" style="font-size: 14px; font-weight: 600">E-mail</label><input id="fe" type="email" autocomplete="email" value="ioana.test@exemplu.ro" style="height: 52px; padding: 0 14px; background: #1A1C23; color: #DFE5EB; border: 1px solid #3A3E4A; border-radius: 12px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="fr" style="font-size: 14px; font-weight: 600">{{ refLabel }}</label><input id="fr" value="{{ refValue }}" style="height: 52px; padding: 0 14px; background: #1A1C23; color: #DFE5EB; border: 1px solid #3A3E4A; border-radius: 12px; font-variant-numeric: tabular-nums; text-transform: uppercase"><span style="font-size: 13px; color: #8E97A4">{{ refHint }}</span></div>
+<button type="button" onClick="{{ submit }}" style="min-height: 54px; border-radius: 999px; border: 0; background: #DFE5EB; color: #111217; font-weight: 800; font-size: 17px; cursor: pointer">Trimite-mi linkul</button>
+</form>
+</sc-if>
+
+<sc-if value="{{ sent }}" hint-placeholder-val="{{ false }}">
+<section role="status" style="padding: 20px; border-radius: 16px; background: #1A1C23; border: 1px solid #2B2E38; display: flex; flex-direction: column; gap: 10px">
+<div aria-hidden="true" style="position: relative; height: 96px"><div class="env-fly" style="position: absolute; left: 0; top: 8px; width: 120px; height: 80px"><span style="position: absolute; inset: 0; border-radius: 10px; background: #DFE5EB"></span><span style="position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: #C5CCD5; clip-path: polygon(0 100%, 50% 45%, 100% 100%); border-radius: 0 0 10px 10px"></span><span class="env-flap" style="position: absolute; left: 0; right: 0; top: 0; height: 50px; background: #B9C1CB; clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: 50% 0"></span><span class="env-seal" style="position: absolute; left: 50%; top: 34px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: #EF233C"></span></div><svg class="env-trail" width="200" height="90" viewBox="0 0 200 90" style="position: absolute; left: 60px; top: 0"><path d="M10 70 C 70 70, 110 40, 190 8" stroke="#EF233C" stroke-width="3" stroke-dasharray="6 8" fill="none" stroke-linecap="round"></path></svg></div>
+<h2 style="margin: 0; font-size: 20px">Cerere primită</h2>
+<p style="margin: 0; color: #C5CCD5">Dacă găsim o comandă eligibilă, îți trimitem un link. Linkul e valabil 30 de minute și se folosește o singură dată.</p>
+<p style="margin: 0; font-size: 14px; color: #8E97A4">Nu a venit în câteva minute? Verifică Spam sau scrie adresa folosită la cumpărare.</p>
+<button type="button" onClick="{{ again }}" style="align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: transparent; color: #DFE5EB; font-weight: 700; text-decoration: underline; cursor: pointer">Încearcă altă adresă</button>
+</section>
+</sc-if>
+
+<div style="margin-top: auto; padding: 16px; border-radius: 16px; border: 1px solid #2B2E38; display: flex; flex-direction: column; gap: 10px">
+<span style="font-weight: 700">Ai cont EPS?</span>
+<span style="font-size: 15px; color: #B9C1CB">Conectează-te și găsești toate comenzile și biletele într-un loc.</span>
+<a href="V2-Cont.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 999px; border: 1px solid #3A3E4A; color: #DFE5EB; font-weight: 700; text-decoration: none">Conectează-te</a>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { kind: 'order', sent: false }; }
+  seg(on) { return 'min-height: 44px; border-radius: 9px; border: 0; font-weight: 700; cursor: pointer; ' + (on ? 'background: #DFE5EB; color: #111217' : 'background: transparent; color: #DFE5EB'); }
+  renderVals() {
+    const s = this.state, order = s.kind === 'order';
+    return {
+      isOrder: String(order), isTicket: String(!order),
+      orderStyle: this.seg(order), ticketStyle: this.seg(!order),
+      pickOrder: () => this.setState({ kind: 'order', sent: false }),
+      pickTicket: () => this.setState({ kind: 'ticket', sent: false }),
+      lead: order ? 'Ai cumpărat ca invitat? Îți trimitem un link care deschide comanda în acest browser.' : 'Ai revendicat un bilet primit prin invitație? Îți trimitem un link doar pentru biletul tău.',
+      refLabel: order ? 'Numărul comenzii' : 'Codul biletului',
+      refValue: order ? 'TDL-3814' : 'LCC-4410-2',
+      refHint: order ? 'Îl găsești în e-mailul de confirmare, de forma TDL-3814.' : 'Îl găsești în e-mailul invitației.',
+      form: !s.sent, sent: s.sent,
+      submit: () => this.setState({ sent: true }),
+      again: () => this.setState({ sent: false })
+    };
+  }
+}
+</script>
+</body>
+</html>

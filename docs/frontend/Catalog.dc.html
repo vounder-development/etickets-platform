@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>EPS · Catalog evenimente</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#171622}
+*{box-sizing:border-box}
+a{color:#FF9276}a:hover{color:#FFB6A3}
+:focus-visible{outline:3px solid #FF9276;outline-offset:3px}
+input,select,button{font:inherit}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #171622; color: #F9F4ED; font-family: Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5">
+
+<header style="border-bottom: 1px solid #2E2B40">
+<div style="max-width: 1280px; margin: 0 auto; padding: 16px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 32px">
+<a href="Main.dc.html" aria-label="EPS, pagina principală" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #F9F4ED; min-height: 44px">
+<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="10" width="5" height="12" rx="2.5" fill="#FF9276"></rect><rect x="11.5" y="4" width="5" height="20" rx="2.5" fill="#FF9276"></rect><rect x="21" y="8" width="5" height="14" rx="2.5" fill="#FF9276"></rect></svg>
+<span style="font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 30px; letter-spacing: 0.02em">EPS</span>
+</a>
+<nav aria-label="Navigație principală" style="display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto">
+<a href="Catalog.dc.html" aria-current="page" style="color: #F9F4ED; text-decoration: none; font-weight: 700; padding: 10px 14px; border-radius: 8px; background: #2E2B40">Evenimente</a>
+<a href="Sheii-Quiz.dc.html" style="color: #F9F4ED; text-decoration: none; font-weight: 600; padding: 10px 14px; border-radius: 8px">Sheii</a>
+<a href="Cont.dc.html" style="color: #F9F4ED; text-decoration: none; font-weight: 600; padding: 10px 14px; border-radius: 8px">Comenzile și biletele mele</a>
+</nav>
+<a href="Cont.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid #4A4662; border-radius: 999px; color: #F9F4ED; text-decoration: none; font-weight: 600">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>
+Contul meu</a>
+</div>
+</header>
+
+<main style="max-width: 1280px; margin: 0 auto; padding: 48px 32px 80px; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 80px; line-height: 0.9; text-transform: uppercase">Evenimente</h1>
+<p style="margin: 0; color: #CFC8D8">Toate evenimentele publicate pe EPS, în ordinea datei.</p>
+</div>
+<p role="status" style="margin: 0; display: inline-flex; align-items: center; gap: 8px; color: #BDB6C8; font-size: 14px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"></path></svg>
+Disponibilitate actualizată acum 1 min</p>
+</div>
+
+<form role="search" aria-label="Filtre" style="display: flex; flex-direction: column; gap: 16px; padding: 20px; background: #232132; border: 1px solid #3A3750; border-radius: 16px">
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end">
+<div style="display: flex; flex-direction: column; gap: 6px; flex: 3 1 260px">
+<label for="cq" style="font-size: 13px; font-weight: 600; color: #CFC8D8">Caută</label>
+<input id="cq" type="search" value="" placeholder="Artist, eveniment sau loc" style="height: 48px; padding: 0 14px; background: #171622; color: #F9F4ED; border: 1px solid #4A4662; border-radius: 10px">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; flex: 1 1 160px">
+<label for="coras" style="font-size: 13px; font-weight: 600; color: #CFC8D8">Oraș</label>
+<select id="coras" style="height: 48px; padding: 0 12px; background: #171622; color: #F9F4ED; border: 1px solid #4A4662; border-radius: 10px"><option>Toate orașele</option><option>București</option><option>Cluj-Napoca</option></select>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; flex: 1 1 160px">
+<label for="cdata" style="font-size: 13px; font-weight: 600; color: #CFC8D8">Perioadă</label>
+<select id="cdata" style="height: 48px; padding: 0 12px; background: #171622; color: #F9F4ED; border: 1px solid #4A4662; border-radius: 10px"><option>Oricând</option><option>Decembrie 2026</option><option>Vara 2027</option></select>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; flex: 1 1 160px">
+<label for="cgen" style="font-size: 13px; font-weight: 600; color: #CFC8D8">Gen muzical</label>
+<select id="cgen" style="height: 48px; padding: 0 12px; background: #171622; color: #F9F4ED; border: 1px solid #4A4662; border-radius: 10px"><option>Oricare</option><option>Electronic</option><option>Rock și indie</option></select>
+</div>
+</div>
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<legend style="font-size: 13px; font-weight: 600; color: #CFC8D8; padding: 0 0 8px">Tip de eveniment</legend>
+<button type="button" aria-pressed="true" style="min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #F9F4ED; background: #F9F4ED; color: #171622; font-weight: 700; cursor: pointer">Toate</button>
+<button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #4A4662; background: transparent; color: #F9F4ED; font-weight: 600; cursor: pointer">Festivaluri</button>
+<button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #4A4662; background: transparent; color: #F9F4ED; font-weight: 600; cursor: pointer">Concerte</button>
+<button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #4A4662; background: transparent; color: #F9F4ED; font-weight: 600; cursor: pointer">Teatru și stand-up</button>
+<button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #4A4662; background: transparent; color: #F9F4ED; font-weight: 600; cursor: pointer">Sport</button>
+<button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #4A4662; background: transparent; color: #F9F4ED; font-weight: 600; cursor: pointer">Alte evenimente</button>
+</fieldset>
+</form>
+
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+<span style="font-weight: 700">8 evenimente</span>
+<span style="color: #BDB6C8">·</span>
+<span style="color: #CFC8D8; font-size: 15px">Filtre active:</span>
+<button type="button" aria-label="Elimină filtrul Inclusiv epuizate" style="display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 14px; border-radius: 999px; border: 1px solid #FF9276; background: #33242B; color: #F9F4ED; font-weight: 600; cursor: pointer">Inclusiv epuizate
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+<button type="button" aria-label="Elimină filtrul Din decembrie 2026" style="display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 14px; border-radius: 999px; border: 1px solid #FF9276; background: #33242B; color: #F9F4ED; font-weight: 600; cursor: pointer">Din decembrie 2026
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+<button type="button" style="min-height: 40px; padding: 0 8px; border: 0; background: transparent; color: #FF9276; font-weight: 700; text-decoration: underline; cursor: pointer">Șterge filtrele</button>
+</div>
+
+<ul style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px">
+
+<li><a href="Eveniment.dc.html" style="height: 100%; display: flex; flex-direction: column; text-decoration: none; color: #F9F4ED; background: #232132; border: 1px solid #3A3750; border-radius: 14px; overflow: hidden">
+<div aria-hidden="true" style="position: relative; height: 190px; background: #3A1C26; overflow: hidden"><div style="position: absolute; inset: 0; background: repeating-linear-gradient(90deg, #5A2634 0 22px, #3A1C26 22px 30px)"></div><div style="position: absolute; left: 16px; bottom: 14px; padding: 4px 8px 0; background: #3A1C26; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 38px; line-height: 0.9; text-transform: uppercase">Livada<br>de vișini</div></div>
+<div style="padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; flex: 1"><span style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #F6BFCB">Teatru</span><h2 style="margin: 0; font-size: 18px; line-height: 1.3">Livada de vișini</h2><p style="margin: 0; color: #CFC8D8; font-size: 15px">Joi 10 dec. 2026 · București</p><p style="margin: auto 0 0; padding-top: 8px; display: flex; justify-content: space-between; align-items: baseline"><span style="font-weight: 800; font-variant-numeric: tabular-nums">de la 80 lei</span><span style="font-size: 13px; color: #BDB6C8">În vânzare</span></p></div>
+</a></li>
+
+<li><a href="Eveniment.dc.html" style="height: 100%; display: flex; flex-direction: column; text-decoration: none; color: #F9F4ED; background: #232132; border: 1px solid #3A3750; border-radius: 14px; overflow: hidden">
+<div aria-hidden="true" style="position: relative; height: 190px; background: #2B2414; overflow: hidden"><div style="position: absolute; left: 50%; top: 0; width: 180px; height: 190px; transform: translateX(-50%); background: #3D3320; clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%)"></div><div style="position: absolute; left: 50%; top: 70px; width: 36px; height: 54px; transform: translateX(-50%); border-radius: 18px; background: #FFD66B"></div><div style="position: absolute; left: 16px; top: 14px; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 34px; line-height: 0.9; text-transform: uppercase">Fără<br>filtru</div></div>
+<div style="padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; flex: 1"><span style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #FFD66B">Stand-up</span><h2 style="margin: 0; font-size: 18px; line-height: 1.3">Radu Ilie · Fără filtru</h2><p style="margin: 0; color: #CFC8D8; font-size: 15px">Mie. 16 dec. 2026 · Iași</p><p style="margin: auto 0 0; padding-top: 8px; display: flex; justify-content: space-between; align-items: baseline"><span style="font-weight: 700; color: #CFC8D8">Epuizat</span><span style="font-size: 13px; color: #BDB6C8">Fără bilete</span></p></div>
+</a></li>
+
+<li><a href="Eveniment.dc.html" style="height: 100%; display: flex; flex-direction: column; text-decoration: none; color: #F9F4ED; background: #232132; border: 1px solid #3A3750; border-radius: 14px; overflow: hidden">
+<div aria-hidden="true" style="position: relative; height: 190px; background: #1C2B1A; overflow: hidden"><div style="position: absolute; left: -20px; right: -20px; top: 100px; height: 2px; background: #C8F06B"></div><div style="position: absolute; width: 110px; height: 110px; border-radius: 50%; border: 3px solid #C8F06B; left: 50%; top: 46px; transform: translateX(-50%)"></div><div style="position: absolute; left: 16px; top: 12px; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 32px; line-height: 0.9; text-transform: uppercase">Lupii<br><span style="color: #C8F06B">vs</span> Corsarii</div></div>
+<div style="padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; flex: 1"><span style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #C8F06B">Sport · baschet</span><h2 style="margin: 0; font-size: 18px; line-height: 1.3">Lupii Cluj – Corsarii Constanța</h2><p style="margin: 0; color: #CFC8D8; font-size: 15px">Vin. 18 dec. 2026 · Cluj-Napoca</p><p style="margin: auto 0 0; padding-top: 8px; display: flex; justify-content: space-between; align-items: baseline"><span style="font-weight: 800; font-variant-numeric: tabular-nums">de la 35 lei</span><span style="font-size: 13px; color: #BDB6C8">În vânzare</span></p></div>
+</a></li>
+
+<li><a href="Eveniment.dc.html" style="height: 100%; display: flex; flex-direction: column; text-decoration: none; color: #F9F4ED; background: #232132; border: 1px solid #3A3750; border-radius: 14px; overflow: hidden">
+<div aria-hidden="true" style="position: relative; height: 190px; background: #13283A; overflow: hidden"><div style="position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #F9F4ED; left: 40%; top: 40px"></div><div style="position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #F9F4ED; left: 70%; top: 70px"></div><div style="position: absolute; width: 6px; height: 6px; border-radius: 50%; background: #F9F4ED; left: 85%; top: 30px"></div><div style="position: absolute; width: 220px; height: 220px; border-radius: 50%; background: #8FB8FF; right: -60px; bottom: -120px"></div><div style="position: absolute; left: 16px; bottom: 14px; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 34px; line-height: 0.9; text-transform: uppercase">Noaptea<br>stelelor</div></div>
+<div style="padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; flex: 1"><span style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #A9C8FF">Alte evenimente</span><h2 style="margin: 0; font-size: 18px; line-height: 1.3">Noaptea stelelor · observații ghidate</h2><p style="margin: 0; color: #CFC8D8; font-size: 15px">Sâm. 9 ian. 2027 · Cluj-Napoca</p><p style="margin: auto 0 0; padding-top: 8px; display: flex; justify-content: space-between; align-items: baseline"><span style="font-weight: 800; font-variant-numeric: tabular-nums">de la 45 lei</span><span style="font-size: 13px; color: #BDB6C8">În vânzare</span></p></div>
+</a></li>
+
+<li><a href="Eveniment.dc.html" style="height: 100%; display: flex; flex-direction: column; text-decoration: none; color: #F9F4ED; background: #232132; border: 1px solid #3A3750; border-radius: 14px; overflow: hidden">
+<div aria-hidden="true" style="position: relative; height: 190px; background: #2A1E4A; overflow: hidden"><div style="position: absolute; width: 180px; height: 180px; border-radius: 50%; border: 18px solid #B9A3FF; left: 50%; top: 50%; transform: translate(-30%, -40%)"></div><div style="position: absolute; left: 16px; bottom: 14px; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 40px; line-height: 0.86; text-transform: uppercase">Mira<br>Sava</div></div>
+<div style="padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; flex: 1"><span style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #CDBEFF">Concert · pop</span><h2 style="margin: 0; font-size: 18px; line-height: 1.3">Mira Sava · Turneul Ecou</h2><p style="margin: 0; color: #CFC8D8; font-size: 15px">Sâm. 13 mar. 2027 · București</p><p style="margin: auto 0 0; padding-top: 8px; display: flex; justify-content: space-between; align-items: baseline"><span style="font-weight: 800; font-variant-numeric: tabular-nums">de la 120 lei</span><span style="font-size: 13px; color: #FFC46B; font-weight: 700">Ultimele bilete</span></p></div>
+</a></li>
+
+<li><a href="Eveniment.dc.html" style="height: 100%; display: flex; flex-direction: column; text-decoration: none; color: #F9F4ED; background: #232132; border: 1px solid #3A3750; border-radius: 14px; overflow: hidden">
+<div aria-hidden="true" style="position: relative; height: 190px; background: #3A2412; overflow: hidden"><div style="position: absolute; left: 0; right: 0; bottom: 0; height: 70px; background: #7A4A1E"></div><div style="position: absolute; width: 0; height: 0; left: 30px; bottom: 70px; border-left: 50px solid transparent; border-right: 50px solid transparent; border-bottom: 80px solid #FF9F5A"></div><div style="position: absolute; width: 0; height: 0; left: 100px; bottom: 70px; border-left: 70px solid transparent; border-right: 70px solid transparent; border-bottom: 110px solid #E0783A"></div><div style="position: absolute; left: 16px; top: 12px; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 34px; line-height: 0.9; text-transform: uppercase">Câmpia<br>Sonoră</div></div>
+<div style="padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; flex: 1"><span style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #FFB27A">Festival · rock și indie</span><h2 style="margin: 0; font-size: 18px; line-height: 1.3">Câmpia Sonoră</h2><p style="margin: 0; color: #CFC8D8; font-size: 15px">25–27 iun. 2027 · Sibiu</p><p style="margin: auto 0 0; padding-top: 8px; display: flex; justify-content: space-between; align-items: baseline"><span style="font-weight: 800; font-variant-numeric: tabular-nums">de la 249 lei</span><span style="font-size: 13px; color: #BDB6C8">În vânzare</span></p></div>
+</a></li>
+
+<li><a href="Eveniment.dc.html" style="height: 100%; display: flex; flex-direction: column; text-decoration: none; color: #F9F4ED; background: #232132; border: 1px solid #3A3750; border-radius: 14px; overflow: hidden">
+<div aria-hidden="true" style="position: relative; height: 190px; background: #0E3440; overflow: hidden"><div style="position: absolute; width: 120px; height: 120px; border-radius: 50%; background: #FFC46B; right: -20px; top: 40px"></div><div style="position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background: repeating-linear-gradient(180deg, #63D2C6 0 6px, #0E3440 6px 16px)"></div><div style="position: absolute; left: 16px; top: 12px; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 48px; line-height: 0.84; text-transform: uppercase">Tide<br>line</div></div>
+<div style="padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; flex: 1"><span style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #9BE5DB">Festival · electronic, pop</span><h2 style="margin: 0; font-size: 18px; line-height: 1.3">Tideline 2027</h2><p style="margin: 0; color: #CFC8D8; font-size: 15px">9–12 iul. 2027 · Vadu, Constanța</p><p style="margin: auto 0 0; padding-top: 8px; display: flex; justify-content: space-between; align-items: baseline"><span style="font-weight: 800; font-variant-numeric: tabular-nums">de la 159 lei</span><span style="font-size: 13px; color: #BDB6C8">În vânzare</span></p></div>
+</a></li>
+
+<li><a href="Eveniment.dc.html" style="height: 100%; display: flex; flex-direction: column; text-decoration: none; color: #F9F4ED; background: #232132; border: 1px solid #3A3750; border-radius: 14px; overflow: hidden">
+<div aria-hidden="true" style="position: relative; height: 190px; background: #10213A; overflow: hidden"><div style="position: absolute; left: 16px; right: 16px; bottom: 0; height: 110px; display: flex; align-items: flex-end; gap: 6px"><span style="flex: 1; height: 40%; background: #7DF0FF; border-radius: 5px 5px 0 0"></span><span style="flex: 1; height: 75%; background: #7DF0FF; border-radius: 5px 5px 0 0"></span><span style="flex: 1; height: 55%; background: #7DF0FF; border-radius: 5px 5px 0 0"></span><span style="flex: 1; height: 100%; background: #7DF0FF; border-radius: 5px 5px 0 0"></span><span style="flex: 1; height: 65%; background: #7DF0FF; border-radius: 5px 5px 0 0"></span><span style="flex: 1; height: 85%; background: #7DF0FF; border-radius: 5px 5px 0 0"></span></div><div style="position: absolute; left: 16px; top: 12px; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 40px; line-height: 0.86; text-transform: uppercase">Neon<br>Delta</div></div>
+<div style="padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; flex: 1"><span style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #7DF0FF">Festival · electronic</span><h2 style="margin: 0; font-size: 18px; line-height: 1.3">Neon Delta</h2><p style="margin: 0; color: #CFC8D8; font-size: 15px">21–23 aug. 2027 · Sulina</p><p style="margin: auto 0 0; padding-top: 8px; display: flex; justify-content: space-between; align-items: baseline"><span style="font-weight: 700; color: #CFC8D8">În curând</span><span style="font-size: 13px; color: #BDB6C8">Vânzare din 1 feb.</span></p></div>
+</a></li>
+</ul>
+
+<div style="display: flex; justify-content: center; padding-top: 8px">
+<button type="button" style="min-height: 52px; padding: 0 28px; border-radius: 999px; border: 1px solid #4A4662; background: transparent; color: #F9F4ED; font-weight: 700; cursor: pointer">Încarcă mai multe evenimente</button>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1760}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

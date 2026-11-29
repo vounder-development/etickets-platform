@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Sheii · quiz · Noapte electrică</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&amp;family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111217}
+*{box-sizing:border-box}
+a{color:#DFE5EB}a:hover{color:#FF5A6C}
+:focus-visible{outline:3px solid #EF233C;outline-offset:3px}
+button{font:inherit}
+@keyframes stepIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+@keyframes bob{0%{transform:rotate(0)}35%{transform:rotate(-10deg) translateY(-6px)}100%{transform:rotate(-4deg)}}
+.step-in{animation:stepIn 260ms ease-out both}
+.bob{animation:bob 600ms ease-out 1 both;transform-origin:50% 90%}
+@media (prefers-reduced-motion: reduce){.step-in,.bob{animation:none}}
+.knob-cap{transition:transform .22s cubic-bezier(.3,1.7,.5,1)}
+@media (prefers-reduced-motion: reduce){.knob-cap{transition:none}}
+</style>
+</helmet>
+<div style="{{ rootStyle }}">
+
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; flex: 0 0 auto">
+<sc-if value="{{ showBack }}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{ back }}" style="{{ ghostBtn }}">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>înapoi</button>
+</sc-if>
+<sc-if value="{{ showClose }}" hint-placeholder-val="{{ true }}">
+<a href="V2-Mobil-Home.dc.html" style="{{ ghostLink }}">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>închide</a>
+</sc-if>
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 14px; letter-spacing: 0.06em">{{ progressLabel }}</span>
+</header>
+
+<sc-if value="{{ isQuestion }}" hint-placeholder-val="{{ true }}">
+<span aria-hidden="true" style="position: absolute; width: 300px; height: 300px; border-radius: 50%; border: 36px solid #EF233C; right: -170px; bottom: -170px"></span>
+<div style="position: relative; flex: 1; overflow-y: auto; padding: 8px 16px 24px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; gap: 4px" aria-hidden="true">
+<sc-for list="{{ bars }}" as="b" hint-placeholder-count="3"><span style="{{ b.style }}"></span></sc-for>
+</div>
+<div style="display: flex; align-items: center; gap: 14px">
+<div class="bob" style="width: 72px; height: 72px; flex: 0 0 auto; border-radius: 50%; background: #111217; display: flex; align-items: center; justify-content: center">
+<svg width="54" height="54" viewBox="0 0 120 120" role="img" aria-label="Sheii">
+<rect x="44" y="6" width="8" height="22" rx="4" fill="#EF233C"></rect><rect x="56" y="0" width="8" height="28" rx="4" fill="#DFE5EB"></rect><rect x="68" y="10" width="8" height="18" rx="4" fill="#EF233C"></rect>
+<rect x="14" y="24" width="92" height="88" rx="40" fill="#EF233C"></rect><rect x="22" y="44" width="76" height="38" rx="19" fill="#111217"></rect>
+<rect x="36" y="55" width="12" height="16" rx="6" fill="#DFE5EB"></rect><rect x="72" y="55" width="12" height="16" rx="6" fill="#DFE5EB"></rect>
+<path d="M50 93 q10 8 20 0" stroke="#111217" stroke-width="5" fill="none" stroke-linecap="round"></path>
+</svg></div>
+<p style="margin: 0; font-size: 15px; font-weight: 500; color: #2B2E38">{{ bubble }}</p>
+</div>
+<div class="step-in" key="{{ step }}" style="display: flex; flex-direction: column; gap: 16px">
+<h1 aria-live="polite" style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 36px; line-height: 1; letter-spacing: -0.045em">{{ title }}</h1>
+
+<sc-if value="{{ step1 }}" hint-placeholder-val="{{ true }}">
+<div role="group" aria-label="Gen muzical" style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{ genreOpts }}" as="g" hint-placeholder-count="4">
+<button type="button" aria-pressed="{{ g.pressed }}" onClick="{{ g.pick }}" style="{{ g.style }}">
+<span style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px"><span style="font-weight: 700; font-size: 18px">{{ g.label }}</span><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8E97A4; text-transform: uppercase">{{ g.sub }}</span></span>
+<span aria-hidden="true" style="{{ g.dot }}"></span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ step2 }}" hint-placeholder-val="{{ false }}">
+<div role="group" aria-label="Cu cine mergi" style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{ partyOpts }}" as="p" hint-placeholder-count="3">
+<button type="button" aria-pressed="{{ p.pressed }}" onClick="{{ p.pick }}" style="{{ p.style }}">
+<span style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px"><span style="font-weight: 700; font-size: 18px">{{ p.label }}</span><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8E97A4; text-transform: uppercase">{{ p.sub }}</span></span>
+<span aria-hidden="true" style="{{ p.dot }}"></span>
+</button>
+</sc-for>
+</div>
+<sc-if value="{{ showGang }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 22px; background: #111217; color: #DFE5EB">
+<div style="display: flex; align-items: center; gap: 18px">
+<div role="slider" tabindex="0" aria-label="Câte persoane" aria-valuemin="3" aria-valuemax="12" aria-valuenow="{{ gang }}" aria-valuetext="{{ gangText }}" onKeyDown="{{ knobKey }}" onPointerDown="{{ knobDown }}" onPointerMove="{{ knobMove }}" onPointerUp="{{ knobUp }}" onPointerCancel="{{ knobUp }}" style="position: relative; flex: 0 0 auto; width: 176px; height: 176px; border-radius: 50%; cursor: grab; touch-action: none; user-select: none">
+<sc-for list="{{ ticks }}" as="t" hint-placeholder-count="10"><span aria-hidden="true" style="{{ t.style }}"></span></sc-for>
+<span aria-hidden="true" style="position: absolute; inset: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #3A3E4A 0%, #22242C 55%, #1A1C23 100%); box-shadow: 0 10px 24px rgba(0,0,0,.55), inset 0 2px 0 rgba(223,229,235,.12), inset 0 -3px 0 rgba(0,0,0,.4)"></span>
+<span aria-hidden="true" style="position: absolute; inset: 26px; border-radius: 50%; background: repeating-conic-gradient(from 0deg, rgba(223,229,235,.05) 0 2deg, transparent 2deg 6deg)"></span>
+<span aria-hidden="true" class="knob-cap" style="{{ capStyle }}"><span style="position: absolute; left: 50%; top: 10px; width: 6px; height: 26px; margin-left: -3px; border-radius: 3px; background: #EF233C; box-shadow: 0 0 12px rgba(239,35,60,.7)"></span></span>
+<span aria-hidden="true" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 34px; pointer-events: none">{{ gang }}</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+<span id="v2g" style="font-weight: 700">Câte persoane?</span>
+<span style="font-size: 14px; color: #B9C1CB">Rotește butonul. Se oprește la fiecare persoană.</span>
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8E97A4">3—12 · SĂGEȚI PE TASTATURĂ</span>
+</div>
+</div>
+<button type="button" onClick="{{ gangNext }}" style="min-height: 52px; border-radius: 999px; border: 0; background: #DFE5EB; color: #111217; font-weight: 700; cursor: pointer">Continuă cu {{ gang }} persoane</button>
+</div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{ step3 }}" hint-placeholder-val="{{ false }}">
+<div role="group" aria-label="Buget de persoană" style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{ budgetOpts }}" as="b" hint-placeholder-count="3">
+<button type="button" aria-pressed="{{ b.pressed }}" onClick="{{ b.pick }}" style="{{ b.style }}">
+<span style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px"><span style="font-weight: 700; font-size: 18px">{{ b.label }}</span><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8E97A4; text-transform: uppercase">{{ b.sub }}</span></span>
+<span aria-hidden="true" style="{{ b.dot }}"></span>
+</button>
+</sc-for>
+</div>
+<p style="margin: 0; font-size: 14px; color: #2B2E38">Bugetul e pentru bilet, cu taxa de emitere inclusă.</p>
+</sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ step4 }}" hint-placeholder-val="{{ false }}">
+<div class="step-in" style="flex: 1; overflow-y: auto; padding: 8px 16px 28px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 36px; line-height: 1; letter-spacing: -0.045em">festivalurile <span style="position: relative; display: inline-block">tale<span aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: -0.06em; height: 0.09em; background: #EF233C; transform: rotate(-3deg)"></span></span></h1>
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; color: #8E97A4; text-transform: uppercase">{{ answersLine }}</span>
+</div>
+<sc-for list="{{ recs }}" as="r" hint-placeholder-count="2">
+<article style="position: relative; overflow: hidden; border-radius: 24px; background: #1A1C23">
+<sc-if value="{{ r.scratch }}" hint-placeholder-val="{{ false }}">
+<div style="{{ scratchWrap }}">
+<canvas ref="{{ setCanvas }}" aria-hidden="true" onPointerDown="{{ scDown }}" onPointerMove="{{ scMove }}" onPointerUp="{{ scUp }}" style="position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair"></canvas>
+<button type="button" onClick="{{ reveal }}" style="position: absolute; right: 12px; bottom: 12px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 0; background: #111217; color: #DFE5EB; font-weight: 700; cursor: pointer">Arată direct</button>
+</div>
+</sc-if>
+<div aria-hidden="true" style="position: relative; height: 120px; padding: 16px 18px; display: flex; align-items: flex-end; overflow: hidden; background: #111217"><img src="{{ r.img }}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 62%"><span style="position: relative; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 34px; line-height: 0.9; letter-spacing: -0.06em; color: #DFE5EB">{{ r.short }}</span></div>
+<span aria-hidden="true" style="position: absolute; left: -12px; top: 108px; width: 24px; height: 24px; border-radius: 50%; background: #111217"></span><span aria-hidden="true" style="position: absolute; right: -12px; top: 108px; width: 24px; height: 24px; border-radius: 50%; background: #111217"></span>
+<div style="padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 10px; border-top: 2px dashed #2B2E38">
+<div style="display: flex; flex-direction: column"><h2 style="margin: 0; font-size: 18px; font-weight: 700">{{ r.name }}</h2><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8E97A4; text-transform: uppercase">{{ r.dates }} · {{ r.place }}</span></div>
+<p style="margin: 0; font-size: 15px; color: #B9C1CB">{{ r.why }}</p>
+<sc-if value="{{ r.hasNote }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; display: flex; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid #3A3E4A; font-size: 14px"><span aria-hidden="true" style="width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: #EF233C; flex: 0 0 auto"></span>{{ r.note }}</p>
+</sc-if>
+<dl style="margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px">
+<dt style="color: #B9C1CB; font-size: 15px">{{ r.offer }}</dt><dd style="margin: 0; text-align: right; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 15px">{{ r.qtyLine }}</dd>
+<dt style="font-weight: 700">Total</dt><dd style="margin: 0; text-align: right; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 22px">{{ r.total }}</dd>
+</dl>
+<a href="V2-Coada.dc.html" style="display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; border-radius: 999px; background: #DFE5EB; color: #111217; font-weight: 700; text-decoration: none">Mergi la plată <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EF233C" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+<a href="V2-Eveniment.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 44px; font-weight: 600">Vezi detaliile</a>
+</div>
+</article>
+</sc-for>
+<sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 20px; border-radius: 24px; border: 2px dashed #3A3E4A; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 18px">Nimic sub plafonul ăsta, deocamdată</h2>
+<p style="margin: 0; color: #B9C1CB">Niciun festival nu are bilete pentru {{ qty }} persoane în bugetul ales.</p>
+<button type="button" onClick="{{ toBudget }}" style="min-height: 48px; border-radius: 999px; border: 1px solid #DFE5EB; background: transparent; color: #DFE5EB; font-weight: 700; cursor: pointer">Modifică bugetul</button>
+</div>
+</sc-if>
+<button type="button" onClick="{{ restart }}" style="min-height: 48px; border-radius: 999px; border: 1px solid #3A3E4A; background: transparent; color: #DFE5EB; font-weight: 600; cursor: pointer">Schimbă răspunsurile</button>
+<p style="margin: 0; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8E97A4">DISPONIBILITATE ESTIMATĂ · O CONFIRMĂM LA REZERVARE</p>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"startStep":{"editor":"enum","options":["1","2","3","4"],"default":"1"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    const st = parseInt((p && p.startStep) || '1', 10);
+    this.state = st > 1
+      ? { step: st, genre: 'el', party: 'gang', gang: 4, budget: st > 3 ? 'rich' : null }
+      : { step: 1, genre: null, party: null, gang: 4, budget: null };
+  }
+  ang(v) { return -135 + (v - 3) * 30; }
+  setGang(v) { v = Math.max(3, Math.min(12, v)); if (v !== this.state.gang) { this.setState({ gang: v }); if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} } } }
+  knobAt(e) { const r = e.currentTarget.getBoundingClientRect(); const a = Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180 / Math.PI; const cl = Math.max(-135, Math.min(135, a)); this.setGang(Math.round((cl + 135) / 30) + 3); }
+  initScratch(el) {
+    if (!el || el === this._cv) return; this._cv = el;
+    requestAnimationFrame(() => {
+      const w = el.offsetWidth, h = el.offsetHeight; if (!w) return;
+      const dpr = window.devicePixelRatio || 1; el.width = w * dpr; el.height = h * dpr;
+      const g = el.getContext('2d'); g.scale(dpr, dpr); this._g = g; this._dpr = dpr;
+      g.fillStyle = '#DFE5EB'; g.fillRect(0, 0, w, h);
+      g.save(); g.rotate(-0.25); g.fillStyle = '#C5CCD5'; g.font = '800 22px Unbounded, Arial Black, sans-serif';
+      for (let y = -40; y < h + 120; y += 44) for (let x = -120; x < w + 80; x += 210) g.fillText('răzuiește ✦', x + (y % 88 ? 100 : 0), y);
+      g.restore();
+      g.strokeStyle = '#EF233C'; g.lineWidth = 16; g.beginPath(); g.arc(w * 0.78, h * 0.3, 52, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#111217'; g.font = '800 30px Unbounded, Arial Black, sans-serif'; g.fillText('festivalul tău', 20, h * 0.5);
+      g.font = '700 13px Geist Mono, monospace'; g.fillStyle = '#4B5260'; g.fillText('RĂZUIEȘTE CU DEGETUL SAU CU MOUSE-UL', 20, h * 0.5 + 28);
+      g.globalCompositeOperation = 'destination-out';
+    });
+  }
+  scrape(e) { const g = this._g; if (!g) return; const r = e.currentTarget.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; g.beginPath(); g.arc(x, y, 26, 0, Math.PI * 2); g.fill(); if (this._last) { g.lineWidth = 52; g.lineCap = 'round'; g.beginPath(); g.moveTo(this._last[0], this._last[1]); g.lineTo(x, y); g.stroke(); } this._last = [x, y]; this._n = (this._n || 0) + 1; if (this._n % 12 === 0) this.checkScratch(); }
+  checkScratch() { this._last = null; const el = this._cv, g = this._g; if (!el || !g || this.state.revealed) return; const d = g.getImageData(0, 0, el.width, el.height).data; let clear = 0, tot = 0; for (let i = 3; i < d.length; i += 64) { tot++; if (d[i] < 40) clear++; } if (clear / tot > 0.42) this.setState({ revealed: true }); }
+  money(lei) { return String(lei).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' lei'; }
+  opt(sel) {
+    return 'display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; min-height: 68px; padding: 12px 18px; border-radius: 20px; cursor: pointer; background: #111217; color: #DFE5EB; border: ' + (sel ? '3px solid #EF233C' : '3px solid #111217');
+  }
+  dot(sel) {
+    return 'width: 22px; height: 22px; flex: 0 0 auto; border-radius: 50%; border: 2px solid ' + (sel ? '#EF233C' : '#3A3E4A') + '; background: ' + (sel ? '#EF233C' : 'transparent');
+  }
+  renderVals() {
+    const s = this.state;
+    const qty = s.party === 'solo' ? 1 : s.party === 'duo' ? 2 : s.gang;
+    const caps = { poor: 350, rich: 650, any: Infinity };
+    const genres = [
+      { id: 'el', label: 'Electronic', sub: 'house · techno · drum & bass' },
+      { id: 'hh', label: 'Hip-hop & trap', sub: 'rap românesc · trap · r&b' },
+      { id: 'rock', label: 'Rock & indie', sub: 'alternative · punk · indie pop' },
+      { id: 'pop', label: 'Pop & dance', sub: 'hituri · dance · pop live' }
+    ];
+    const parties = [
+      { id: 'solo', label: 'Merg solo', sub: '1 persoană' },
+      { id: 'duo', label: 'Suntem doi', sub: '2 persoane' },
+      { id: 'gang', label: 'Vin cu gașca', sub: 'alegi câte persoane' }
+    ];
+    const budgets = [
+      { id: 'poor', label: 'Sărac', sub: 'până la 350 lei / persoană' },
+      { id: 'rich', label: 'Bogat', sub: 'până la 650 lei / persoană' },
+      { id: 'any', label: 'Nu mă uit la bani', sub: 'fără plafon' }
+    ];
+    const fests = [
+      { img: './assets/534108905e6ff1d62609e347b3504948.webp', name: 'Tideline 2027', short: 'tideline', dates: '09—12.07.2027', place: 'Plaja Vadu', g: ['el', 'pop'], why: 'Electronic și pop pe plajă, 4 zile, 3 scene.', bg: '#DFE5EB', fg: '#111217', sun: '#EF233C', offers: [['VIP Lounge', 790, 2], ['Golden Circle', 449, 40], ['Abonament General', 329, 300]] },
+      { img: './assets/db11645716aa6ed00c835f5a78a44fc6.webp', name: 'Pulsar Weekend', short: 'pulsar', dates: '06—08.08.2027', place: 'Cetatea Rupea', g: ['el'], why: 'Techno și house în cetate, trei nopți.', bg: '#2B2E38', fg: '#DFE5EB', sun: '#EF233C', offers: [['VIP', 920, 10], ['Premium', 559, 3], ['Abonament General', 289, 200]] },
+      { img: './assets/d84a2bc7f69b1f5a88af541a0343770c.webp', name: 'Bloc Fest', short: 'bloc fest', dates: '18—20.06.2027', place: 'București', g: ['hh'], why: 'Rap românesc și trap, trei zile în oraș.', bg: '#DFE5EB', fg: '#111217', sun: '#EF233C', offers: [['VIP', 690, 20], ['Front Stage', 399, 50], ['Abonament General', 219, 400]] },
+      { img: './assets/cdf941d623e932c0d84ff06ae2ffb484.webp', name: 'Câmpia Sonoră', short: 'câmpia', dates: '25—27.06.2027', place: 'Sibiu', g: ['rock'], why: 'Rock și indie cu camping la marginea orașului.', bg: '#2B2E38', fg: '#DFE5EB', sun: '#EF233C', offers: [['VIP', 590, 30], ['Abonament + camping', 349, 80], ['Abonament General', 249, 500]] }
+    ];
+    const cap = caps[s.budget || 'any'];
+    const pers = (n) => n === 1 ? '1 persoană' : n + ' persoane';
+    const recs = [];
+    fests.filter((f) => f.g.includes(s.genre)).forEach((f) => {
+      let skipped = null, pick = null;
+      for (const [n, p, st] of f.offers) {
+        if (p > cap) continue;
+        if (st >= qty) { pick = { n, p }; break; }
+        if (!skipped) skipped = { n, st };
+      }
+      if (!pick) return;
+      recs.push({
+        img: f.img, name: f.name, short: f.short, dates: f.dates, place: f.place, why: f.why,
+        offer: pick.n, qtyLine: qty + ' × ' + this.money(pick.p), total: this.money(pick.p * qty),
+        hasNote: !!skipped, scratch: recs.length === 0,
+        note: skipped ? 'Mai sunt ' + skipped.st + ' bilete ' + skipped.n + '. Am ales ' + pick.n + ' pentru ' + pers(qty) + '.' : '',
+        posterStyle: 'position: relative; height: 120px; padding: 16px 18px; display: flex; align-items: flex-end; overflow: hidden; background: ' + f.bg + '; color: ' + f.fg + '; background-image: radial-gradient(circle at 86% 40%, transparent 0 34px, ' + f.sun + ' 35px 50px, transparent 51px), radial-gradient(circle at 66% 16%, ' + f.sun + ' 0 14px, transparent 15px)'
+      });
+    });
+    const titles = { 1: 'ce vrei să asculți live?', 2: 'cu cine mergi?', 3: 'cât dai de persoană?' };
+    const bubbles = { 1: 'Hai să-ți găsim festivalul. Alege ce te scoate din casă.', 2: 'Bun gust. Câte bilete căutăm?', 3: 'Ultima întrebare. Promit.' };
+    const g = genres.find((x) => x.id === s.genre);
+    const b = budgets.find((x) => x.id === s.budget);
+    const light = s.step < 4;
+    const ink = light ? '#111217' : '#DFE5EB';
+    return {
+      rootStyle: 'position: relative; width: 390px; height: 844px; overflow: hidden; display: flex; flex-direction: column; font-family: Geist, system-ui, -apple-system, \'Segoe UI\', sans-serif; font-size: 16px; line-height: 1.5; background: ' + (light ? '#DFE5EB' : '#111217') + '; color: ' + ink,
+      ghostBtn: 'display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid ' + ink + '; background: transparent; color: ' + ink + '; font-weight: 600; cursor: pointer',
+      ghostLink: 'display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid ' + ink + '; color: ' + ink + '; font-weight: 600; text-decoration: none',
+      step: s.step,
+      step1: s.step === 1, step2: s.step === 2, step3: s.step === 3, step4: s.step === 4,
+      isQuestion: light,
+      showBack: s.step > 1 && s.step < 4, showClose: s.step === 1 || s.step === 4,
+      back: () => this.setState({ step: s.step - 1 }),
+      progressLabel: light ? '0' + s.step + ' / 03' : 'GATA ✦',
+      bars: [1, 2, 3].map((i) => ({ style: 'display: block; flex: 1; height: 6px; border-radius: 3px; background: ' + (i < s.step ? '#111217' : i === s.step ? '#EF233C' : '#B9C1CB') })),
+      title: titles[s.step] || '', bubble: bubbles[s.step] || '',
+      genreOpts: genres.map((x) => ({ ...x, pressed: String(s.genre === x.id), style: this.opt(s.genre === x.id), dot: this.dot(s.genre === x.id), pick: () => this.setState({ genre: x.id, step: 2 }) })),
+      partyOpts: parties.map((x) => ({ ...x, pressed: String(s.party === x.id), style: this.opt(s.party === x.id), dot: this.dot(s.party === x.id), pick: () => this.setState(x.id === 'gang' ? { party: 'gang' } : { party: x.id, step: 3 }) })),
+      showGang: s.party === 'gang', gang: s.gang,
+      gangDec: () => this.setState({ gang: Math.max(3, s.gang - 1) }),
+      gangText: s.gang + ' persoane',
+      ticks: [3,4,5,6,7,8,9,10,11,12].map((v) => ({ style: 'position: absolute; left: 50%; top: 50%; width: 4px; height: ' + (v === s.gang ? 16 : 10) + 'px; margin: -' + (v === s.gang ? 8 : 5) + 'px 0 0 -2px; border-radius: 2px; background: ' + (v <= s.gang ? '#EF233C' : '#3A3E4A') + '; transform: rotate(' + this.ang(v) + 'deg) translateY(-80px)' })),
+      capStyle: 'position: absolute; inset: 26px; border-radius: 50%; transform: rotate(' + this.ang(s.gang) + 'deg)',
+      knobKey: (e) => { const k = e.key; let v = s.gang; if (k === 'ArrowUp' || k === 'ArrowRight') v++; else if (k === 'ArrowDown' || k === 'ArrowLeft') v--; else if (k === 'Home') v = 3; else if (k === 'End') v = 12; else return; e.preventDefault(); this.setGang(v); },
+      knobDown: (e) => { this._knob = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {} this.knobAt(e); },
+      knobMove: (e) => { if (this._knob) this.knobAt(e); },
+      knobUp: () => { this._knob = false; },
+      setCanvas: (el) => this.initScratch(el),
+      scratchWrap: 'position: absolute; inset: 0; z-index: 5; transition: opacity .5s ease; ' + (s.revealed ? 'opacity: 0; pointer-events: none' : 'opacity: 1'),
+      scDown: (e) => { this._sc = true; this._last = null; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {} this.scrape(e); },
+      scMove: (e) => { if (this._sc) this.scrape(e); },
+      scUp: () => { this._sc = false; this.checkScratch(); },
+      reveal: () => this.setState({ revealed: true }),
+      gangInc: () => this.setState({ gang: Math.min(12, s.gang + 1) }),
+      gangNext: () => this.setState({ step: 3 }),
+      budgetOpts: budgets.map((x) => ({ ...x, pressed: String(s.budget === x.id), style: this.opt(s.budget === x.id), dot: this.dot(s.budget === x.id), pick: () => this.setState({ budget: x.id, step: 4 }) })),
+      answersLine: (g ? g.label : '') + ' · ' + pers(qty) + ' · ' + (b ? b.label : ''),
+      recs, empty: recs.length === 0, qty,
+      toBudget: () => this.setState({ step: 3 }),
+      restart: () => this.setState({ step: 1, revealed: false })
+    };
+  }
+}
+</script>
+</body>
+</html>

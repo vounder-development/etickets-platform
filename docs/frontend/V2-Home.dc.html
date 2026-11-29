@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>EPS · Homepage · Noapte electrică</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&amp;family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111217}
+*{box-sizing:border-box}
+a{color:#DFE5EB}a:hover{color:#FF5A6C}
+:focus-visible{outline:3px solid #EF233C;outline-offset:3px}
+input,button{font:inherit}
+@property --beam{syntax:'<angle>';initial-value:0deg;inherits:false}
+@keyframes marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes marqueeR{from{transform:translateX(-50%)}to{transform:translateX(0)}}
+@keyframes word{from{opacity:0;transform:translateY(.45em) rotate(4deg);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+@keyframes beam{to{--beam:360deg}}
+@keyframes pop{0%{transform:scale(.6) rotate(-14deg);opacity:0}70%{transform:scale(1.06) rotate(-8deg);opacity:1}100%{transform:scale(1) rotate(-8deg)}}
+@keyframes rise{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+.marquee{animation:marquee 38s linear infinite}
+.marquee-r{animation:marqueeR 44s linear infinite}
+.marquee:hover,.marquee-r:hover{animation-play-state:paused}
+.w{display:inline-block;animation:word 700ms cubic-bezier(.2,.8,.2,1) both}
+.sticker{animation:pop 420ms cubic-bezier(.2,.9,.3,1.3) 900ms both}
+.beam{position:relative;isolation:isolate}
+.beam::before{content:"";position:absolute;inset:-3px;border-radius:inherit;padding:3px;background:conic-gradient(from var(--beam),transparent 0 62%,#EF233C 80%,#DFE5EB 90%,transparent 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:beam 3.2s linear infinite;z-index:-1}
+.spot{position:relative}
+.spot::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(380px circle at var(--mx,50%) var(--my,-40%),rgba(239,35,60,.22),transparent 45%);opacity:0;transition:opacity .3s}
+.spot:hover::after{opacity:1}
+.tcard{transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.tcard:hover{transform:translateY(-6px) rotate(-.6deg)}
+.tcard img{transition:transform .6s cubic-bezier(.2,.8,.2,1),filter .6s}
+.tcard:hover img{transform:scale(1.07);filter:contrast(1.1)}
+.cat{transition:color .2s,letter-spacing .3s}
+.cat:hover{color:#EF233C;letter-spacing:-.02em}
+@supports (animation-timeline: view()){.reveal{animation:rise linear both;animation-timeline:view();animation-range:entry 0% cover 25%}}
+@media (prefers-reduced-motion: reduce){.marquee,.marquee-r,.w,.sticker,.beam::before,.reveal{animation:none!important}.tcard,.tcard img,.cat{transition:none}.tcard:hover{transform:none}.tcard:hover img{transform:none}}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #111217; color: #DFE5EB; font-family: Geist, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5; overflow: hidden">
+
+<header style="max-width: 1360px; margin: 0 auto; padding: 18px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px">
+<a href="V2-Home.dc.html" aria-label="EPS, pagina principală" style="display: inline-flex; align-items: baseline; gap: 2px; text-decoration: none; color: #DFE5EB; min-height: 44px; padding-top: 4px">
+<span style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 30px; letter-spacing: -0.04em">eps</span><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #EF233C"></span>
+</a>
+<nav aria-label="Navigație principală" style="display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 999px; background: #1A1C23; border: 1px solid #2B2E38; margin-left: auto">
+<a href="V2-Home.dc.html" aria-current="page" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; background: #DFE5EB; color: #111217; font-weight: 600; text-decoration: none">Acasă</a>
+<a href="V2-Catalog.dc.html" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; color: #DFE5EB; font-weight: 600; text-decoration: none">Evenimente</a>
+<a href="V2-Sheii.dc.html" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; color: #DFE5EB; font-weight: 600; text-decoration: none">Sheii</a>
+</nav>
+<a href="V2-Cont.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 20px; border-radius: 999px; background: #DFE5EB; color: #111217; font-weight: 700; text-decoration: none">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"></path></svg>Biletele mele</a>
+<a href="V2-Cont.dc.html" aria-label="Contul meu" style="width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid #2B2E38; color: #DFE5EB">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg></a>
+</header>
+
+<div aria-hidden="true" style="background: #DFE5EB; color: #111217; transform: rotate(-1.2deg); margin: 8px -20px 0; border-top: 2px solid #111217; border-bottom: 2px solid #111217">
+<div class="marquee" style="display: flex; width: max-content; padding: 12px 0; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 15px; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap">
+<span style="padding: 0 24px">Tideline · 09—12.07 · Vadu</span><span style="color: #EF233C">✦</span><span style="padding: 0 24px">Mira Sava · 13.03 · București</span><span style="color: #EF233C">✦</span><span style="padding: 0 24px">Lupii vs Corsarii · 18.12 · Cluj</span><span style="color: #EF233C">✦</span><span style="padding: 0 24px">Livada de vișini · 10.12 · Odeon</span><span style="color: #EF233C">✦</span><span style="padding: 0 24px">Neon Delta · în curând</span><span style="color: #EF233C">✦</span>
+<span style="padding: 0 24px">Tideline · 09—12.07 · Vadu</span><span style="color: #EF233C">✦</span><span style="padding: 0 24px">Mira Sava · 13.03 · București</span><span style="color: #EF233C">✦</span><span style="padding: 0 24px">Lupii vs Corsarii · 18.12 · Cluj</span><span style="color: #EF233C">✦</span><span style="padding: 0 24px">Livada de vișini · 10.12 · Odeon</span><span style="color: #EF233C">✦</span><span style="padding: 0 24px">Neon Delta · în curând</span><span style="color: #EF233C">✦</span>
+</div>
+</div>
+<div aria-hidden="true" style="position: relative; z-index: 2; background: #EF233C; color: #111217; transform: rotate(2.4deg); margin: -30px -20px 0; border-top: 2px solid #111217; border-bottom: 2px solid #111217">
+<div class="marquee-r" style="display: flex; width: max-content; padding: 10px 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 700; font-size: 22px; letter-spacing: -0.02em; white-space: nowrap"><span style="padding: 0 22px">sheii știe unde mergi</span><span>✦</span><span style="padding: 0 22px">bilete pentru tot ce urmează</span><span>✦</span><span style="padding: 0 22px">cumperi, asignezi, intri</span><span>✦</span><span style="padding: 0 22px">sheii știe unde mergi</span><span>✦</span><span style="padding: 0 22px">bilete pentru tot ce urmează</span><span>✦</span><span style="padding: 0 22px">cumperi, asignezi, intri</span><span>✦</span></div>
+</div>
+
+<main>
+<section aria-labelledby="h1" style="max-width: 1360px; margin: 0 auto; padding: 48px 32px 24px; display: flex; flex-wrap: wrap; gap: 16px">
+<div style="flex: 999 1 640px; min-width: 0; min-height: 620px; padding: 40px; border-radius: 32px; background: #1A1C23; border: 1px solid #2B2E38; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; position: relative; overflow: hidden">
+<span aria-hidden="true" style="position: absolute; width: 380px; height: 380px; border-radius: 50%; border: 44px solid #EF233C; right: -150px; top: -170px"></span>
+<span aria-hidden="true" style="position: absolute; left: 16px; top: 16px; width: 18px; height: 18px; border-left: 2px solid #EF233C; border-top: 2px solid #EF233C"></span><span aria-hidden="true" style="position: absolute; right: 16px; bottom: 16px; width: 18px; height: 18px; border-right: 2px solid #EF233C; border-bottom: 2px solid #EF233C"></span>
+<p style="margin: 0; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #8E97A4">[ festivaluri / concerte / teatru / stand-up / sport ]</p>
+<h1 id="h1" aria-label="ce faci în seara asta?" style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: clamp(52px, 6.6vw, 96px); line-height: 0.95; letter-spacing: -0.045em"><span aria-hidden="true"><span class="w" style="animation-delay: 0ms">ce</span> <span class="w" style="animation-delay: 90ms">faci</span><br><span class="w" style="animation-delay: 180ms">în</span> <span class="w" style="animation-delay: 270ms">seara</span><br><span class="w" style="animation-delay: 380ms; position: relative">asta<span style="color: #EF233C">?</span><span style="position: absolute; left: -0.04em; right: 0.5em; bottom: -0.02em; height: 0.07em; background: #EF233C; transform: rotate(-3deg); transform-origin: left center"></span></span></span></h1>
+<form role="search" aria-label="Caută evenimente" style="display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 24px; border-radius: 999px; background: #111217; border: 1px solid #3A3E4A; max-width: 640px">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#8E97A4" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex: 0 0 auto"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+<label for="v2q" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Caută artist, eveniment sau oraș</label>
+<input id="v2q" type="search" placeholder="artist, eveniment, oraș…" style="flex: 1; min-width: 0; height: 52px; border: 0; background: transparent; color: #DFE5EB; font-size: 18px; outline-offset: 6px">
+<a href="V2-Catalog.dc.html" class="beam" aria-label="Caută" style="width: 56px; height: 56px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: #DFE5EB; color: #111217">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+</form>
+</div>
+
+<a href="V2-Eveniment.dc.html" class="tcard spot" onMouseMove="{{ track }}" aria-label="Tideline 2027, festival, 9–12 iulie, Vadu, de la 159 lei" style="flex: 1 1 400px; min-width: 0; min-height: 620px; position: relative; overflow: hidden; border-radius: 32px; background: #111217; color: #DFE5EB; text-decoration: none; display: flex; flex-direction: column; justify-content: space-between; padding: 28px">
+<img src="./assets/534108905e6ff1d62609e347b3504948.webp" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover">
+<span aria-hidden="true" style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(17,18,23,.85) 0%, rgba(17,18,23,.35) 45%, rgba(17,18,23,0) 60%)"></span>
+<div style="position: relative; display: flex; justify-content: space-between; align-items: flex-start; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #111217"><span style="padding: 4px 8px; background: #DFE5EB; border-radius: 6px">Festival · ed. 04</span><span style="padding: 4px 8px; background: #DFE5EB; border-radius: 6px">09—12.07.2027</span></div>
+<span style="position: relative; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 112px; line-height: 0.82; letter-spacing: -0.06em; margin-left: -6px; color: #DFE5EB">tide<br>line</span>
+<span class="sticker" style="position: absolute; right: 26px; top: 210px; padding: 10px 14px; border-radius: 10px; background: #111217; color: #DFE5EB; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 14px; line-height: 1.2; text-transform: uppercase; transform: rotate(-8deg); border: 2px solid #DFE5EB">4 zile<br>pe plajă</span>
+<span style="position: relative; align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px; border-radius: 999px; background: #DFE5EB; color: #111217; font-weight: 700">de la 159 lei <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EF233C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span>
+</a>
+</section>
+
+<nav aria-label="Categorii" style="max-width: 1360px; margin: 0 auto; padding: 32px 32px 56px">
+<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 0; align-items: baseline; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 700; font-size: clamp(28px, 3.4vw, 48px); letter-spacing: -0.04em; line-height: 1.2">
+<li><a href="V2-Catalog.dc.html" class="cat" style="color: #DFE5EB; text-decoration: none">festivaluri</a><span aria-hidden="true" style="color: #3A3E4A; padding: 0 0.3em">/</span></li>
+<li><a href="V2-Catalog.dc.html" class="cat" style="color: #DFE5EB; text-decoration: none">concerte</a><span aria-hidden="true" style="color: #3A3E4A; padding: 0 0.3em">/</span></li>
+<li><a href="V2-Catalog.dc.html" class="cat" style="color: #DFE5EB; text-decoration: none">teatru &amp; stand-up</a><span aria-hidden="true" style="color: #3A3E4A; padding: 0 0.3em">/</span></li>
+<li><a href="V2-Catalog.dc.html" class="cat" style="color: #DFE5EB; text-decoration: none">sport</a><span aria-hidden="true" style="color: #3A3E4A; padding: 0 0.3em">/</span></li>
+<li><a href="V2-Catalog.dc.html" class="cat" style="color: #8E97A4; text-decoration: none">altele</a></li>
+<li aria-hidden="true" style="color: #EF233C; font-size: 1.6em; line-height: 0.8; padding-left: 0.3em; display: inline-block; transform: rotate(12deg)">✦</li>
+</ul>
+</nav>
+
+<section aria-labelledby="next" class="reveal" style="max-width: 1360px; margin: 0 auto; padding: 0 32px 80px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+<h2 id="next" style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 44px; letter-spacing: -0.04em">urmează<span style="color: #EF233C">.</span></h2>
+<a href="V2-Catalog.dc.html" style="display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px; border-radius: 999px; border: 1px solid #3A3E4A; color: #DFE5EB; font-weight: 600; text-decoration: none">Vezi toate evenimentele <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EF233C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+</div>
+<ul style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 20px">
+<sc-for list="{{ events }}" as="e" hint-placeholder-count="4">
+<li><a href="V2-Eveniment.dc.html" class="tcard spot" onMouseMove="{{ track }}" style="position: relative; height: 100%; display: flex; flex-direction: column; overflow: hidden; border-radius: 24px; background: #1A1C23; color: #DFE5EB; text-decoration: none">
+<div aria-hidden="true" style="position: relative; height: 300px; overflow: hidden; background: #111217">
+<img src="{{ e.img }}" alt="" style="width: 100%; height: 100%; object-fit: cover; display: block">
+<span style="{{ e.titleStyle }}">{{ e.poster }}</span>
+<sc-if value="{{ e.hasSticker }}" hint-placeholder-val="{{ false }}"><span class="sticker" style="position: absolute; right: 14px; top: 16px; padding: 6px 10px; border-radius: 8px; background: #111217; color: #DFE5EB; border: 2px solid #DFE5EB; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 12px; text-transform: uppercase; transform: rotate(-8deg)">{{ e.sticker }}</span></sc-if>
+</div>
+<span aria-hidden="true" style="position: absolute; left: -13px; top: 287px; width: 26px; height: 26px; border-radius: 50%; background: #111217"></span><span aria-hidden="true" style="position: absolute; right: -13px; top: 287px; width: 26px; height: 26px; border-radius: 50%; background: #111217"></span>
+<div style="padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 6px; flex: 1; border-top: 2px dashed #2B2E38">
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; color: #8E97A4">{{ e.meta }}</span>
+<h3 style="margin: 0; font-size: 19px; font-weight: 700">{{ e.name }}</h3>
+<span style="color: #8E97A4; font-size: 15px">{{ e.place }}</span>
+<span style="margin-top: auto; padding-top: 10px; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; color: #DFE5EB">{{ e.price }}</span>
+</div>
+</a></li>
+</sc-for>
+</ul>
+</section>
+
+<section aria-labelledby="sheii" style="position: relative; overflow: hidden; background: #DFE5EB; color: #111217">
+<svg aria-hidden="true" viewBox="0 0 1440 300" preserveAspectRatio="none" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%"><path d="M-20 250 C 120 250, 160 90, 260 90 S 380 290, 480 250 S 600 30, 720 60 S 860 300, 980 240 S 1120 120, 1220 170 S 1380 280, 1460 230" stroke="#EF233C" stroke-width="16" fill="none" stroke-linecap="round" vector-effect="non-scaling-stroke"></path></svg>
+<div style="position: relative; max-width: 1360px; margin: 0 auto; padding: 72px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 48px">
+<div style="flex: 0 0 auto; width: 260px; height: 260px; border-radius: 50%; background: #111217; display: flex; align-items: center; justify-content: center; transform: rotate(-6deg)">
+<svg width="190" height="190" viewBox="0 0 120 120" role="img" aria-label="Sheii, mascota EPS">
+<rect x="44" y="6" width="8" height="22" rx="4" fill="#EF233C"></rect><rect x="56" y="0" width="8" height="28" rx="4" fill="#DFE5EB"></rect><rect x="68" y="10" width="8" height="18" rx="4" fill="#EF233C"></rect>
+<rect x="14" y="24" width="92" height="88" rx="40" fill="#EF233C"></rect>
+<rect x="22" y="44" width="76" height="38" rx="19" fill="#111217"></rect>
+<rect x="36" y="55" width="12" height="16" rx="6" fill="#DFE5EB"></rect><rect x="72" y="55" width="12" height="16" rx="6" fill="#DFE5EB"></rect>
+<path d="M50 93 q10 8 20 0" stroke="#111217" stroke-width="5" fill="none" stroke-linecap="round"></path>
+</svg>
+</div>
+<div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<p style="margin: 0; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase">Sheii AI · 30 de secunde · opțional</p>
+<h2 id="sheii" style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: clamp(40px, 5vw, 72px); line-height: 0.95; letter-spacing: -0.045em">nu știi unde mergi vara asta?</h2>
+<ul aria-label="Întrebările quizului" style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px">
+<li style="padding: 8px 16px; border-radius: 999px; border: 2px solid #111217; background: #DFE5EB; font-weight: 600">ce asculți live</li>
+<li style="padding: 8px 16px; border-radius: 999px; border: 2px solid #111217; background: #DFE5EB; font-weight: 600">cu cine mergi</li>
+<li style="padding: 8px 16px; border-radius: 999px; border: 2px solid #111217; background: #DFE5EB; font-weight: 600">cât dai de persoană</li>
+</ul>
+<a href="V2-Sheii.dc.html" class="beam" style="align-self: flex-start; display: inline-flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 28px; border-radius: 999px; background: #111217; color: #DFE5EB; font-weight: 700; font-size: 18px; text-decoration: none">Găsește festivalul cu Sheii <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#EF233C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+</div>
+</div>
+</section>
+</main>
+
+<footer style="max-width: 1360px; margin: 0 auto; padding: 48px 32px 0; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; font-size: 15px; color: #8E97A4">
+<nav aria-label="Ajutor" style="display: flex; flex-wrap: wrap; gap: 8px 24px">
+<a href="V2-Gaseste-Comanda.dc.html">Găsește o comandă</a>
+<a href="V2-Gaseste-Comanda.dc.html">Recuperează un bilet</a>
+<a href="V2-Home.dc.html">Termeni</a>
+<a href="V2-Home.dc.html">Contact</a>
+</nav>
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px">PLĂȚI PRIN NETOPIA PAYMENTS</span>
+</div>
+<div aria-hidden="true" style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 26vw; line-height: 0.72; letter-spacing: -0.07em; color: #1C1E26; margin: 0 -8px -2vw; white-space: nowrap">eps<span style="color: #EF233C">.</span></div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2640}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const T = 'position: absolute; font-family: Unbounded, \'Arial Black\', sans-serif; font-weight: 800; line-height: 0.86; letter-spacing: -0.06em; white-space: pre-line; ';
+    return {
+      track: (e) => {
+        const el = e.currentTarget, r = el.getBoundingClientRect();
+        el.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+        el.style.setProperty('--my', (e.clientY - r.top) + 'px');
+      },
+      events: [
+        { img: './assets/33ee2b35ab7941cbf9a7af4d3830fd85.webp', poster: 'mira\nsava', titleStyle: T + 'left: 18px; top: 16px; font-size: 52px; color: #DFE5EB', hasSticker: true, sticker: 'ultimele bilete', meta: 'CONCERT · 13.03.2027 · 20:00', name: 'Mira Sava · Turneul Ecou', place: 'Sala Palatului, București', price: 'de la 120 lei' },
+        { img: './assets/bb064a010f13705526a97263dc9bcc17.webp', poster: 'lupii\nvs corsarii', titleStyle: T + 'left: 18px; bottom: 16px; font-size: 36px; color: #111217', hasSticker: false, sticker: '', meta: 'BASCHET · 18.12.2026 · 19:30', name: 'Lupii Cluj – Corsarii Constanța', place: 'BT Arena, Cluj-Napoca', price: 'de la 35 lei' },
+        { img: './assets/491dc3782d106f753a814e6a65bbd5f6.webp', poster: 'livada\nde vișini', titleStyle: T + 'left: 18px; top: 16px; font-size: 38px; color: #DFE5EB', hasSticker: false, sticker: '', meta: 'TEATRU · 10.12.2026 · 19:00', name: 'Livada de vișini', place: 'Teatrul Odeon, București', price: 'de la 80 lei' },
+        { img: './assets/c2694ed7ebedd7ffa33633e6312fe331.webp', poster: 'neon\ndelta', titleStyle: T + 'left: 18px; top: 16px; font-size: 48px; color: #DFE5EB', hasSticker: true, sticker: 'în curând', meta: 'FESTIVAL · 21—23.08.2027', name: 'Neon Delta', place: 'Sulina', price: 'vânzare din 01.02' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

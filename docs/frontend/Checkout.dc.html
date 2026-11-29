@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Rezervare și sumar · Tideline 2027</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#171622}
+*{box-sizing:border-box}
+a{color:#FF9276}a:hover{color:#FFB6A3}
+:focus-visible{outline:3px solid #FF9276;outline-offset:3px}
+input,select,button{font:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 1180px; overflow: hidden; background: #171622; color: #F9F4ED; font-family: Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5; display: flex; flex-direction: column">
+
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 8px 16px; border-bottom: 1px solid #2E2B40">
+<span style="font-weight: 700">Rezervare</span>
+<span role="timer" aria-label="Rezervarea expiră în 9 minute și 42 de secunde" style="display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: #232132; border: 1px solid #4A4662; font-weight: 800; font-variant-numeric: tabular-nums">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2 2M9 2h6"></path></svg>09:42</span>
+</header>
+
+<main style="padding: 20px 16px 28px; display: flex; flex-direction: column; gap: 18px">
+<h1 style="margin: 0; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 40px; line-height: 0.95; text-transform: uppercase">Verifică și plătește</h1>
+
+<sc-if value="{{ showChange }}" hint-placeholder-val="{{ false }}">
+<section role="alert" aria-labelledby="chg-t" style="padding: 16px; border-radius: 16px; background: #2F2518; border: 2px solid #FFC46B; display: flex; flex-direction: column; gap: 10px">
+<h2 id="chg-t" style="margin: 0; font-size: 17px">Prețul s-a actualizat</h2>
+<p style="margin: 0; font-size: 15px; color: #F1E6D2">Golden Circle costă acum <strong style="font-variant-numeric: tabular-nums">469 lei</strong> în loc de 449 lei. Totalul pentru 4 persoane devine <strong style="font-variant-numeric: tabular-nums">1.876 lei</strong>.</p>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<button type="button" onClick="{{ accept }}" style="flex: 1 1 auto; min-height: 48px; border-radius: 999px; border: 0; background: #FFC46B; color: #171622; font-weight: 800; cursor: pointer">Accept noul total</button>
+<button type="button" style="flex: 1 1 auto; min-height: 48px; border-radius: 999px; border: 1px solid #FFC46B; background: transparent; color: #FFC46B; font-weight: 700; cursor: pointer">Altă categorie</button>
+</div>
+</section>
+</sc-if>
+
+<section aria-labelledby="sum-t" style="border-radius: 16px; background: #232132; border: 1px solid #3A3750; overflow: hidden">
+<div style="display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-bottom: 1px solid #3A3750">
+<div aria-hidden="true" style="position: relative; width: 52px; height: 52px; flex: 0 0 auto; border-radius: 10px; overflow: hidden; background: #0E3440"><div style="position: absolute; width: 34px; height: 34px; border-radius: 50%; background: #FFC46B; right: -8px; top: 6px"></div><div style="position: absolute; left: 0; right: 0; bottom: 0; height: 16px; background: repeating-linear-gradient(180deg, #63D2C6 0 3px, #0E3440 3px 7px)"></div></div>
+<div style="display: flex; flex-direction: column"><h2 id="sum-t" style="margin: 0; font-size: 17px">Tideline 2027</h2><span style="font-size: 14px; color: #CFC8D8">9–12 iulie 2027 · Plaja Vadu</span></div>
+</div>
+<dl style="margin: 0; padding: 14px 16px; display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; font-size: 15px">
+<dt style="color: #CFC8D8">Categorie</dt><dd style="margin: 0; text-align: right; font-weight: 600">Golden Circle · 4 zile</dd>
+<dt style="color: #CFC8D8">Cantitate</dt><dd style="margin: 0; text-align: right; font-variant-numeric: tabular-nums">4 bilete</dd>
+<dt style="color: #CFC8D8">Preț unitar</dt><dd style="margin: 0; text-align: right; font-variant-numeric: tabular-nums">{{ unit }}</dd>
+<dt style="color: #CFC8D8">din care taxă de emitere</dt><dd style="margin: 0; text-align: right; font-variant-numeric: tabular-nums">4 × 9 lei</dd>
+<dt style="font-weight: 800; padding-top: 8px; border-top: 1px solid #3A3750">Total</dt><dd style="margin: 0; padding-top: 8px; border-top: 1px solid #3A3750; text-align: right; font-weight: 800; font-size: 24px; font-variant-numeric: tabular-nums">{{ total }}</dd>
+</dl>
+<div style="padding: 0 16px 14px">
+<label for="cat" style="display: block; font-size: 13px; font-weight: 600; color: #CFC8D8; padding-bottom: 6px">Schimbă categoria</label>
+<select id="cat" style="width: 100%; height: 48px; padding: 0 12px; background: #171622; color: #F9F4ED; border: 1px solid #4A4662; border-radius: 10px">
+<option>Golden Circle · 4 zile · 449 lei</option><option>Abonament General · 4 zile · 329 lei</option><option>VIP Lounge · 4 zile · 790 lei (max. 2)</option>
+</select>
+</div>
+</section>
+
+<form aria-labelledby="buyer-t" style="display: flex; flex-direction: column; gap: 14px">
+<h2 id="buyer-t" style="margin: 0; font-size: 18px">Datele cumpărătorului</h2>
+<p style="margin: -8px 0 0; font-size: 14px; color: #BDB6C8">Pe acest e-mail trimitem comanda și linkul de revenire. Biletele le asignezi după plată.</p>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="fn" style="font-size: 14px; font-weight: 600">Prenume</label><input id="fn" autocomplete="given-name" value="Ioana" style="height: 48px; padding: 0 12px; background: #232132; color: #F9F4ED; border: 1px solid #4A4662; border-radius: 10px; min-width: 0"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="ln" style="font-size: 14px; font-weight: 600">Nume</label><input id="ln" autocomplete="family-name" value="Mureșan" style="height: 48px; padding: 0 12px; background: #232132; color: #F9F4ED; border: 1px solid #4A4662; border-radius: 10px; min-width: 0"></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="em" style="font-size: 14px; font-weight: 600">E-mail</label><input id="em" type="email" autocomplete="email" value="ioana.test@exemplu.ro" style="height: 48px; padding: 0 12px; background: #232132; color: #F9F4ED; border: 1px solid #4A4662; border-radius: 10px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="ph" style="font-size: 14px; font-weight: 600">Telefon <span style="font-weight: 500; color: #BDB6C8">(opțional)</span></label><input id="ph" type="tel" autocomplete="tel" placeholder="07xx xxx xxx" style="height: 48px; padding: 0 12px; background: #232132; color: #F9F4ED; border: 1px solid #4A4662; border-radius: 10px"></div>
+<label style="display: flex; gap: 12px; align-items: flex-start; font-size: 15px; color: #DCD5E3; padding: 4px 0">
+<input type="checkbox" checked style="width: 22px; height: 22px; margin: 1px 0 0; accent-color: #FF9276; flex: 0 0 auto">
+<span>Accept <a href="Main.dc.html">termenii EPS</a> și <a href="Eveniment.dc.html">condițiile organizatorului</a>.</span>
+</label>
+</form>
+
+<sc-if value="{{ canPay }}" hint-placeholder-val="{{ true }}">
+<a href="Plata-Verificare.dc.html" style="display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; border-radius: 999px; background: #FF9276; color: #171622; font-weight: 800; font-size: 17px; text-decoration: none">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg>
+Plătește {{ total }}</a>
+</sc-if>
+<sc-if value="{{ showChange }}" hint-placeholder-val="{{ false }}">
+<button type="button" disabled style="min-height: 56px; border-radius: 999px; border: 1px solid #4A4662; background: #232132; color: #BDB6C8; font-weight: 700; font-size: 16px">Confirmă noul total ca să plătești</button>
+</sc-if>
+<p style="margin: 0; font-size: 13px; color: #BDB6C8; text-align: center">Datele cardului le introduci pe pagina securizată NETOPIA Payments. EPS nu le vede și nu le păstrează.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"priceChanged":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1180}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { accepted: false }; }
+  renderVals() {
+    const changed = (this.props.priceChanged ?? false);
+    const useNew = changed && this.state.accepted;
+    return {
+      showChange: changed && !this.state.accepted,
+      canPay: !(changed && !this.state.accepted),
+      accept: () => this.setState({ accepted: true }),
+      unit: useNew ? '469 lei' : '449 lei',
+      total: useNew ? '1.876 lei' : '1.796 lei'
+    };
+  }
+}
+</script>
+</body>
+</html>

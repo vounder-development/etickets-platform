@@ -1,0 +1,434 @@
+{
+  "artboards": [
+    {
+      "file": "V2-Home.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 2640,
+      "title": "Homepage · desktop",
+      "expand": "fill",
+      "page": "v2",
+      "is_interactive": true
+    },
+    {
+      "file": "V2-Eveniment.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 3720,
+      "title": "Pagina evenimentului · Tideline",
+      "expand": "fill",
+      "page": "v2",
+      "is_interactive": true
+    },
+    {
+      "file": "V2-Catalog.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1900,
+      "title": "Catalog · desktop",
+      "expand": "fill",
+      "page": "v2",
+      "is_interactive": true
+    },
+    {
+      "file": "V2-Mobil-Home.dc.html",
+      "x": 0,
+      "y": 4140,
+      "w": 390,
+      "h": 1560,
+      "title": "Homepage · mobil",
+      "page": "v2"
+    },
+    {
+      "file": "V2-Sheii.dc.html",
+      "x": 470,
+      "y": 4140,
+      "w": 390,
+      "h": 844,
+      "title": "Sheii · buton rotativ + răzuiește",
+      "page": "v2",
+      "is_interactive": true
+    },
+    {
+      "file": "V2-Bilet.dc.html",
+      "x": 940,
+      "y": 4140,
+      "w": 390,
+      "h": 844,
+      "title": "Bilet · la poartă",
+      "page": "v2",
+      "is_interactive": true
+    },
+    {
+      "file": "V2-Mobil-Eveniment.dc.html",
+      "x": 1410,
+      "y": 4140,
+      "w": 390,
+      "h": 844,
+      "title": "Eveniment · bilete · mobil",
+      "page": "v2",
+      "is_interactive": true
+    },
+    {
+      "file": "V2-Coada.dc.html",
+      "x": 0,
+      "y": 6120,
+      "w": 390,
+      "h": 844,
+      "title": "Coada · panou cu palete",
+      "page": "v2",
+      "is_interactive": true
+    },
+    {
+      "file": "V2-Checkout.dc.html",
+      "x": 470,
+      "y": 6120,
+      "w": 390,
+      "h": 1180,
+      "title": "Rezervare și sumar",
+      "page": "v2",
+      "is_interactive": true
+    },
+    {
+      "file": "V2-Plata-Verificare.dc.html",
+      "x": 940,
+      "y": 6120,
+      "w": 390,
+      "h": 844,
+      "title": "Plată în verificare",
+      "page": "v2",
+      "is_interactive": true
+    },
+    {
+      "file": "V2-Plata-Confirmata.dc.html",
+      "x": 1410,
+      "y": 6120,
+      "w": 390,
+      "h": 1180,
+      "title": "Plată confirmată · chitanță",
+      "page": "v2",
+      "is_interactive": true
+    },
+    {
+      "file": "V2-Cont.dc.html",
+      "x": 0,
+      "y": 7720,
+      "w": 1440,
+      "h": 1700,
+      "title": "Cont · comenzi și bilete",
+      "expand": "fill",
+      "page": "v2",
+      "is_interactive": true
+    },
+    {
+      "file": "V2-Comanda-Bilete.dc.html",
+      "x": 1520,
+      "y": 7720,
+      "w": 390,
+      "h": 1300,
+      "title": "Biletele comenzii · rupe cotorul",
+      "page": "v2",
+      "is_interactive": true
+    },
+    {
+      "file": "V2-Bilet-QR.dc.html",
+      "x": 1990,
+      "y": 7720,
+      "w": 390,
+      "h": 844,
+      "title": "Bilet · stări (READY / CHECKED_IN / VOID)",
+      "page": "v2"
+    },
+    {
+      "file": "V2-Gaseste-Comanda.dc.html",
+      "x": 2460,
+      "y": 7720,
+      "w": 390,
+      "h": 844,
+      "title": "Găsește comanda · plicul",
+      "page": "v2",
+      "is_interactive": true
+    },
+    {
+      "file": "V2-Invitatie.dc.html",
+      "x": 2930,
+      "y": 7720,
+      "w": 390,
+      "h": 844,
+      "title": "Invitație · ține apăsat ca să revendici",
+      "page": "v2",
+      "is_interactive": true
+    },
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 2280,
+      "title": "Homepage · desktop",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Catalog.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1760,
+      "title": "Catalog · desktop",
+      "expand": "fill"
+    },
+    {
+      "file": "Eveniment.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 2960,
+      "title": "Pagina evenimentului · Tideline",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Mobil-Home.dc.html",
+      "x": 0,
+      "y": 3380,
+      "w": 390,
+      "h": 1400,
+      "title": "Homepage · mobil"
+    },
+    {
+      "file": "Mobil-Eveniment.dc.html",
+      "x": 470,
+      "y": 3380,
+      "w": 390,
+      "h": 844,
+      "title": "Eveniment · oferte · mobil"
+    },
+    {
+      "file": "Sheii-Quiz.dc.html",
+      "x": 940,
+      "y": 3380,
+      "w": 390,
+      "h": 844,
+      "title": "Sheii · quiz (interactiv)",
+      "is_interactive": true
+    },
+    {
+      "file": "Sheii-Rezultate.dc.html",
+      "x": 1410,
+      "y": 3380,
+      "w": 390,
+      "h": 1220,
+      "title": "Sheii · festivalurile tale",
+      "is_interactive": true
+    },
+    {
+      "file": "Coada.dc.html",
+      "x": 0,
+      "y": 5200,
+      "w": 390,
+      "h": 844,
+      "title": "Coada activă",
+      "is_interactive": true
+    },
+    {
+      "file": "Checkout.dc.html",
+      "x": 470,
+      "y": 5200,
+      "w": 390,
+      "h": 1180,
+      "title": "Rezervare și sumar",
+      "is_interactive": true
+    },
+    {
+      "file": "Plata-Verificare.dc.html",
+      "x": 940,
+      "y": 5200,
+      "w": 390,
+      "h": 844,
+      "title": "Plată în verificare",
+      "is_interactive": true
+    },
+    {
+      "file": "Plata-Confirmata.dc.html",
+      "x": 1410,
+      "y": 5200,
+      "w": 390,
+      "h": 980,
+      "title": "Bilete emise",
+      "is_interactive": true
+    },
+    {
+      "file": "Cont.dc.html",
+      "x": 0,
+      "y": 6800,
+      "w": 1440,
+      "h": 1480,
+      "title": "Cont · comenzi și bilete",
+      "expand": "fill"
+    },
+    {
+      "file": "Comanda-Bilete.dc.html",
+      "x": 1520,
+      "y": 6800,
+      "w": 390,
+      "h": 1300,
+      "title": "Biletele comenzii · nominalizare",
+      "is_interactive": true
+    },
+    {
+      "file": "Bilet-QR.dc.html",
+      "x": 1990,
+      "y": 6800,
+      "w": 390,
+      "h": 844,
+      "title": "Bilet · cod QR la poartă"
+    },
+    {
+      "file": "Gaseste-Comanda.dc.html",
+      "x": 2460,
+      "y": 6800,
+      "w": 390,
+      "h": 844,
+      "title": "Găsește comanda",
+      "is_interactive": true
+    },
+    {
+      "file": "Invitatie.dc.html",
+      "x": 2930,
+      "y": 6800,
+      "w": 390,
+      "h": 844,
+      "title": "Invitație la bilet",
+      "is_interactive": true
+    }
+  ],
+  "annotations": [
+    {
+      "id": "v2t1",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Noapte electrică · desktop",
+      "kind": "title1",
+      "page": "v2"
+    },
+    {
+      "id": "v2t2",
+      "x": 0,
+      "y": 3840,
+      "w": 240,
+      "maxW": 1800,
+      "text": "Noapte electrică · mobil",
+      "kind": "title1",
+      "page": "v2"
+    },
+    {
+      "id": "v2n1",
+      "x": 1880,
+      "y": 4140,
+      "w": 420,
+      "text": "Direcția 2: #111217 și #DFE5EB ca bază, alternând secțiuni închise și deschise. #EF233C doar ca semn abstract, niciodată ca suprafață: un cerc subțire, o linie de orizont, o bulină, o tăietură sub un cuvânt, semne de tipar în colțuri, săgeți și focus. Un singur gest roșu pe fiecare afiș. Pe text mic roșul nu are contrast suficient, așa că butoanele principale sunt deschise, cu text închis. Unbounded pentru titluri, Geist pentru interfață, Geist Mono pentru date, prețuri și coduri. Cartelele sunt bilete perforate.",
+      "fill": "red",
+      "page": "v2"
+    },
+    {
+      "id": "t1",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Descoperire · desktop",
+      "kind": "title1"
+    },
+    {
+      "id": "t2",
+      "x": 0,
+      "y": 3080,
+      "w": 240,
+      "maxW": 1800,
+      "text": "Mobil · descoperire și Sheii",
+      "kind": "title1"
+    },
+    {
+      "id": "t3",
+      "x": 0,
+      "y": 4900,
+      "w": 240,
+      "maxW": 1800,
+      "text": "Coadă, rezervare și plată",
+      "kind": "title1"
+    },
+    {
+      "id": "t4",
+      "x": 0,
+      "y": 6500,
+      "w": 240,
+      "maxW": 3320,
+      "text": "Cont, bilete și acces",
+      "kind": "title1"
+    },
+    {
+      "id": "n2",
+      "x": 1880,
+      "y": 3380,
+      "w": 360,
+      "text": "Sheii · quiz: Electronic → Gașca (4) → Bogat dă 4 × Golden Circle la 449 lei, total 1.796 lei. Tweak „startStep” deschide quizul direct la un pas. Pulsar Weekend arată înlocuirea de categorie când nu ajung biletele Premium.",
+      "fill": "orange"
+    },
+    {
+      "id": "n3",
+      "x": 1880,
+      "y": 5200,
+      "w": 360,
+      "text": "Stări prin Tweaks: Coada (activ / reconectare / admis), Checkout (priceChanged cere acord pentru noul total și blochează plata), Plată (în verificare / respinsă), Bilete emise (emise / în curs de emitere). Butoanele „Mod demo” simulează răspunsul EPS.",
+      "fill": "teal"
+    },
+    {
+      "id": "n4",
+      "x": 3400,
+      "y": 6800,
+      "w": 360,
+      "text": "Bilet: tweak ticketState = READY / CHECKED_IN / VOID. Invitație: validă / expirată. În „Biletele comenzii”, biletul 4 se poate asigna direct sau prin invitație; „Retrimite e-mailul” arată cooldown-ul.",
+      "fill": "blue"
+    },
+    {
+      "id": "v2t3",
+      "x": 0,
+      "y": 5820,
+      "w": 240,
+      "maxW": 1800,
+      "text": "Noapte electrică · coadă, rezervare și plată",
+      "kind": "title1",
+      "page": "v2"
+    },
+    {
+      "id": "v2t4",
+      "x": 0,
+      "y": 7420,
+      "w": 240,
+      "maxW": 3320,
+      "text": "Noapte electrică · cont, bilete și acces",
+      "kind": "title1",
+      "page": "v2"
+    }
+  ],
+  "launch": {
+    "view": "canvas",
+    "page": "v2"
+  },
+  "pages": [
+    {
+      "id": "v1",
+      "name": "Direcția 1 · Afiș"
+    },
+    {
+      "id": "v2",
+      "name": "Direcția 2 · Noapte electrică"
+    }
+  ]
+}

@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Sheii · quiz festivaluri</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#171622}
+*{box-sizing:border-box}
+a{color:#FF9276}a:hover{color:#FFB6A3}
+:focus-visible{outline:3px solid #FF9276;outline-offset:3px}
+button{font:inherit}
+@keyframes stepIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes bob{0%{transform:translateY(0) rotate(0)}40%{transform:translateY(-6px) rotate(-4deg)}100%{transform:translateY(0) rotate(0)}}
+.step-in{animation:stepIn 280ms ease-out both}
+.bob{animation:bob 600ms ease-out 1;transform-origin:50% 90%}
+@media (prefers-reduced-motion: reduce){.step-in,.bob{animation:none}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; overflow: hidden; background: #171622; color: #F9F4ED; font-family: Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5; display: flex; flex-direction: column">
+
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #2E2B40; flex: 0 0 auto">
+<sc-if value="{{ showBack }}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{ back }}" style="display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 0; background: transparent; color: #F9F4ED; font-weight: 700; cursor: pointer">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>Înapoi</button>
+</sc-if>
+<sc-if value="{{ showClose }}" hint-placeholder-val="{{ true }}">
+<a href="Mobil-Home.dc.html" style="display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; color: #F9F4ED; font-weight: 700; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>Închide</a>
+</sc-if>
+<div style="display: flex; align-items: center; gap: 10px">
+<span style="font-size: 14px; font-weight: 700; color: #CFC8D8; font-variant-numeric: tabular-nums">{{ progressLabel }}</span>
+<div aria-hidden="true" style="display: flex; gap: 4px">
+<sc-for list="{{ bars }}" as="b" hint-placeholder-count="3"><span style="{{ b.style }}"></span></sc-for>
+</div>
+</div>
+</header>
+
+<sc-if value="{{ isQuestion }}" hint-placeholder-val="{{ true }}">
+<div style="flex: 1; overflow-y: auto; padding: 24px 16px 24px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; align-items: flex-end; gap: 12px">
+<svg class="bob" width="76" height="76" viewBox="0 0 120 120" role="img" aria-label="Sheii" style="flex: 0 0 auto">
+<rect x="44" y="6" width="8" height="22" rx="4" fill="#FF9276"></rect><rect x="56" y="0" width="8" height="28" rx="4" fill="#FF9276"></rect><rect x="68" y="10" width="8" height="18" rx="4" fill="#FF9276"></rect>
+<rect x="14" y="24" width="92" height="88" rx="40" fill="#FF9276"></rect><rect x="24" y="46" width="72" height="36" rx="18" fill="#171622"></rect>
+<rect x="38" y="56" width="10" height="16" rx="5" fill="#F9F4ED"></rect><rect x="72" y="56" width="10" height="16" rx="5" fill="#F9F4ED"></rect>
+<path d="M52 92 q8 7 16 0" stroke="#171622" stroke-width="4" fill="none" stroke-linecap="round"></path>
+</svg>
+<p style="margin: 0 0 8px; padding: 10px 14px; border-radius: 16px 16px 16px 4px; background: #232132; border: 1px solid #3A3750; font-size: 15px; color: #DCD5E3">{{ bubble }}</p>
+</div>
+<div class="step-in" key="{{ step }}" style="display: flex; flex-direction: column; gap: 18px">
+<h1 aria-live="polite" style="margin: 0; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 44px; line-height: 0.95; text-transform: uppercase">{{ title }}</h1>
+
+<sc-if value="{{ step1 }}" hint-placeholder-val="{{ true }}">
+<div role="group" aria-label="Gen muzical" style="display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{ genreOpts }}" as="g" hint-placeholder-count="4">
+<button type="button" aria-pressed="{{ g.pressed }}" onClick="{{ g.pick }}" style="{{ g.style }}">
+<span style="font-weight: 800; font-size: 18px">{{ g.label }}</span>
+<span style="font-size: 14px; color: #CFC8D8">{{ g.sub }}</span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ step2 }}" hint-placeholder-val="{{ false }}">
+<div role="group" aria-label="Cu cine mergi" style="display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{ partyOpts }}" as="p" hint-placeholder-count="3">
+<button type="button" aria-pressed="{{ p.pressed }}" onClick="{{ p.pick }}" style="{{ p.style }}">
+<span style="font-weight: 800; font-size: 18px">{{ p.label }}</span>
+<span style="font-size: 14px; color: #CFC8D8">{{ p.sub }}</span>
+</button>
+</sc-for>
+</div>
+<sc-if value="{{ showGang }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 16px; background: #232132; border: 1px solid #4A4662">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span id="gang-l" style="font-weight: 700">Câte persoane?</span>
+<div role="group" aria-labelledby="gang-l" style="display: flex; align-items: center; gap: 4px">
+<button type="button" aria-label="Mai puține persoane" onClick="{{ gangDec }}" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: #2E2B40; color: #F9F4ED; font-size: 22px; font-weight: 700; cursor: pointer">−</button>
+<output aria-live="polite" style="min-width: 36px; text-align: center; font-weight: 800; font-size: 22px; font-variant-numeric: tabular-nums">{{ gang }}</output>
+<button type="button" aria-label="Mai multe persoane" onClick="{{ gangInc }}" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: #2E2B40; color: #F9F4ED; font-size: 22px; font-weight: 700; cursor: pointer">+</button>
+</div>
+</div>
+<span style="font-size: 13px; color: #BDB6C8">Între 3 și 12 persoane</span>
+<button type="button" onClick="{{ gangNext }}" style="min-height: 52px; border-radius: 999px; border: 0; background: #FF9276; color: #171622; font-weight: 800; cursor: pointer">Continuă cu {{ gang }} persoane</button>
+</div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{ step3 }}" hint-placeholder-val="{{ false }}">
+<div role="group" aria-label="Buget de persoană" style="display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{ budgetOpts }}" as="b" hint-placeholder-count="3">
+<button type="button" aria-pressed="{{ b.pressed }}" onClick="{{ b.pick }}" style="{{ b.style }}">
+<span style="font-weight: 800; font-size: 18px">{{ b.label }}</span>
+<span style="font-size: 14px; color: #CFC8D8; font-variant-numeric: tabular-nums">{{ b.sub }}</span>
+</button>
+</sc-for>
+</div>
+<p style="margin: 0; font-size: 14px; color: #BDB6C8">Bugetul e pentru bilet, cu taxa de emitere inclusă.</p>
+</sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ step4 }}" hint-placeholder-val="{{ false }}">
+<div class="step-in" style="flex: 1; overflow-y: auto; padding: 20px 16px 28px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; gap: 12px">
+<svg class="bob" width="56" height="56" viewBox="0 0 120 120" role="img" aria-label="Sheii" style="flex: 0 0 auto">
+<rect x="44" y="6" width="8" height="22" rx="4" fill="#FF9276"></rect><rect x="56" y="0" width="8" height="28" rx="4" fill="#FF9276"></rect><rect x="68" y="10" width="8" height="18" rx="4" fill="#FF9276"></rect>
+<rect x="14" y="24" width="92" height="88" rx="40" fill="#FF9276"></rect><rect x="24" y="46" width="72" height="36" rx="18" fill="#171622"></rect>
+<path d="M36 66 q6 -8 12 0 M72 66 q6 -8 12 0" stroke="#F9F4ED" stroke-width="4" fill="none" stroke-linecap="round"></path>
+<path d="M52 92 q8 7 16 0" stroke="#171622" stroke-width="4" fill="none" stroke-linecap="round"></path>
+</svg>
+<div style="display: flex; flex-direction: column">
+<h1 style="margin: 0; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 40px; line-height: 0.95; text-transform: uppercase">Festivalurile tale</h1>
+<span style="font-size: 14px; color: #CFC8D8">{{ answersLine }}</span>
+</div>
+</div>
+
+<sc-for list="{{ recs }}" as="r" hint-placeholder-count="2">
+<article style="border-radius: 18px; background: #232132; border: 1px solid #3A3750; overflow: hidden">
+<div aria-hidden="true" style="{{ r.posterStyle }}"><span style="font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 40px; line-height: 0.9; text-transform: uppercase">{{ r.name }}</span></div>
+<div style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; flex-direction: column"><h2 style="margin: 0; font-size: 19px">{{ r.name }}</h2><span style="font-size: 14px; color: #CFC8D8">{{ r.dates }} · {{ r.place }}</span></div>
+<p style="margin: 0; font-size: 15px; color: #DCD5E3">{{ r.why }}</p>
+<sc-if value="{{ r.hasNote }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; display: flex; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #2E2B40; font-size: 14px; color: #F9F4ED"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFC46B" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex: 0 0 auto; margin-top: 2px"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16.5v.5"></path></svg>{{ r.note }}</p>
+</sc-if>
+<dl style="margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 15px">
+<dt style="color: #CFC8D8">{{ r.offer }}</dt><dd style="margin: 0; font-variant-numeric: tabular-nums; text-align: right">{{ r.qtyLine }}</dd>
+<dt style="font-weight: 800">Total</dt><dd style="margin: 0; font-weight: 800; font-size: 20px; font-variant-numeric: tabular-nums; text-align: right">{{ r.total }}</dd>
+</dl>
+<a href="Coada.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; background: #FF9276; color: #171622; font-weight: 800; text-decoration: none">Mergi la plată</a>
+<a href="Eveniment.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 44px; color: #F9F4ED; font-weight: 700">Vezi detaliile</a>
+</div>
+</article>
+</sc-for>
+
+<sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 20px; border-radius: 18px; border: 1px dashed #4A4662; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 19px">Nimic în bugetul ăsta, deocamdată</h2>
+<p style="margin: 0; color: #CFC8D8">Niciun festival nu are bilete pentru {{ qty }} persoane sub plafonul ales. Încearcă un buget mai mare sau un grup mai mic.</p>
+<button type="button" onClick="{{ toBudget }}" style="min-height: 48px; border-radius: 999px; border: 1px solid #FF9276; background: transparent; color: #FF9276; font-weight: 800; cursor: pointer">Modifică bugetul</button>
+</div>
+</sc-if>
+
+<button type="button" onClick="{{ restart }}" style="min-height: 48px; border-radius: 999px; border: 1px solid #4A4662; background: transparent; color: #F9F4ED; font-weight: 700; cursor: pointer">Schimbă răspunsurile</button>
+<p style="margin: 0; font-size: 13px; color: #BDB6C8">Disponibilitatea e estimată. O confirmăm când rezervi biletele.</p>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"startStep":{"editor":"enum","options":["1","2","3","4"],"default":"1"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    const st = parseInt((p && p.startStep) || '1', 10);
+    this.state = st > 1
+      ? { step: st, genre: 'el', party: 'gang', gang: 4, budget: st > 3 ? 'rich' : null }
+      : { step: 1, genre: null, party: null, gang: 4, budget: null };
+  }
+  money(lei) { return String(lei).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' lei'; }
+  opt(sel) {
+    return 'display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; min-height: 64px; padding: 14px 16px; border-radius: 16px; cursor: pointer; color: #F9F4ED; background: ' + (sel ? '#33242B' : '#232132') + '; border: ' + (sel ? '2px solid #FF9276' : '1px solid #3A3750');
+  }
+  renderVals() {
+    const s = this.state;
+    const qty = s.party === 'solo' ? 1 : s.party === 'duo' ? 2 : s.gang;
+    const caps = { poor: 350, rich: 650, any: Infinity };
+    const genres = [
+      { id: 'el', label: 'Electronic', sub: 'House, techno, drum & bass' },
+      { id: 'hh', label: 'Hip-hop & trap', sub: 'Rap românesc, trap, R&B' },
+      { id: 'rock', label: 'Rock & indie', sub: 'Alternative, punk, indie pop' },
+      { id: 'pop', label: 'Pop & dance', sub: 'Hituri, dance, pop live' }
+    ];
+    const parties = [
+      { id: 'solo', label: 'Merg solo', sub: '1 persoană' },
+      { id: 'duo', label: 'Suntem doi', sub: '2 persoane' },
+      { id: 'gang', label: 'Vin cu gașca', sub: 'Alegi câte persoane' }
+    ];
+    const budgets = [
+      { id: 'poor', label: 'Sărac', sub: 'până la 350 lei / persoană' },
+      { id: 'rich', label: 'Bogat', sub: 'până la 650 lei / persoană' },
+      { id: 'any', label: 'Nu mă uit la bani', sub: 'fără plafon' }
+    ];
+    const fests = [
+      { name: 'Tideline 2027', dates: '9–12 iul. 2027', place: 'Plaja Vadu', g: ['el', 'pop'], why: 'Electronic și pop pe plajă, 4 zile și 3 scene.', bg: '#0E3440', fg: '#F9F4ED', offers: [['VIP Lounge', 790, 2], ['Golden Circle', 449, 40], ['Abonament General', 329, 300]] },
+      { name: 'Pulsar Weekend', dates: '6–8 aug. 2027', place: 'Cetatea Rupea', g: ['el'], why: 'Techno și house în cetate, trei nopți.', bg: '#10213A', fg: '#F9F4ED', offers: [['VIP', 920, 10], ['Premium', 559, 3], ['Abonament General', 289, 200]] },
+      { name: 'Bloc Fest', dates: '18–20 iun. 2027', place: 'Parcul Tineretului, București', g: ['hh'], why: 'Rap românesc și trap, trei zile în oraș.', bg: '#2B1A33', fg: '#F9F4ED', offers: [['VIP', 690, 20], ['Front Stage', 399, 50], ['Abonament General', 219, 400]] },
+      { name: 'Câmpia Sonoră', dates: '25–27 iun. 2027', place: 'Sibiu', g: ['rock'], why: 'Rock și indie cu camping la marginea orașului.', bg: '#3A2412', fg: '#F9F4ED', offers: [['VIP', 590, 30], ['Abonament + camping', 349, 80], ['Abonament General', 249, 500]] }
+    ];
+    const cap = caps[s.budget || 'any'];
+    const pers = (n) => n === 1 ? '1 persoană' : n + ' persoane';
+    const recs = [];
+    fests.filter((f) => f.g.includes(s.genre)).forEach((f) => {
+      let skipped = null, pick = null;
+      for (const [n, p, st] of f.offers) {
+        if (p > cap) continue;
+        if (st >= qty) { pick = { n, p }; break; }
+        if (!skipped) skipped = { n, st };
+      }
+      if (!pick) return;
+      recs.push({
+        name: f.name, dates: f.dates, place: f.place, why: f.why,
+        offer: pick.n, qtyLine: qty + ' × ' + this.money(pick.p), total: this.money(pick.p * qty),
+        hasNote: !!skipped,
+        note: skipped ? 'Mai sunt ' + skipped.st + ' bilete ' + skipped.n + '. Am ales ' + pick.n + ' pentru ' + pers(qty) + '.' : '',
+        posterStyle: 'height: 96px; padding: 14px 16px; display: flex; align-items: flex-end; background: ' + f.bg + '; color: ' + f.fg + '; border-bottom: 4px solid #FF9276'
+      });
+    });
+    const titles = { 1: 'Ce vrei să asculți live?', 2: 'Cu cine mergi?', 3: 'Cât dai de persoană?' };
+    const bubbles = { 1: 'Hai să-ți găsim festivalul. Alege ce te scoate din casă.', 2: 'Bun gust. Câte bilete căutăm?', 3: 'Ultima întrebare. Promit.' };
+    const g = genres.find((x) => x.id === s.genre);
+    const b = budgets.find((x) => x.id === s.budget);
+    return {
+      step: s.step,
+      step1: s.step === 1, step2: s.step === 2, step3: s.step === 3, step4: s.step === 4,
+      isQuestion: s.step < 4,
+      showBack: s.step > 1 && s.step < 4, showClose: s.step === 1 || s.step === 4,
+      back: () => this.setState({ step: s.step - 1 }),
+      progressLabel: s.step < 4 ? 'Pasul ' + s.step + ' din 3' : 'Gata',
+      bars: [1, 2, 3].map((i) => ({ style: 'display: block; width: 22px; height: 6px; border-radius: 3px; background: ' + (i <= s.step ? '#FF9276' : '#3A3750') })),
+      title: titles[s.step] || '', bubble: bubbles[s.step] || '',
+      genreOpts: genres.map((x) => ({ ...x, pressed: String(s.genre === x.id), style: this.opt(s.genre === x.id), pick: () => this.setState({ genre: x.id, step: 2 }) })),
+      partyOpts: parties.map((x) => ({ ...x, pressed: String(s.party === x.id), style: this.opt(s.party === x.id), pick: () => this.setState(x.id === 'gang' ? { party: 'gang' } : { party: x.id, step: 3 }) })),
+      showGang: s.party === 'gang',
+      gang: s.gang,
+      gangDec: () => this.setState({ gang: Math.max(3, s.gang - 1) }),
+      gangInc: () => this.setState({ gang: Math.min(12, s.gang + 1) }),
+      gangNext: () => this.setState({ step: 3 }),
+      budgetOpts: budgets.map((x) => ({ ...x, pressed: String(s.budget === x.id), style: this.opt(s.budget === x.id), pick: () => this.setState({ budget: x.id, step: 4 }) })),
+      answersLine: (g ? g.label : '') + ' · ' + pers(qty) + ' · ' + (b ? b.label : ''),
+      recs, empty: recs.length === 0, qty,
+      toBudget: () => this.setState({ step: 3 }),
+      restart: () => this.setState({ step: 1 })
+    };
+  }
+}
+</script>
+</body>
+</html>

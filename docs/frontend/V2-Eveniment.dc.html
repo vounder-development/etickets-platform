@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Tideline 2027 · Noapte electrică</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&amp;family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111217}
+*{box-sizing:border-box}
+a{color:#DFE5EB}a:hover{color:#FF5A6C}
+:focus-visible{outline:3px solid #EF233C;outline-offset:3px}
+input,button{font:inherit}
+@keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.act{animation:up 300ms ease-out both}
+@property --beam{syntax:'<angle>';initial-value:0deg;inherits:false}
+@keyframes beam{to{--beam:360deg}}
+@keyframes rise{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+.beam{position:relative;isolation:isolate}
+.beam::before{content:"";position:absolute;inset:-3px;border-radius:inherit;padding:3px;background:conic-gradient(from var(--beam),transparent 0 62%,#EF233C 80%,#DFE5EB 90%,transparent 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:beam 3.2s linear infinite;z-index:-1}
+.spot::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(320px circle at var(--mx,50%) var(--my,-40%),rgba(239,35,60,.2),transparent 45%);opacity:0;transition:opacity .3s}
+.spot:hover::after{opacity:1}
+.photo img{transition:transform 1.2s cubic-bezier(.2,.8,.2,1)}.photo:hover img{transform:scale(1.04)}
+@supports (animation-timeline: view()){.reveal{animation:rise linear both;animation-timeline:view();animation-range:entry 0% cover 25%}}
+@media (prefers-reduced-motion: reduce){.act,.beam::before,.reveal{animation:none!important}.photo img{transition:none}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.vinyl{animation:spin 1.8s linear infinite}
+@keyframes eq{0%{transform:scaleY(.25)}50%{transform:scaleY(1)}100%{transform:scaleY(.45)}}
+.bar{transform-origin:50% 100%;animation:eq 700ms ease-in-out infinite alternate}
+@media (prefers-reduced-motion: reduce){.vinyl,.bar{animation:none!important}}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #111217; color: #DFE5EB; font-family: Geist, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5; overflow: hidden">
+
+<section aria-labelledby="ev" style="position: relative; background: #DFE5EB; color: #111217; overflow: hidden">
+<div aria-hidden="true" style="position: absolute; width: 560px; height: 560px; border-radius: 50%; border: 40px solid #EF233C; right: -120px; top: 90px"></div><div aria-hidden="true" style="position: absolute; width: 64px; height: 64px; border-radius: 50%; background: #EF233C; right: 420px; top: 96px"></div><div aria-hidden="true" style="position: absolute; left: -40px; right: -40px; bottom: 190px; height: 14px; background: #EF233C; transform: rotate(-1.5deg)"></div>
+<svg aria-hidden="true" viewBox="0 0 800 140" preserveAspectRatio="none" style="position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 180px"><path d="M0 24 q25 -20 50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0" stroke="#111217" stroke-width="7" fill="none"></path><path d="M0 66 q25 -20 50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0" stroke="#111217" stroke-width="7" fill="none"></path><path d="M0 108 q25 -20 50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0" stroke="#111217" stroke-width="7" fill="none"></path></svg>
+<div style="position: relative; max-width: 1360px; margin: 0 auto; padding: 18px 32px 230px; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<a href="V2-Catalog.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 2px solid #111217; color: #111217; font-weight: 700; text-decoration: none">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>evenimente</a>
+<a href="V2-Home.dc.html" aria-label="EPS, pagina principală" style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 26px; letter-spacing: -0.04em; color: #111217; text-decoration: none">eps.</a>
+</div>
+<ul aria-label="Pe scurt" style="list-style: none; margin: 40px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase">
+<li style="padding: 8px 14px; border-radius: 999px; background: #111217; color: #DFE5EB">Festival · ed. 04</li>
+<li style="padding: 8px 14px; border-radius: 999px; border: 2px solid #111217">09—12.07.2027</li>
+<li style="padding: 8px 14px; border-radius: 999px; border: 2px solid #111217">Plaja Vadu, Constanța</li>
+<li style="padding: 8px 14px; border-radius: 999px; background: #111217; color: #DFE5EB; border: 2px solid #111217"><span aria-hidden="true" style="color: #EF233C">●</span> În vânzare</li>
+</ul>
+<h1 id="ev" style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: clamp(64px, 14.5vw, 216px); line-height: 0.8; letter-spacing: -0.07em; margin-left: -0.04em">tideline</h1>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+<a href="#oferte" style="display: inline-flex; align-items: center; gap: 12px; min-height: 64px; padding: 0 32px; border-radius: 999px; background: #111217; color: #DFE5EB; font-weight: 700; font-size: 19px; text-decoration: none">Alege biletele <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#EF233C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700">DE LA 159 LEI · TAXE INCLUSE</span>
+</div>
+</div>
+</section>
+
+<figure class="photo" style="position: relative; margin: 0; height: 560px; overflow: hidden; background: #111217">
+<img src="./assets/07df1ca40f20f4df0792af5a955f24fb.webp" alt="Mulțime la apus pe plajă, cu soarele roșu la orizont" style="width: 100%; height: 100%; object-fit: cover; display: block">
+<figcaption style="position: absolute; left: 32px; bottom: 28px; padding: 8px 12px; border-radius: 8px; background: #111217; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase">Vadu · apus peste Scena Valul</figcaption>
+<span aria-hidden="true" style="position: absolute; right: 32px; top: 28px; width: 22px; height: 22px; border-right: 2px solid #EF233C; border-top: 2px solid #EF233C"></span><span aria-hidden="true" style="position: absolute; left: 32px; top: 28px; width: 22px; height: 22px; border-left: 2px solid #EF233C; border-top: 2px solid #EF233C"></span>
+</figure>
+
+<main style="max-width: 1360px; margin: 0 auto; padding: 72px 32px 96px; display: flex; flex-direction: column; gap: 88px">
+
+<section aria-labelledby="lu" style="display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+<h2 id="lu" style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 56px; letter-spacing: -0.045em; line-height: 1">lineup<span aria-hidden="true" style="display: inline-block; color: #EF233C; font-size: 1.3em; line-height: 0.6; margin-left: 0.15em; transform: rotate(14deg)">✦</span></h2>
+<div role="group" aria-label="Alege ziua" style="display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 999px; background: #1A1C23; border: 1px solid #2B2E38">
+<sc-for list="{{ days }}" as="d" hint-placeholder-count="4">
+<button type="button" aria-pressed="{{ d.pressed }}" onClick="{{ d.pick }}" style="{{ d.style }}">{{ d.label }}</button>
+</sc-for>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start">
+<ol key="{{ dayKey }}" style="flex: 999 1 560px; min-width: 0; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column">
+<sc-for list="{{ acts }}" as="a" hint-placeholder-count="8">
+<li class="act" style="{{ a.rowStyle }}">
+<span style="display: flex; align-items: center; gap: 14px; min-width: 0"><button type="button" aria-label="{{ a.label }}" aria-pressed="{{ a.pressed }}" onClick="{{ a.play }}" style="{{ a.btn }}"><sc-if value="{{ a.isOn }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor"></rect><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor"></rect></svg></sc-if><sc-if value="{{ a.isOff }}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"></path></svg></sc-if></button><span style="{{ a.nameStyle }}">{{ a.name }}</span></span>
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 14px; font-weight: 700; color: #8E97A4; white-space: nowrap; text-transform: uppercase">{{ a.meta }}</span>
+</li>
+</sc-for>
+</ol>
+<aside aria-label="Previzualizare lineup" style="flex: 1 1 340px; min-width: 0; padding: 24px; border-radius: 28px; background: #1A1C23; border: 1px solid #2B2E38; display: flex; flex-direction: column; gap: 18px">
+<div aria-hidden="true" style="position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 20px; background: #111217; overflow: hidden">
+<span style="position: absolute; inset: 7%; border-radius: 50%; background: #22242C"></span>
+<div class="vinyl" style="{{ vinylStyle }}">
+<span style="position: absolute; inset: 0; border-radius: 50%; background: repeating-radial-gradient(circle, #111217 0 2px, #1A1C23 2px 4px)"></span>
+<span style="position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 20deg, rgba(223,229,235,0) 0deg, rgba(223,229,235,.16) 30deg, rgba(223,229,235,0) 70deg, rgba(223,229,235,0) 200deg, rgba(223,229,235,.12) 230deg, rgba(223,229,235,0) 260deg)"></span>
+<span style="position: absolute; inset: 33%; border-radius: 50%; background: #EF233C; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; color: #111217; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 18px; line-height: 0.95; letter-spacing: -0.04em">{{ nowShort }}</span>
+<span style="position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: #DFE5EB"></span>
+</div>
+<svg viewBox="0 0 100 100" style="{{ armStyle }}"><circle cx="86" cy="12" r="7" fill="#3A3E4A"></circle><circle cx="86" cy="12" r="3" fill="#DFE5EB"></circle><path d="M86 12 L 78 62 L 66 74" stroke="#DFE5EB" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><rect x="60" y="70" width="12" height="7" rx="2" transform="rotate(-40 66 74)" fill="#EF233C"></rect></svg>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #8E97A4">{{ nowMeta }}</span>
+<span style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 26px; line-height: 1; letter-spacing: -0.045em">{{ nowName }}</span>
+</div>
+<div aria-hidden="true" style="display: flex; align-items: center; gap: 3px; height: 40px">
+<sc-for list="{{ wave }}" as="w" hint-placeholder-count="28"><span class="bar" style="{{ w.style }}"></span></sc-for>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div aria-hidden="true" style="height: 4px; border-radius: 2px; background: #2B2E38; overflow: hidden"><span style="{{ progStyle }}"></span></div>
+<div style="display: flex; justify-content: space-between; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8E97A4"><span>{{ elapsed }}</span><span>0:30</span></div>
+</div>
+<div style="display: flex; gap: 10px">
+<button type="button" onClick="{{ toggle }}" style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; border-radius: 999px; border: 0; background: #DFE5EB; color: #111217; font-weight: 700; cursor: pointer">{{ toggleLabel }}</button>
+<button type="button" aria-label="Următorul artist" onClick="{{ next }}" style="width: 54px; height: 54px; border-radius: 50%; border: 1px solid #3A3E4A; background: transparent; color: #DFE5EB; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l10 7-10 7zM19 5v14"></path></svg></button>
+</div>
+<p style="margin: 0; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; color: #8E97A4">PREVIZUALIZARE DEMO · ÎN MACHETĂ NU SE AUDE SUNET</p>
+</aside>
+</div>
+<p style="margin: 0; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; color: #8E97A4">ORELE SUNT ÎN ORA ROMÂNIEI · PORȚILE SE DESCHID LA 16:00</p>
+</section>
+
+<section id="oferte" aria-labelledby="of" class="reveal" style="display: flex; flex-direction: column; gap: 24px; scroll-margin-top: 24px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+<h2 id="of" style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 56px; letter-spacing: -0.045em; line-height: 1">bilete<span style="color: #EF233C">.</span></h2>
+<span style="color: #8E97A4">Prețurile includ taxa de emitere. Locurile se confirmă la rezervare.</span>
+</div>
+<fieldset style="margin: 0; padding: 0; border: 0">
+<legend style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Tip de bilet</legend>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px">
+<sc-for list="{{ offers }}" as="o" hint-placeholder-count="4">
+<label class="spot" onMouseMove="{{ track }}" style="{{ o.cardStyle }}">
+<span aria-hidden="true" style="position: absolute; left: -13px; top: 196px; width: 26px; height: 26px; border-radius: 50%; background: #111217"></span>
+<span aria-hidden="true" style="position: absolute; right: -13px; top: 196px; width: 26px; height: 26px; border-radius: 50%; background: #111217"></span>
+<span style="padding: 22px 22px 18px; height: 209px; display: flex; flex-direction: column; gap: 10px">
+<span style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #8E97A4">{{ o.kind }}</span>
+<input type="radio" name="v2o" checked="{{ o.checked }}" onChange="{{ o.pick }}" style="width: 22px; height: 22px; margin: 0; accent-color: #EF233C">
+</span>
+<span style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 700; font-size: 24px; line-height: 1.05; letter-spacing: -0.03em">{{ o.name }}</span>
+<span style="font-size: 15px; color: #B9C1CB">{{ o.benefits }}</span>
+</span>
+<span style="{{ o.stubStyle }}">
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 22px">{{ o.price }}</span>
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; text-transform: uppercase">{{ o.limit }}</span>
+</span>
+</label>
+</sc-for>
+</div>
+</fieldset>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 14px 14px 28px; border-radius: 999px; background: #DFE5EB; color: #111217">
+<div style="display: flex; align-items: center; gap: 16px">
+<span id="v2qty" style="font-weight: 700">Câte persoane</span>
+<div role="group" aria-labelledby="v2qty" style="display: flex; align-items: center; gap: 4px">
+<button type="button" aria-label="Scade cantitatea" onClick="{{ dec }}" style="width: 44px; height: 44px; border-radius: 50%; border: 2px solid #111217; background: transparent; color: #111217; font-size: 22px; font-weight: 700; cursor: pointer">−</button>
+<output aria-live="polite" style="min-width: 44px; text-align: center; font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 22px">{{ qty }}</output>
+<button type="button" aria-label="Crește cantitatea" onClick="{{ inc }}" style="width: 44px; height: 44px; border-radius: 50%; border: 2px solid #111217; background: transparent; color: #111217; font-size: 22px; font-weight: 700; cursor: pointer">+</button>
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 20px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column; align-items: flex-end">
+<span style="font-size: 14px; color: #4B5260">{{ summary }}</span>
+<span aria-live="polite" style="font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 28px; line-height: 1.1">{{ total }}</span>
+</div>
+<a href="V2-Coada.dc.html" class="beam" style="display: inline-flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 28px; border-radius: 999px; background: #111217; color: #DFE5EB; font-weight: 700; font-size: 18px; text-decoration: none">Continuă <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#EF233C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+</div>
+</div>
+</section>
+
+<section aria-labelledby="bs" class="reveal" style="display: flex; flex-direction: column; gap: 24px">
+<h2 id="bs" style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 56px; letter-spacing: -0.045em; line-height: 1">bine de știut<span style="color: #EF233C">.</span></h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px">
+<div style="padding: 24px; border-radius: 24px; background: #1A1C23; border: 1px solid #2B2E38; display: flex; flex-direction: column; gap: 10px"><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 13px; color: #DFE5EB"><span aria-hidden="true" style="color: #EF233C">■</span> 01 / ACCES</span><p style="margin: 0; color: #B9C1CB">Porți deschise zilnic de la 16:00, ultima intrare la 02:00. Brățara o ridici de la Poarta Nord, cu biletul și buletinul.</p></div>
+<div style="padding: 24px; border-radius: 24px; background: #1A1C23; border: 1px solid #2B2E38; display: flex; flex-direction: column; gap: 10px"><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 13px; color: #DFE5EB"><span aria-hidden="true" style="color: #EF233C">■</span> 02 / VÂRSTĂ</span><p style="margin: 0; color: #B9C1CB">16+. Între 16 și 18 ani intri cu acordul părintelui. Fără sticle și umbrele mari.</p></div>
+<div style="padding: 24px; border-radius: 24px; background: #1A1C23; border: 1px solid #2B2E38; display: flex; flex-direction: column; gap: 10px"><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 13px; color: #DFE5EB"><span aria-hidden="true" style="color: #EF233C">■</span> 03 / ACCESIBILITATE</span><p style="margin: 0; color: #B9C1CB">Platformă pentru scaune rulante la Scena Valul, toalete adaptate și însoțitor gratuit.</p></div>
+<div style="padding: 24px; border-radius: 24px; background: #1A1C23; border: 1px solid #2B2E38; display: flex; flex-direction: column; gap: 10px"><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 13px; color: #DFE5EB"><span aria-hidden="true" style="color: #EF233C">■</span> 04 / NOMINALIZARE</span><p style="margin: 0; color: #B9C1CB">Fiecare bilet se asignează pe nume până la 1 iulie 2027. <a href="Eveniment.dc.html">Condițiile organizatorului</a></p></div>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":3060}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { day: 0, offer: 'gc', qty: 4, shown: 1796, cur: 0, playing: false, sec: 0 }; }
+  componentDidMount() { this._p = setInterval(() => { if (!this.state.playing) return; const sec = this.state.sec + 1; if (sec >= 30) this.setState({ playing: false, sec: 0 }); else this.setState({ sec }); }, 1000); }
+  componentWillUnmount() { clearInterval(this._p); }
+  target() { const lei = { ga: 329, gc: 449, vip: 790, day: 159 }[this.state.offer]; const max = this.state.offer === 'vip' ? 4 : 8; return lei * Math.min(this.state.qty, max); }
+  componentDidUpdate() {
+    const t = this.target();
+    if (t === this.state.shown || this._anim) return;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) { this.setState({ shown: t }); return; }
+    const from = this.state.shown, start = performance.now(), dur = 420;
+    const step = (now) => {
+      const k = Math.min(1, (now - start) / dur), e = 1 - Math.pow(1 - k, 3);
+      const goal = this.target();
+      this.setState({ shown: Math.round(from + (goal - from) * e) });
+      if (k < 1) requestAnimationFrame(step); else { this._anim = false; if (this.target() !== goal) this.forceUpdate(); else this.setState({ shown: goal }); }
+    };
+    this._anim = true; requestAnimationFrame(step);
+  }
+  money(lei) { return String(lei).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' lei'; }
+  renderVals() {
+    const s = this.state;
+    const days = ['vin 09', 'sâm 10', 'dum 11', 'lun 12'];
+    const L = [
+      [['Lumen Arc','Valul','23:30',1],['Ivo Sternau','Dunele','01:00',2],['Nopți Albe','Cortul Nisip','02:00',2],['Mareea','Valul','21:30',3],['Pulsar Sud','Dunele','23:00',3],['Kai Radu b2b Mina','Cortul Nisip','00:00',3],['Zefir Club','Valul','19:45',4],['Ana Corb','Dunele','21:00',4],['Sal Ferro','Cortul Nisip','22:00',4]],
+      [['Orfeu Hall','Valul','23:30',1],['Hexa Lume','Dunele','01:00',2],['Bassul Mării','Cortul Nisip','02:00',2],['Sora Mare','Valul','21:30',3],['Dor Electric','Dunele','23:00',3],['Nicu Strop','Cortul Nisip','00:00',3],['Vânt de Est','Valul','19:45',4],['Tara Velin','Dunele','21:00',4],['Linia 9','Cortul Nisip','22:00',4]],
+      [['Corala Neon','Valul','23:30',1],['Mira Sava','Valul','21:30',2],['Ceață Caldă','Dunele','01:00',2],['Rada K','Dunele','23:00',3],['Ilinca Moor','Cortul Nisip','00:00',3],['Sudic','Cortul Nisip','02:00',3],['Amurg','Valul','19:45',4],['Golfulețe','Dunele','21:00',4],['Plancton','Cortul Nisip','22:00',4]],
+      [['Lumen Arc · închidere','Valul','22:00',1],['Răsărit Club','Dunele','23:30',2],['Ultimul Tren','Cortul Nisip','01:00',2],['Sirene','Valul','20:00',3],['Petra Os','Dunele','21:30',3],['Mov','Cortul Nisip','23:00',3],['Valuri Mici','Valul','18:30',4],['Faleza','Dunele','19:30',4],['Briza','Cortul Nisip','21:00',4]]
+    ];
+    const size = { 1: 'clamp(44px, 7vw, 104px)', 2: 'clamp(34px, 4.6vw, 64px)', 3: 'clamp(26px, 3vw, 40px)', 4: 'clamp(20px, 2vw, 26px)' };
+    const color = { 1: '#DFE5EB', 2: '#DFE5EB', 3: '#DFE5EB', 4: '#B9C1CB' };
+    const offers = [
+      { id: 'ga', name: 'Abonament General', kind: 'Abonament · 4 zile', benefits: 'Toate zilele, toate cele 3 scene.', lei: 329, limit: 'max. 8 / comandă' },
+      { id: 'gc', name: 'Golden Circle', kind: 'Abonament · 4 zile', benefits: 'Zonă în fața Scenei Valul, bar separat, intrare rapidă.', lei: 449, limit: 'max. 8 / comandă' },
+      { id: 'vip', name: 'VIP Lounge', kind: 'Abonament · 4 zile', benefits: 'Terasă cu vedere, toalete dedicate, parcare.', lei: 790, limit: 'mai sunt puține · max. 4' },
+      { id: 'day', name: 'O zi · vineri', kind: 'Bilet de o zi · 09.07', benefits: 'Doar vineri, de la 16:00 la închidere.', lei: 159, limit: 'max. 8 / comandă' }
+    ];
+    const cur = offers.find((o) => o.id === s.offer);
+    const max = cur.id === 'vip' ? 4 : 8;
+    const qty = Math.min(s.qty, max);
+    return {
+      dayKey: 'd' + s.day,
+      vinylStyle: 'position: absolute; inset: 9%; border-radius: 50%; box-shadow: 0 12px 30px rgba(0,0,0,.6); animation-play-state: ' + (s.playing ? 'running' : 'paused'),
+      armStyle: 'position: absolute; right: 2%; top: 2%; width: 62%; height: 62%; transform-origin: 86% 12%; transition: transform .6s cubic-bezier(.3,.8,.3,1); transform: rotate(' + (s.playing ? 18 : -8) + 'deg)',
+      nowName: L[s.day][s.cur][0], nowShort: L[s.day][s.cur][0].split(' ').slice(0, 2).join(' ').replace(' · închidere', ''),
+      nowMeta: (s.playing ? '▶ ACUM · ' : 'PREGĂTIT · ') + L[s.day][s.cur][1].toUpperCase() + ' · ' + L[s.day][s.cur][2],
+      wave: Array.from({ length: 28 }, (_, i) => ({ style: 'flex: 1; height: ' + (30 + ((i * 37) % 70)) + '%; border-radius: 2px; background: ' + (i / 28 < s.sec / 30 ? '#EF233C' : '#3A3E4A') + '; animation-delay: -' + ((i * 113) % 700) + 'ms; animation-play-state: ' + (s.playing ? 'running' : 'paused') })),
+      progStyle: 'display: block; height: 100%; background: #EF233C; width: ' + (s.sec / 30 * 100).toFixed(1) + '%; transition: width 1s linear',
+      elapsed: '0:' + String(s.sec).padStart(2, '0'),
+      toggle: () => this.setState({ playing: !s.playing }),
+      toggleLabel: s.playing ? 'Pauză' : 'Ascultă 30 de secunde',
+      next: () => this.setState({ cur: (s.cur + 1) % L[s.day].length, sec: 0, playing: true }),
+      days: days.map((label, i) => ({
+        label, pressed: String(i === s.day), pick: () => this.setState({ day: i, cur: 0, playing: false, sec: 0 }),
+        style: 'min-height: 44px; padding: 0 18px; border-radius: 999px; border: 0; cursor: pointer; font-family: \'Geist Mono\', ui-monospace, monospace; font-weight: 700; font-size: 14px; text-transform: uppercase; ' + (i === s.day ? 'background: #DFE5EB; color: #111217' : 'background: transparent; color: #DFE5EB')
+      })),
+      acts: L[s.day].map(([name, stage, time, tier], i) => ({
+        name, meta: stage + ' · ' + time,
+        isOn: s.playing && s.cur === i, isOff: !(s.playing && s.cur === i), pressed: String(s.playing && s.cur === i),
+        label: (s.playing && s.cur === i ? 'Oprește previzualizarea ' : 'Ascultă 30 de secunde din ') + name,
+        play: () => this.setState(s.cur === i ? { playing: !s.playing } : { cur: i, sec: 0, playing: true }),
+        btn: 'flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; ' + (s.playing && s.cur === i ? 'background: #EF233C; color: #111217; border: 0' : 'background: transparent; color: #DFE5EB; border: 1px solid #3A3E4A'),
+        rowStyle: 'display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 24px; padding: ' + (tier === 1 ? '6px 0 14px' : '10px 0') + '; border-bottom: ' + (tier === 1 ? '8px solid #EF233C' : '1px solid #2B2E38') + '; animation-delay: ' + (i * 30) + 'ms',
+        nameStyle: 'font-family: Unbounded, \'Arial Black\', sans-serif; font-weight: ' + (tier < 3 ? 800 : 700) + '; font-size: ' + size[tier] + '; line-height: 1; letter-spacing: -0.045em; color: ' + color[tier]
+      })),
+      offers: offers.map((o) => {
+        const on = o.id === s.offer;
+        return {
+          ...o, price: this.money(o.lei), checked: on, pick: () => this.setState({ offer: o.id }),
+          cardStyle: 'position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: 24px; cursor: pointer; background: #1A1C23; border: ' + (on ? '2px solid #EF233C' : '2px solid #2B2E38'),
+          stubStyle: 'display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 16px 22px; border-top: 2px dashed ' + (on ? '#111217' : '#2B2E38') + '; ' + (on ? 'background: #DFE5EB; color: #111217' : 'background: #1A1C23; color: #DFE5EB')
+        };
+      }),
+      qty,
+      dec: () => this.setState({ qty: Math.max(1, qty - 1) }),
+      inc: () => this.setState({ qty: Math.min(max, qty + 1) }),
+      summary: qty + ' × ' + cur.name + ' · ' + this.money(cur.lei),
+      total: this.money(this.state.shown),
+      track: (e) => { const el = e.currentTarget, r = el.getBoundingClientRect(); el.style.setProperty('--mx', (e.clientX - r.left) + 'px'); el.style.setProperty('--my', (e.clientY - r.top) + 'px'); }
+    };
+  }
+}
+</script>
+</body>
+</html>

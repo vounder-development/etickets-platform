@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Plata · TDL-3814 · Noapte electrică</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&amp;family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111217}
+*{box-sizing:border-box}
+a{color:#DFE5EB}a:hover{color:#FF5A6C}
+:focus-visible{outline:3px solid #EF233C;outline-offset:3px}
+button{font:inherit}
+.ind{width:84px;height:84px;overflow:visible}
+.ind .rot{transform-origin:42px 42px;animation:rot .9s linear infinite}
+.ind .arc{fill:none;stroke-width:4;stroke-linecap:round;stroke-dasharray:226;stroke-dashoffset:170;transition:stroke-dashoffset .45s cubic-bezier(.4,0,.2,1),stroke .25s}
+.ind .mk{fill:none;stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:60 100;stroke-dashoffset:60;transition:stroke-dashoffset .35s cubic-bezier(.65,0,.35,1) .45s}
+.ind.ok .arc,.ind.no .arc{stroke-dashoffset:0}
+.ind.ok .ck,.ind.no .x1{stroke-dashoffset:0}
+.ind.no .x2{stroke-dashoffset:0;transition-delay:.62s}
+.sheet{animation:sheetUp .5s cubic-bezier(.2,.9,.25,1) both}
+.sheet.shake{animation:shake .42s ease-in-out .85s both}
+.lbl{animation:fade .3s ease-out both}
+@keyframes rot{to{transform:rotate(360deg)}}
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(7px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.ind .rot,.sheet,.sheet.shake,.lbl{animation:none}.ind .arc,.ind .mk{transition:none}}
+.apw{position:relative;width:96px;height:96px;flex:0 0 auto}
+.apw>.sp,.apw>.fg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.apw>.sp{animation:apRot .85s linear infinite,apOut .16s ease-out var(--d,0s) forwards}
+.apw>.sp circle{fill:none;stroke-width:4.5;stroke-linecap:round;stroke-dasharray:226.2;stroke-dashoffset:158}
+.apw .rg{fill:none;stroke-width:4.5;stroke-linecap:round;stroke-dasharray:226.2;stroke-dashoffset:226.2;animation:apDraw .5s cubic-bezier(.65,0,.35,1) var(--d,0s) forwards}
+.apw .mk{fill:none;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:50 60;stroke-dashoffset:50;animation:apDraw .3s cubic-bezier(.3,0,.2,1) calc(var(--d,0s) + .4s) forwards}
+.apw .mk.x2{animation-delay:calc(var(--d,0s) + .56s)}
+.apw.ok{animation:apPulse .36s ease-out calc(var(--d,0s) + .72s) both}
+.apw.no{animation:apShake .42s ease-in-out calc(var(--d,0s) + .9s) both}
+.apw.wait>.fg{display:none}
+.apw.wait>.sp{animation:apRot .85s linear infinite}
+@keyframes apRot{to{transform:rotate(360deg)}}
+@keyframes apOut{to{opacity:0}}
+@keyframes apDraw{to{stroke-dashoffset:0}}
+@keyframes apPulse{0%{transform:scale(1)}45%{transform:scale(1.08)}100%{transform:scale(1)}}
+@keyframes apShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
+@media (prefers-reduced-motion: reduce){.apw,.apw>.sp,.apw .rg,.apw .mk{animation:none!important}.apw>.sp{display:none}.apw.wait>.sp{display:block}.apw .rg,.apw .mk{stroke-dashoffset:0}}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #111217; color: #DFE5EB; font-family: Geist, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5">
+
+<div aria-hidden="true" style="position: absolute; inset: 0; padding: 18px 16px; display: flex; flex-direction: column; gap: 16px; opacity: .35">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 24px; letter-spacing: -0.04em">eps<span style="color: #EF233C">.</span></span><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; font-weight: 700">09:42</span></div>
+<span style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 32px; line-height: 1; letter-spacing: -0.045em">verifică și plătește.</span>
+<div style="height: 210px; border-radius: 20px; overflow: hidden; background: #1A1C23"><img src="./assets/534108905e6ff1d62609e347b3504948.webp" alt="" style="width: 100%; height: 100%; object-fit: cover"></div>
+<div style="height: 64px; border-radius: 16px; background: #1A1C23"></div>
+<div style="height: 64px; border-radius: 16px; background: #1A1C23"></div>
+</div>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(17,18,23,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px)"></div>
+
+<section role="dialog" aria-modal="true" aria-labelledby="sh-title" class="{{ sheetClass }}" style="position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 20px calc(22px + env(safe-area-inset-bottom)); border-radius: 30px 30px 0 0; background: #1A1C23; border-top: 1px solid #2B2E38; box-shadow: 0 -20px 60px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 16px">
+<span aria-hidden="true" style="align-self: center; width: 38px; height: 5px; border-radius: 3px; background: #3A3E4A"></span>
+<div style="display: flex; justify-content: space-between; align-items: center">
+<h1 id="sh-title" style="margin: 0; display: inline-flex; align-items: baseline; gap: 2px; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 22px; letter-spacing: -0.04em">eps<span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #EF233C"></span><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)"> · plata comenzii TDL-3814</span></h1>
+<sc-if value="{{ pending }}" hint-placeholder-val="{{ true }}"><a href="V2-Checkout.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; color: #B9C1CB; text-decoration: none">Anulează</a></sc-if>
+</div>
+
+<dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; font-size: 15px">
+<dt style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #8E97A4; padding-top: 2px">EVENIMENT</dt><dd style="margin: 0; text-align: right; font-weight: 600">Tideline 2027 · 09—12.07</dd>
+<dt style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #8E97A4; padding-top: 2px">BILETE</dt><dd style="margin: 0; text-align: right">4 × Golden Circle</dd>
+<dt style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #8E97A4; padding-top: 2px">COMANDĂ</dt><dd style="margin: 0; text-align: right; font-family: 'Geist Mono', ui-monospace, monospace">TDL-3814</dd>
+<dt style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #8E97A4; padding-top: 2px">PROCESATOR</dt><dd style="margin: 0; text-align: right">NETOPIA Payments</dd>
+</dl>
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding-top: 14px; border-top: 1px solid #2B2E38">
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #8E97A4">TOTAL</span>
+<span style="font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: 30px; line-height: 1">1.796 lei</span>
+</div>
+
+<div style="display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 0 4px">
+<div class="{{ apClass }}" key="{{ apKey }}" style="{{ apDelay }}" role="img" aria-label="{{ iconLabel }}"><svg class="sp" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="36" stroke="#DFE5EB"></circle></svg><svg class="fg" viewBox="0 0 84 84" aria-hidden="true"><circle class="rg" cx="42" cy="42" r="36" transform="rotate(-90 42 42)" style="{{ apStroke }}"></circle><sc-if value="{{ apFail }}" hint-placeholder-val="{{ false }}"><path class="mk" d="M31 31 L53 53" stroke="#EF233C"></path><path class="mk x2" d="M53 31 L31 53" stroke="#EF233C"></path></sc-if><sc-if value="{{ apOk }}" hint-placeholder-val="{{ true }}"><path class="mk" d="M27 43.5 L37.5 54 L58 32.5" stroke="#30D158"></path></sc-if></svg></div>
+<div class="lbl" key="{{ st }}" role="status" style="display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center">
+<span style="font-weight: 700; font-size: 18px">{{ label }}</span>
+<span style="font-size: 14px; color: #B9C1CB; max-width: 300px">{{ sub }}</span>
+</div>
+</div>
+
+<sc-if value="{{ success }}" hint-placeholder-val="{{ false }}">
+<a href="V2-Plata-Confirmata.dc.html" class="lbl" style="display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; border-radius: 999px; background: #DFE5EB; color: #111217; font-weight: 700; font-size: 17px; text-decoration: none">Vezi biletele <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EF233C" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+</sc-if>
+<sc-if value="{{ fail }}" hint-placeholder-val="{{ false }}">
+<div class="lbl" style="display: flex; gap: 8px">
+<a href="V2-Checkout.dc.html" style="flex: 1; display: flex; align-items: center; justify-content: center; min-height: 56px; border-radius: 999px; border: 1px solid #3A3E4A; color: #DFE5EB; font-weight: 600; text-decoration: none">Înapoi</a>
+<button type="button" onClick="{{ retry }}" style="flex: 2; min-height: 56px; border-radius: 999px; border: 0; background: #DFE5EB; color: #111217; font-weight: 700; font-size: 17px; cursor: pointer">Încearcă din nou</button>
+</div>
+</sc-if>
+<sc-if value="{{ pending }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; gap: 8px; justify-content: center">
+<button type="button" onClick="{{ demoOk }}" style="min-height: 44px; padding: 0 14px; border: 1px dashed #3A3E4A; border-radius: 999px; background: transparent; color: #B9C1CB; font-size: 14px; cursor: pointer">Demo · confirmă</button>
+<button type="button" onClick="{{ demoNo }}" style="min-height: 44px; padding: 0 14px; border: 1px dashed #3A3E4A; border-radius: 999px; background: transparent; color: #B9C1CB; font-size: 14px; cursor: pointer">Demo · refuză</button>
+</div>
+</sc-if>
+<p style="margin: 0; display: flex; justify-content: center; align-items: center; gap: 6px; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; font-weight: 700; color: #8E97A4"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg>PLATĂ SECURIZATĂ PRIN NETOPIA</p>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"paymentState":{"editor":"enum","options":["în verificare","confirmată","respinsă"],"default":"în verificare"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    const m = { 'în verificare': 'pending', 'confirmată': 'success', 'respinsă': 'fail' };
+    this.state = { st: m[(p && p.paymentState) || 'în verificare'] || 'pending', tries: 0 };
+  }
+  resolve(st) {
+    this.setState({ st });
+    if (navigator.vibrate) { try { navigator.vibrate(st === 'success' ? 12 : [20, 50, 20]); } catch (e) {} }
+  }
+  renderVals() {
+    const st = this.state.st, ok = st === 'success', no = st === 'fail';
+    return {
+      st,
+      pending: st === 'pending', success: ok, fail: no,
+      sheetClass: 'sheet' + (no ? ' shake' : ''),
+      apClass: 'apw' + (ok ? ' ok' : no ? ' no' : ' wait'), apKey: 'ap-' + st + '-' + this.state.tries, apDelay: '--d: .15s',
+      apStroke: 'stroke: ' + (no ? '#EF233C' : '#30D158'), apOk: !no, apFail: no,
+      arcStroke: 'stroke: ' + (no ? '#EF233C' : '#DFE5EB'),
+      iconLabel: ok ? 'Plată confirmată' : no ? 'Plată refuzată' : 'Se verifică plata',
+      label: ok ? 'Gata' : no ? 'Plata a fost refuzată' : 'Se verifică plata…',
+      sub: ok ? 'Am încasat 1.796 lei. Emitem biletele acum.'
+        : no ? 'Banca a refuzat tranzacția și nu ți-a reținut bani. Biletele rămân rezervate până la 18:29.'
+        : 'Nu închide pagina. Durează de obicei câteva secunde.',
+      demoOk: () => this.resolve('success'),
+      demoNo: () => this.resolve('fail'),
+      retry: () => this.setState({ st: 'pending', tries: this.state.tries + 1 })
+    };
+  }
+}
+</script>
+</body>
+</html>

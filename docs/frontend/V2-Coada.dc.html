@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Coadă · Tideline 2027 · Noapte electrică</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&amp;family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111217}
+*{box-sizing:border-box}
+a{color:#DFE5EB}a:hover{color:#FF5A6C}
+:focus-visible{outline:3px solid #EF233C;outline-offset:3px}
+button{font:inherit}
+@keyframes eq{0%{transform:scaleY(.3)}50%{transform:scaleY(1)}100%{transform:scaleY(.55)}}
+.eq span{transform-origin:50% 100%;animation:eq 900ms ease-in-out 2 alternate}
+@media (prefers-reduced-motion: reduce){.eq span{animation:none}}
+.flap{position:relative;display:inline-block;width:.74em;height:1.15em;line-height:1.15em;text-align:center;background:#22242C;border-radius:.14em;perspective:400px;overflow:hidden;box-shadow:inset 0 -2px 0 rgba(0,0,0,.35)}
+.flap::after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:#111217}
+.flap>span{display:block;transform-origin:50% 50%;animation:flip 420ms cubic-bezier(.3,.6,.3,1) both}
+.sep{display:inline-block;width:.3em;text-align:center;color:#8E97A4}
+@keyframes flip{0%{transform:rotateX(-92deg);filter:brightness(.4)}60%{transform:rotateX(12deg)}100%{transform:none;filter:none}}
+@media (prefers-reduced-motion: reduce){.flap>span{animation:none}}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #111217; color: #DFE5EB; font-family: Geist, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5; display: flex; flex-direction: column">
+<span aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 38%; height: 6px; background: #EF233C; z-index: 3"></span>
+
+<header style="display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; border-bottom: 1px solid #22242C">
+<span style="display: flex; align-items: center; gap: 8px; min-height: 44px">
+<svg width="22" height="22" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="10" width="5" height="12" rx="2.5" fill="#EF233C"></rect><rect x="11.5" y="4" width="5" height="20" rx="2.5" fill="#EF233C"></rect><rect x="21" y="8" width="5" height="14" rx="2.5" fill="#EF233C"></rect></svg>
+<span style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 17px; letter-spacing: -0.045em">EPS</span></span>
+<span style="font-size: 14px; color: #B9C1CB">Tideline 2027</span>
+</header>
+
+<main style="flex: 1; padding: 28px 20px 24px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #B9C1CB">{{ eyebrow }}</p>
+<h1 style="margin: 0; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 32px; line-height: 0.95; text-transform: lowercase; letter-spacing: -0.045em">{{ heading }}<span aria-hidden="true" style="color: #EF233C">.</span></h1>
+</div>
+
+<sc-if value="{{ reconnect }}" hint-placeholder-val="{{ false }}">
+<p role="status" style="margin: 0; display: flex; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #1A1C23; border: 1px solid #3A3E4A; font-size: 15px">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B9C1CB" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex: 0 0 auto; margin-top: 2px"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"></path></svg>
+Conexiunea a revenit. Ți-am recuperat locul din coadă.</p>
+</sc-if>
+
+<section aria-label="Poziția ta" style="padding: 22px; border-radius: 18px; background: #1A1C23; border: 1px solid #2B2E38; display: flex; flex-direction: column; gap: 18px">
+<div class="eq" aria-hidden="true" style="display: flex; align-items: flex-end; gap: 6px; height: 40px">
+<span style="width: 8px; height: 24px; border-radius: 4px; background: #EF233C"></span><span style="width: 8px; height: 40px; border-radius: 4px; background: #EF233C"></span><span style="width: 8px; height: 30px; border-radius: 4px; background: #EF233C"></span><span style="width: 8px; height: 36px; border-radius: 4px; background: #EF233C"></span><span style="width: 8px; height: 18px; border-radius: 4px; background: #EF233C"></span><span style="width: 8px; height: 28px; border-radius: 4px; background: #EF233C"></span>
+</div>
+<sc-if value="{{ waiting }}" hint-placeholder-val="{{ true }}">
+<dl style="margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<div style="display: flex; flex-direction: column-reverse; gap: 2px"><dt style="font-size: 14px; color: #B9C1CB">poziția ta</dt><dd style="margin: 0; font-weight: 800; font-size: 40px; line-height: 1; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 34px"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">{{ posText }}</span><span aria-hidden="true" style="display: flex; gap: 3px; align-items: center"><sc-for list="{{ posDigits }}" as="d" hint-placeholder-count="5"><span class="{{ d.cls }}" key="{{ d.key }}"><span>{{ d.ch }}</span></span></sc-for></span></dd></div>
+<div style="display: flex; flex-direction: column-reverse; gap: 2px"><dt style="font-size: 14px; color: #B9C1CB">timp estimat</dt><dd style="margin: 0; font-weight: 800; font-size: 40px; line-height: 1; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 34px"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">{{ etaText }}</span><span aria-hidden="true" style="display: flex; gap: 3px; align-items: baseline"><span style="font-size: 22px; color: #8E97A4">~</span><sc-for list="{{ etaDigits }}" as="d" hint-placeholder-count="1"><span class="flap" key="{{ d.key }}"><span>{{ d.ch }}</span></span></sc-for><span style="font-size: 16px; color: #B9C1CB; margin-left: 4px">min</span></span></dd></div>
+</dl>
+<p style="margin: 0; font-size: 15px; color: #C5CCD5">Ține pagina deschisă. Îți spunem când poți continua.</p>
+<p style="margin: 0; font-size: 13px; color: #8E97A4">Actualizat acum 8 secunde</p>
+</sc-if>
+<sc-if value="{{ admitted }}" hint-placeholder-val="{{ false }}">
+<p role="status" style="margin: 0; font-size: 17px; font-weight: 700">E rândul tău. Ai 10 minute să rezervi biletele.</p>
+<a href="V2-Checkout.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 56px; border-radius: 999px; background: #DFE5EB; color: #111217; font-weight: 800; font-size: 17px; text-decoration: none">Continuă la rezervare</a>
+</sc-if>
+</section>
+
+<section aria-label="Alegerea ta" style="display: flex; gap: 12px; align-items: flex-start; padding: 16px; border-radius: 16px; border: 1px solid #2B2E38">
+<svg width="40" height="40" viewBox="0 0 120 120" role="img" aria-label="Sheii" style="flex: 0 0 auto">
+<rect x="14" y="24" width="92" height="88" rx="40" fill="#EF233C"></rect><rect x="56" y="2" width="8" height="26" rx="4" fill="#EF233C"></rect><rect x="24" y="46" width="72" height="36" rx="18" fill="#111217"></rect>
+<path d="M34 64h10l4-8 6 16 6-18 6 14 4-4h16" stroke="#DFE5EB" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-weight: 700">Păstrăm alegerea ta</span>
+<span style="font-size: 15px; color: #B9C1CB">4 × Golden Circle · 4 zile. Prețul și locurile le confirmăm la rezervare.</span>
+</div>
+</section>
+
+<sc-if value="{{ waiting }}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{ admit }}" style="margin-top: auto; align-self: center; min-height: 44px; padding: 0 16px; border: 1px dashed #3A3E4A; border-radius: 999px; background: transparent; color: #8E97A4; font-size: 14px; cursor: pointer">Mod demo · simulează admiterea</button>
+</sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"queueState":{"editor":"enum","options":["activ","reconectare","admis"],"default":"activ"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { admitted: false, pos: 1284 }; }
+  componentDidMount() { this._t = setInterval(() => { if (this.state.admitted) return; const pos = Math.max(1, this.state.pos - (7 + Math.floor(Math.random() * 17))); this.setState({ pos }); }, 2200); }
+  componentWillUnmount() { clearInterval(this._t); }
+  renderVals() {
+    const mode = this.props.queueState ?? 'activ';
+    const admitted = this.state.admitted || mode === 'admis';
+    return {
+      waiting: !admitted, admitted, reconnect: mode === 'reconectare' && !admitted,
+      eyebrow: admitted ? 'Admis' : 'Coadă activă',
+      heading: admitted ? 'Poți continua' : 'Ești în coadă',
+      admit: () => this.setState({ admitted: true }),
+      posText: String(this.state.pos).replace(/\B(?=(\d{3})+(?!\d))/g, '.'),
+      posDigits: String(this.state.pos).replace(/\B(?=(\d{3})+(?!\d))/g, '.').split('').map((ch, i, a) => ({ ch, cls: ch === '.' ? 'sep' : 'flap', key: (a.length - i) + ch })),
+      etaText: 'circa ' + Math.max(1, Math.ceil(this.state.pos / 220)) + ' minute',
+      etaDigits: String(Math.max(1, Math.ceil(this.state.pos / 220))).split('').map((ch, i) => ({ ch, key: 'e' + i + ch }))
+    };
+  }
+}
+</script>
+</body>
+</html>

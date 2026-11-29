@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>EPS · Contul meu</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#171622}
+*{box-sizing:border-box}
+a{color:#FF9276}a:hover{color:#FFB6A3}
+:focus-visible{outline:3px solid #FF9276;outline-offset:3px}
+button{font:inherit}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #171622; color: #F9F4ED; font-family: Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5">
+
+<header style="border-bottom: 1px solid #2E2B40">
+<div style="max-width: 1280px; margin: 0 auto; padding: 16px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 32px">
+<a href="Main.dc.html" aria-label="EPS, pagina principală" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #F9F4ED; min-height: 44px">
+<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="10" width="5" height="12" rx="2.5" fill="#FF9276"></rect><rect x="11.5" y="4" width="5" height="20" rx="2.5" fill="#FF9276"></rect><rect x="21" y="8" width="5" height="14" rx="2.5" fill="#FF9276"></rect></svg>
+<span style="font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 30px; letter-spacing: 0.02em">EPS</span>
+</a>
+<nav aria-label="Navigație principală" style="display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto">
+<a href="Catalog.dc.html" style="color: #F9F4ED; text-decoration: none; font-weight: 600; padding: 10px 14px; border-radius: 8px">Evenimente</a>
+<a href="Sheii-Quiz.dc.html" style="color: #F9F4ED; text-decoration: none; font-weight: 600; padding: 10px 14px; border-radius: 8px">Sheii</a>
+<a href="Cont.dc.html" aria-current="page" style="color: #F9F4ED; text-decoration: none; font-weight: 700; padding: 10px 14px; border-radius: 8px; background: #2E2B40">Comenzile și biletele mele</a>
+</nav>
+<a href="Main.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid #4A4662; border-radius: 999px; color: #F9F4ED; text-decoration: none; font-weight: 600">Deconectează-te</a>
+</div>
+</header>
+
+<main style="max-width: 1280px; margin: 0 auto; padding: 48px 32px 80px; display: flex; flex-direction: column; gap: 32px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 style="margin: 0; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-size: 72px; line-height: 0.9; text-transform: uppercase">Contul meu</h1>
+<p style="margin: 0; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; color: #CFC8D8">Ioana Mureșan · ioana.test@exemplu.ro
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; background: #1F3A2C; color: #8EE0B0; font-size: 13px; font-weight: 700"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg>E-mail verificat</span></p>
+</div>
+<a href="Gaseste-Comanda.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; font-weight: 700">Ai cumpărat ca invitat? Adaugă o comandă în cont</a>
+</div>
+
+<nav aria-label="Secțiuni cont" style="display: flex; gap: 4px; border-bottom: 1px solid #3A3750">
+<a href="#comenzi" aria-current="true" style="min-height: 48px; display: inline-flex; align-items: center; padding: 0 18px; color: #F9F4ED; font-weight: 800; text-decoration: none; border-bottom: 3px solid #FF9276; margin-bottom: -1px">Comenzi <span style="margin-left: 8px; padding: 0 8px; border-radius: 999px; background: #2E2B40; font-size: 13px">4</span></a>
+<a href="#bilete" style="min-height: 48px; display: inline-flex; align-items: center; padding: 0 18px; color: #CFC8D8; font-weight: 700; text-decoration: none">Bilete <span style="margin-left: 8px; padding: 0 8px; border-radius: 999px; background: #2E2B40; font-size: 13px">5</span></a>
+</nav>
+
+<div style="display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start">
+<section id="comenzi" aria-labelledby="com-t" style="flex: 3 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<h2 id="com-t" style="margin: 0; font-size: 22px">Comenzi</h2>
+<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px">
+
+<li style="padding: 18px 20px; border-radius: 16px; background: #232132; border: 1px solid #3A3750; display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #BDB6C8; font-variant-numeric: tabular-nums">TDL-3814 · 28 nov. 2026</span>
+<span style="font-weight: 800; font-size: 18px">Tideline 2027</span>
+<span style="color: #CFC8D8; font-size: 15px">4 × Golden Circle · 9–12 iul. 2027</span>
+</div>
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px; flex: 0 1 220px">
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: #3A2F1A; color: #FFC46B; font-size: 13px; font-weight: 800"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v6"></path></svg>Acțiune necesară</span>
+<span style="font-size: 14px; color: #CFC8D8">Bilete emise · 2 de asignat</span>
+</div>
+<span style="font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; min-width: 96px; text-align: right">1.796 lei</span>
+<a href="Comanda-Bilete.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; background: #FF9276; color: #171622; font-weight: 800; text-decoration: none">Asignează</a>
+</li>
+
+<li style="padding: 18px 20px; border-radius: 16px; background: #232132; border: 1px solid #3A3750; display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #BDB6C8; font-variant-numeric: tabular-nums">MSV-2207 · 27 nov. 2026</span>
+<span style="font-weight: 800; font-size: 18px">Mira Sava · Turneul Ecou</span>
+<span style="color: #CFC8D8; font-size: 15px">2 × Tribună · 13 mar. 2027</span>
+</div>
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px; flex: 0 1 220px">
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: #2E2B40; color: #F9F4ED; font-size: 13px; font-weight: 800"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Plată în verificare</span>
+<span style="font-size: 14px; color: #CFC8D8">Așteptăm confirmarea băncii</span>
+</div>
+<span style="font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; min-width: 96px; text-align: right">340 lei</span>
+<a href="Plata-Verificare.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #4A4662; color: #F9F4ED; font-weight: 700; text-decoration: none">Redeschide</a>
+</li>
+
+<li style="padding: 18px 20px; border-radius: 16px; border: 1px solid #3A3750; display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #BDB6C8; font-variant-numeric: tabular-nums">LDV-0915 · 2 oct. 2026</span>
+<span style="font-weight: 800; font-size: 18px">Livada de vișini</span>
+<span style="color: #CFC8D8; font-size: 15px">2 × Stal · reprogramat</span>
+</div>
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px; flex: 0 1 220px">
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: #1C2E3A; color: #A9D4FF; font-size: 13px; font-weight: 800"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l-5-5 5-5M4 9h11a5 5 0 0 1 0 10h-3"></path></svg>Rambursată</span>
+<span style="font-size: 14px; color: #CFC8D8">160 lei returnați pe 9 oct.</span>
+</div>
+<span style="font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; min-width: 96px; text-align: right; color: #CFC8D8">160 lei</span>
+<a href="Comanda-Bilete.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; color: #F9F4ED; font-weight: 700">Detalii</a>
+</li>
+
+<li style="padding: 18px 20px; border-radius: 16px; border: 1px solid #3A3750; display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #BDB6C8; font-variant-numeric: tabular-nums">LCC-4410 · 19 nov. 2026</span>
+<span style="font-weight: 800; font-size: 18px">Lupii Cluj – Corsarii Constanța</span>
+<span style="color: #CFC8D8; font-size: 15px">3 × Tribuna A</span>
+</div>
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px; flex: 0 1 220px">
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: #2E2B40; color: #CFC8D8; font-size: 13px; font-weight: 800"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>Expirată</span>
+<span style="font-size: 14px; color: #CFC8D8">Rezervarea a expirat. Nu s-a încasat nimic.</span>
+</div>
+<span style="font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; min-width: 96px; text-align: right; color: #CFC8D8">105 lei</span>
+<a href="Eveniment.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; color: #F9F4ED; font-weight: 700">Alege din nou</a>
+</li>
+</ul>
+</section>
+
+<section id="bilete" aria-labelledby="bil-t" style="flex: 2 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<h2 id="bil-t" style="margin: 0; font-size: 22px">Biletele mele</h2>
+
+<div style="border-radius: 16px; border: 1px solid #3A3750; overflow: hidden">
+<div style="padding: 14px 18px; background: #0E3440; display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><h3 style="margin: 0; font-size: 17px">Tideline 2027</h3><span style="font-size: 14px; color: #CFE9E4">9–12 iul. · Golden Circle</span></div>
+<p style="margin: 0; padding: 10px 18px 0; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #BDB6C8">Din comanda ta · le administrezi</p>
+<ul style="list-style: none; margin: 0; padding: 8px 18px 16px; display: flex; flex-direction: column">
+<li style="display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #2E2B40"><span>Bilet 1 · Ioana Mureșan <span style="color: #BDB6C8">(tu)</span></span><span style="color: #8EE0B0; font-weight: 700; font-size: 14px">✓ Gata de acces</span></li>
+<li style="display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #2E2B40"><span>Bilet 2 · Andrei Pop</span><span style="color: #8EE0B0; font-weight: 700; font-size: 14px">✓ Asignat</span></li>
+<li style="display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #2E2B40"><span>Bilet 3 · invitație la m•••@exemplu.ro</span><span style="color: #CFC8D8; font-weight: 700; font-size: 14px">În așteptare</span></li>
+<li style="display: flex; justify-content: space-between; gap: 12px; padding: 10px 0"><span>Bilet 4 · neasignat</span><span style="color: #FFC46B; font-weight: 700; font-size: 14px">Asignează participantul</span></li>
+</ul>
+</div>
+
+<div style="border-radius: 16px; border: 1px solid #3A3750; overflow: hidden">
+<div style="padding: 14px 18px; background: #1C2B1A; display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><h3 style="margin: 0; font-size: 17px">Lupii – Corsarii</h3><span style="font-size: 14px; color: #D8EFB5">18 dec. · Tribuna A</span></div>
+<p style="margin: 0; padding: 10px 18px 0; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #BDB6C8">Primit prin invitație · îl folosești tu</p>
+<div style="padding: 8px 18px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px">
+<span>Rândul 7, locul 12 · de la Mihai S.</span>
+<a href="Bilet-QR.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #FF9276; color: #FF9276; font-weight: 800; text-decoration: none">Vezi biletul</a>
+</div>
+</div>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
