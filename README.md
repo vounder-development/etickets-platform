@@ -45,14 +45,14 @@ CloudFront folosește hostname-ul său implicit în acest increment. Rutele publ
 
 ## Program oficial în catalog
 
-Datele Nibiru și Beach, Please! din 2027 sunt în `catalog/`. Aceste intrări afișează programul și trimit către organizator pentru informații și bilete. Încărcarea de date este separată de planul Terraform și folosește tranzacțiile adaptorului DynamoDB.
+Datele Nibiru și Beach, Please! din 2027 sunt în `catalog/`. Intrările afișează programul și imaginile oficiale și trimit către organizator pentru informații și bilete. Imaginile din `catalog/assets/` sunt publicate prin `make deploy` înaintea actualizării datelor. Încărcarea de date folosește tranzacțiile adaptorului DynamoDB.
 
 ```sh
 make catalog-plan CATALOG_FILE=catalog/nibiru-2027.json
 make publish-catalog CATALOG_FILE=catalog/nibiru-2027.json
 ```
 
-`catalog-plan` verifică manifestul și identitatea evenimentelor. `publish-catalog` folosește sesiunea SSO `vounder-prod` și permite reluarea importului pentru intrările identice.
+`catalog-plan` verifică manifestul și identitatea evenimentelor. `publish-catalog` folosește sesiunea SSO `vounder-prod`. Încărcarea primei imagini pentru o intrare deja publicată creează o revizie de catalog și păstrează versiunea anterioară.
 
 ## Starea livrării
 

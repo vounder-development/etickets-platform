@@ -9,6 +9,7 @@ const direction = process.env.EPS_DESIGN ?? "electric";
 if (!variants.includes(direction)) throw new Error("EPS_DESIGN must be electric or poster");
 
 const source = new URL("../../../docs/frontend/", import.meta.url);
+const catalogAssets = new URL("../../../catalog/assets/", import.meta.url);
 const generated = new URL("../src/generated/", import.meta.url);
 const assets = new URL("../public/assets/", import.meta.url);
 const activeRoutes = Object.entries(routes).filter(([, definition]) =>
@@ -149,6 +150,7 @@ await rm(generated, { recursive: true, force: true });
 await mkdir(generated, { recursive: true });
 await mkdir(assets, { recursive: true });
 await cp(new URL("assets/", source), assets, { recursive: true });
+await cp(catalogAssets, assets, { recursive: true });
 
 const names = Array.from(new Set(activeRoutes.flatMap(([, definition]) => definition[direction] ?? [])));
 const entries = await Promise.all(names.map(compile));
