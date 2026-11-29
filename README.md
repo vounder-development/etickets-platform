@@ -45,7 +45,9 @@ CloudFront folosește hostname-ul său implicit în acest increment. Rutele publ
 
 ## Program oficial în catalog
 
-Datele Nibiru și Beach, Please! din 2027 sunt în `catalog/`. Paginile EPS afișează datele, imaginile, programul confirmat și opțiunile de ascultare. Sheii propune festivaluri viitoare din program pe baza genurilor publicate. Sursele de import sunt păstrate în datele interne. Imaginile din `catalog/assets/` sunt publicate prin `make deploy` înaintea actualizării datelor. Încărcarea de date folosește tranzacțiile adaptorului DynamoDB.
+Datele Nibiru și Beach, Please! din 2027 sunt în `catalog/`. Paginile EPS afișează datele, imaginile, programul confirmat și pickupul audio. Sheii propune festivaluri viitoare din program pe baza genurilor publicate. Sursele de import sunt păstrate în datele interne. Imaginile din `catalog/assets/` sunt publicate prin `make deploy` înaintea actualizării datelor. Încărcarea de date folosește tranzacțiile adaptorului DynamoDB.
+
+Pentru un artist cu audio autorizat pentru publicare, adaugă fișierul MP3 în `apps/web/public/audio/` și o intrare sub numele artistului în `catalog/audio-previews.json`. Câmpurile sunt `title` și `src` (de forma `/audio/piesa.mp3`). `startSeconds` stabilește punctul de pornire al fragmentului de maximum 30 de secunde. Fișierele și registrul sunt publicate cu `make deploy`.
 
 ```sh
 make catalog-plan CATALOG_FILE=catalog/nibiru-2027.json

@@ -1,5 +1,5 @@
-import { createElement as h, useCallback, useEffect, useRef, useState } from "react";
-import { createYoutubePreviewPlayer } from "./preview-player.mjs";
+import { createElement as h, useEffect, useState } from "react";
+import { createPreviewPlayer } from "./preview-player.mjs";
 
 const mobileViewport = "(max-width: 767px)";
 const bars = Array.from({ length: 28 }, (_, index) => ({
@@ -20,32 +20,18 @@ export function playbackIcon(playing) {
   );
 }
 
-function revealVideo(slot) {
-  if (!slot) return;
-  const rect = slot.getBoundingClientRect();
-  const viewport = window.visualViewport;
-  const top = viewport?.offsetTop ?? 0;
-  const bottom = top + (viewport?.height ?? window.innerHeight);
-  if (rect.top < top || rect.bottom > bottom) slot.scrollIntoView({ behavior: "instant", block: "center" });
-}
-
 export function useEventPreview(tracks, mobile) {
   const [preview, setPreview] = useState(null);
-  const surface = useRef(null);
-  const player = preview?.player;
-  const attach = useCallback((slot) => {
-    surface.current = slot;
-    revealVideo(slot);
-    player?.attach(slot);
-  }, [player]);
-
   useEffect(() => {
-    if (!tracks.length) return;
+    if (!tracks.length) {
+      setPreview(null);
+      return;
+    }
     const viewport = window.matchMedia(mobileViewport);
     let current;
     function syncViewport() {
       if (viewport.matches === mobile) {
-        current = createYoutubePreviewPlayer(tracks, { onChange: (state) => setPreview({ player: current, state }) });
+        current = createPreviewPlayer(tracks, { onChange: (state) => setPreview({ player: current, state }) });
         setPreview({ player: current, state: current.state });
       } else {
         current?.dispose();
@@ -60,35 +46,14 @@ export function useEventPreview(tracks, mobile) {
       current?.dispose();
     };
   }, [tracks, mobile]);
-
-  if (!preview) return null;
-  const { state } = preview;
-  const active = state.playing || state.pending;
-  return {
-    state,
-    attach,
-    toggle: () => {
-      if (!active) revealVideo(surface.current);
-      player.toggle();
-    },
-    select: (artist) => {
-      if (!active || state.track?.artist !== artist) revealVideo(surface.current);
-      player.select(artist);
-    },
-    next: () => {
-      revealVideo(surface.current);
-      player.next();
-    },
-  };
+  return preview;
 }
 
-export function EventPreviewPanel({ id, preview, canSkip }) {
-  const { state, attach, toggle, next } = preview;
-  const { track, open, playing, pending, elapsed, duration, error } = state;
-  if (!track) return null;
+export function EventPreviewPanel({ id, preview }) {
+  const player = preview?.player;
+  const { track, playing = false, pending = false, elapsed = 0, duration = 0, error } = preview?.state ?? {};
   const fraction = duration > 0 ? Math.min(elapsed / duration, 1) : 0;
-  const artist = track.artist;
-  const discLabel = artist.split(" ").slice(0, 2).join(" ");
+  const discLabel = track ? track.artist.split(" ").slice(0, 2).join(" ") : "EPS";
   const status = playing ? "▶ ACUM" : pending ? "SE ÎNCARCĂ" : "PREGĂTIT";
   const action = playing ? "Pauză" : pending ? "Oprește încărcarea" : `Ascultă ${Math.ceil(duration)} de secunde`;
 
@@ -108,32 +73,27 @@ export function EventPreviewPanel({ id, preview, canSkip }) {
         h("rect", { x: 60, y: 70, width: 12, height: 7, rx: 2, transform: "rotate(-40 66 74)", fill: "#EF233C" }),
       ),
     ),
-    open && h("div", { className: "eps-preview-video", ref: attach }),
     h("div", { className: "eps-preview-track", "aria-live": "polite" },
-      h("span", { className: "eps-preview-state" }, `${status} · ${artist}`),
-      h("span", { className: "eps-preview-title" }, track.title || artist),
+      track && h("span", { className: "eps-preview-state" }, `${status} · ${track.artist}`),
+      h("span", { className: "eps-preview-title" }, track ? track.title || track.artist : "Mostră audio indisponibilă"),
     ),
     h("div", { className: "eps-preview-wave", "aria-hidden": true },
       bars.map((style, index) => h("span", { key: index, style, className: index / bars.length < fraction ? "is-elapsed" : undefined })),
     ),
-    h("div", { className: "eps-preview-timeline" },
+    track && h("div", { className: "eps-preview-timeline" },
       h("div", { className: "eps-preview-progress", "aria-hidden": true },
         h("span", { style: { width: `${(100 * fraction).toFixed(1)}%` } }),
       ),
       h("div", { className: "eps-preview-clock" }, h("span", null, clock(elapsed)), h("span", null, clock(duration))),
     ),
-    h("div", { className: "eps-preview-actions" },
-      h("button", { type: "button", className: "eps-preview-toggle", onClick: toggle }, action),
-      canSkip && h("button", { type: "button", className: "eps-preview-next", "aria-label": "Următorul artist", onClick: next },
+    track && h("div", { className: "eps-preview-actions" },
+      h("button", { type: "button", className: "eps-preview-toggle", onClick: player.toggle }, action),
+      player.canSkip && h("button", { type: "button", className: "eps-preview-next", "aria-label": "Următorul artist", onClick: player.next },
         h("svg", { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.4, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
           h("path", { d: "M5 5l10 7-10 7zM19 5v14" }),
         ),
       ),
     ),
     error && h("p", { className: "eps-preview-error", role: "status" }, error),
-    (open || error) && h("a", {
-      className: "eps-preview-watch", href: `https://www.youtube.com/watch?v=${encodeURIComponent(track.videoId)}`,
-      target: "_blank", rel: "noreferrer",
-    }, "Vezi pe YouTube"),
   );
 }

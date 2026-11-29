@@ -1,5 +1,4 @@
 import { createElement as h, useMemo, useState } from "react";
-import { artistMusicLinks } from "./artist-music";
 import { eventPreviewTracks } from "./audio-preview.mjs";
 import { eventDates, eventPlace, formatEventDate } from "./catalog-view";
 import { EventPreviewPanel, playbackIcon, useEventPreview } from "./event-preview-panel.mjs";
@@ -27,7 +26,7 @@ function programmeDays(event) {
   return days;
 }
 
-function programmeArtists(event, slots, includeUnscheduled, tracks, preview, previewId) {
+function programmeArtists(event, slots, includeUnscheduled, preview, previewId) {
   const artists = new Map((includeUnscheduled ? event.lineup : []).map((artist) => [artist, []]));
   for (const slot of slots) {
     const appearances = artists.get(slot.artist) ?? [];
@@ -37,8 +36,7 @@ function programmeArtists(event, slots, includeUnscheduled, tracks, preview, pre
   if (!artists.size) return null;
   return h("ol", { className: "eps-programme-artists", "aria-label": "Artiști anunțați" },
     Array.from(artists, ([name, appearances], index) => {
-      const music = artistMusicLinks(name);
-      const canPlay = preview && tracks.some(({ artist }) => artist === name);
+      const canPlay = preview?.player.hasTrack(name);
       const current = canPlay && preview.state.track?.artist === name;
       const playing = current && preview.state.playing;
       const pending = current && preview.state.pending;
@@ -47,17 +45,17 @@ function programmeArtists(event, slots, includeUnscheduled, tracks, preview, pre
           canPlay && h("button", {
             type: "button", "aria-controls": previewId, "aria-pressed": playing || pending,
             "aria-label": pending ? `Oprește încărcarea pentru ${name}` : playing ? `Pauză pentru ${name}` : `Ascultă ${name}`,
-            onClick: () => preview.select(name),
+            onClick: (event) => {
+              if (!playing && !pending) {
+                event.currentTarget.ownerDocument.getElementById(previewId)?.scrollIntoView({ behavior: "instant", block: "nearest" });
+              }
+              preview.player.select(name);
+            },
           }, playbackIcon(playing || pending)),
           h("h3", null, name),
         ),
         appearances.length > 0 && h("ul", { className: "eps-programme-slots", "aria-label": "Orarul pe scene" },
           appearances.map((slot) => h("li", { key: `${slot.startsAt}:${slot.stage}` }, `${slot.stage} · ${formatEventDate(event, slot.startsAt, slotDate)}`)),
-        ),
-        music.length > 0 && h("ul", { className: "eps-programme-music", "aria-label": `Muzică de la ${name}` },
-          music.map(({ label, href }) => h("li", { key: href },
-            h("a", { href, target: "_blank", rel: "noreferrer" }, label),
-          )),
         ),
       );
     }),
@@ -83,7 +81,7 @@ function EventProgramme({ event, id, mobile }) {
   const preview = useEventPreview(tracks, mobile);
   const previewId = `${id}-preview`;
   const slots = days.get(date)?.slots ?? [...days.values()].flatMap(({ slots }) => slots);
-  const artists = programmeArtists(event, slots, !date, tracks, preview, previewId);
+  const artists = programmeArtists(event, slots, !date, preview, previewId);
   const pending = !artists ? "Artiști și orar în așteptare." : event.datePrecision === "DAY" ? "Orar detaliat în așteptare." : null;
   return [
     h("div", { key: "title", className: "eps-programme-heading" },
@@ -100,7 +98,7 @@ function EventProgramme({ event, id, mobile }) {
     h("p", { key: "date", className: "eps-programme-meta" }, `${programmeDates(event)} · ${eventPlace(event)}`),
     !event.schedule.length && pending && h("p", { key: "pending", className: "eps-programme-meta" }, pending),
     artists && h("div", { key: "lineup", className: "eps-programme-lineup" }, artists,
-      preview && h(EventPreviewPanel, { id: previewId, preview, canSkip: tracks.length > 1 }),
+      h(EventPreviewPanel, { id: previewId, preview }),
     ),
   ];
 }

@@ -19,7 +19,8 @@ const maxBodyBytes = 64 * 1024;
 const mimeTypes: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon',
-  '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2', '.png': 'image/png', '.json': 'application/json'
+  '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2', '.png': 'image/png',
+  '.json': 'application/json', '.mp3': 'audio/mpeg'
 };
 
 const server = createServer(async (incoming, outgoing) => {
@@ -84,12 +85,33 @@ const server = createServer(async (incoming, outgoing) => {
       return;
     }
     const extension = extname(path);
-    outgoing.writeHead(200, {
+    const isAudio = extension === '.mp3';
+    const headers = {
       'Content-Type': mimeTypes[extension] ?? 'application/octet-stream',
       'Content-Length': metadata.size,
       'Cache-Control': url.pathname.startsWith('/_next/static/') ? 'public, max-age=31536000, immutable' : 'no-store',
-      'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff'
-    }).end(method === 'HEAD' ? undefined : await readFile(path));
+      'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
+      ...(isAudio ? { 'Accept-Ranges': 'bytes' } : {})
+    };
+    const range = isAudio && method === 'GET' && !incoming.headers['if-range']
+      ? incoming.headers.range?.match(/^bytes=(\d*)-(\d*)$/i)
+      : undefined;
+    if (range && (range[1] || range[2])) {
+      const audio = await readFile(path);
+      const size = audio.length;
+      const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+      const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+      if (start > end) {
+        outgoing.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}`, 'Content-Length': 0 }).end();
+        return;
+      }
+      const bytes = audio.subarray(start, end + 1);
+      outgoing.writeHead(206, {
+        ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': bytes.length
+      }).end(bytes);
+      return;
+    }
+    outgoing.writeHead(200, headers).end(method === 'HEAD' ? undefined : await readFile(path));
   } catch (error) {
     const status = error instanceof URIError ? 400 : 500;
     if (!outgoing.headersSent) outgoing.writeHead(status);
