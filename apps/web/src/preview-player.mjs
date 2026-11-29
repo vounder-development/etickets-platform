@@ -1,38 +1,83 @@
-const previewSeconds = 30;
-const audioPath = /^\/audio\/[\w-]+(?:\.[\w-]+)*\.mp3$/u;
-const playbackError = "Previzualizarea audio nu a putut fi redată. Încearcă din nou.";
-
+const clipSeconds = 30;
+const videoIdPattern = /^[a-zA-Z0-9_-]{11}$/u;
+const apiTimeout = 12_000;
+const minimumVisible = 0.500001;
+const status = { ended: 0, playing: 1, paused: 2, buffering: 3 };
+const autoplayBlocked = "Browserul a blocat pornirea automată. Apasă Redare în playerul YouTube.";
+const unavailable = "Videoclipul nu poate fi redat aici. Îl poți deschide pe YouTube.";
+let apiPromise;
 let pauseCurrentPlayer;
 
 function artistKey(name) {
   return typeof name === "string" ? name.trim().normalize("NFD").replace(/\p{Mark}/gu, "").toLowerCase() : "";
 }
 
-function durationFor(track, audio) {
-  const duration = (value) => Number.isFinite(value) && value > 0 ? value : previewSeconds;
-  return Math.min(previewSeconds, duration(track?.durationSeconds), duration(audio?.duration));
+function iframeApi(view, page) {
+  if (view.YT?.Player) return Promise.resolve(view.YT);
+  if (apiPromise) return apiPromise;
+  apiPromise = new Promise((resolve, reject) => {
+    const script = page.createElement("script");
+    const previous = view.onYouTubeIframeAPIReady;
+    const cleanup = () => {
+      view.clearTimeout(timeout);
+      if (view.onYouTubeIframeAPIReady === ready) view.onYouTubeIframeAPIReady = previous;
+    };
+    const fail = () => {
+      cleanup();
+      script.remove();
+      reject(new Error("YouTube IFrame API did not load"));
+    };
+    const ready = () => {
+      if (!view.YT?.Player) return fail();
+      cleanup();
+      resolve(view.YT);
+      previous?.();
+    };
+    const timeout = view.setTimeout(fail, apiTimeout);
+    view.onYouTubeIframeAPIReady = ready;
+    script.src = "https://www.youtube.com/iframe_api";
+    script.async = true;
+    script.addEventListener("error", fail, { once: true });
+    page.head.append(script);
+  }).catch(error => {
+    apiPromise = undefined;
+    throw error;
+  });
+  return apiPromise;
 }
 
-export function createPreviewPlayer(tracks = [], {
-  signal, onChange = () => {}, createAudio = () => new Audio(),
+function iframeSource(track, origin) {
+  const url = new URL(`https://www.youtube-nocookie.com/embed/${track.videoId}`);
+  url.search = new URLSearchParams({
+    origin, enablejsapi: "1", controls: "1", autoplay: "0", playsinline: "1",
+    start: String(track.startSeconds), end: String(track.startSeconds + clipSeconds),
+  }).toString();
+  return url.href;
+}
+
+export function createYoutubePreviewPlayer(tracks = [], {
+  signal, onChange = () => {}, view = globalThis.window, page = globalThis.document,
+  loadApi = () => iframeApi(view, page),
 } = {}) {
   const queue = [];
-  const sources = new Set();
-  const byArtist = new Map();
+  const videoIds = new Set();
   for (const track of tracks) {
-    const key = artistKey(track?.artist);
-    const src = track?.src;
-    if (key && typeof src === "string" && src.trim() === src && audioPath.test(src) && !sources.has(src)) {
-      if (!byArtist.has(key)) byArtist.set(key, track);
-      sources.add(src);
-      queue.push(track);
+    const startSeconds = track?.startSeconds ?? 0;
+    if (artistKey(track?.artist) && typeof track.videoId === "string" && track.videoId.length === 11
+      && videoIdPattern.test(track.videoId) && !videoIds.has(track.videoId)
+      && Number.isSafeInteger(startSeconds) && startSeconds >= 0 && startSeconds <= Number.MAX_SAFE_INTEGER - clipSeconds) {
+      videoIds.add(track.videoId);
+      queue.push({ ...track, startSeconds });
     }
   }
-  const ready = (track) => ({
-    track, playing: false, pending: false, elapsed: 0, duration: track ? durationFor(track) : 0, error: undefined,
-  });
+  function ready(track) {
+    return { track, open: false, playing: false, pending: false, elapsed: 0, duration: track ? clipSeconds : 0, error: undefined };
+  }
+
   let state = ready(queue[0]);
+  let mount;
   let session;
+  let requested = false;
   let disposed = false;
 
   function update(patch) {
@@ -41,142 +86,250 @@ export function createPreviewPlayer(tracks = [], {
     onChange(state);
   }
 
-  function elapsedAt(audio, duration = state.duration) {
-    return Number.isFinite(audio.currentTime) ? Math.max(0, Math.min(audio.currentTime, duration)) : 0;
+  function claim() {
+    if (pauseCurrentPlayer !== pause) pauseCurrentPlayer?.();
+    pauseCurrentPlayer = pause;
   }
 
   function relinquish() {
     if (pauseCurrentPlayer === pause) pauseCurrentPlayer = undefined;
   }
 
-  function finish(current, error, rewind = false) {
-    current.wantsPlayback = false;
-    current.attempt++;
-    current.audio.pause();
-    if (rewind) current.audio.currentTime = 0;
-    relinquish();
-    update({ playing: false, pending: false, elapsed: elapsedAt(current.audio), error });
+  function visible(current) {
+    if (!current?.intersects || page.visibilityState !== "visible" || !current.frame.isConnected) return false;
+    const { width, height, left, right, top, bottom } = current.frame.getBoundingClientRect();
+    const visibleWidth = Math.max(0, Math.min(right, view.innerWidth) - Math.max(left, 0));
+    const visibleHeight = Math.max(0, Math.min(bottom, view.innerHeight) - Math.max(top, 0));
+    return width >= 200 && height >= 200 && visibleWidth * visibleHeight > width * height / 2
+      && (!current.frame.checkVisibility || current.frame.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
   }
 
-  function pause() {
-    if (session) finish(session, state.error);
+  function clearPlayback(current) {
+    requested = false;
+    relinquish();
+    if (!current) return;
+    view.clearInterval(current.progressTimer);
+    view.clearTimeout(current.playTimer);
+    current.progressTimer = undefined;
+    current.playTimer = undefined;
+    current.issued = false;
   }
 
   function release() {
     const previous = session;
     session = undefined;
-    relinquish();
+    clearPlayback(previous);
     if (!previous) return;
-    previous.listeners.abort();
-    previous.audio.pause();
-    previous.audio.removeAttribute("src");
-    previous.audio.load();
+    view.clearTimeout(previous.readyTimer);
+    previous.observer?.disconnect();
+    previous.player?.destroy();
+    previous.frame.remove();
   }
 
-  function open(track) {
-    const audio = createAudio();
-    const listeners = new AbortController();
-    const current = { audio, listeners, wantsPlayback: false, attempt: 0 };
-    const listen = (name, handler) => audio.addEventListener(name, () => {
-      if (session === current) handler();
-    }, { signal: listeners.signal });
-
-    function syncProgress() {
-      const duration = durationFor(track, audio);
-      if (audio.currentTime >= duration) {
-        finish(current, undefined, true);
-        update({ duration });
-      } else {
-        const elapsed = elapsedAt(audio, duration);
-        if (duration !== state.duration || Math.floor(elapsed) !== Math.floor(state.elapsed)) {
-          update({ duration, elapsed });
-        }
-      }
-    }
-
-    listen("loadedmetadata", syncProgress);
-    listen("durationchange", syncProgress);
-    listen("timeupdate", syncProgress);
-    listen("playing", () => {
-      if (!current.wantsPlayback) audio.pause();
-      else if (!audio.paused) update({ playing: true, pending: false, error: undefined });
-    });
-    listen("waiting", () => {
-      if (current.wantsPlayback && !audio.paused) update({ playing: false, pending: true });
-    });
-    listen("pause", () => {
-      if (current.wantsPlayback && audio.paused) finish(current, undefined);
-    });
-    listen("ended", () => finish(current, undefined, true));
-    listen("error", () => {
-      if (current.wantsPlayback) finish(current, playbackError);
-      else release();
-    });
-    audio.preload = "none";
-    audio.src = track.src;
-    return current;
+  function currentTime(current) {
+    const videoTime = current.player?.getCurrentTime();
+    const fullDuration = current.player?.getDuration();
+    const duration = Number.isFinite(fullDuration) && fullDuration > current.track.startSeconds
+      ? Math.min(clipSeconds, fullDuration - current.track.startSeconds) : state.duration;
+    const elapsed = Number.isFinite(videoTime)
+      ? Math.max(0, Math.min(duration, videoTime - current.track.startSeconds)) : state.elapsed;
+    return { duration, elapsed };
   }
 
-  async function play() {
-    if (disposed || !state.track) return;
-    if (!session || state.error) {
-      release();
-      try {
-        session = open(state.track);
-      } catch {
-        update({ playing: false, pending: false, error: playbackError });
-        return;
-      }
-      update({ elapsed: 0, duration: durationFor(state.track) });
-    }
+  function pause() {
     const current = session;
-    if (pauseCurrentPlayer !== pause) pauseCurrentPlayer?.();
-    pauseCurrentPlayer = pause;
-    current.wantsPlayback = true;
-    const attempt = ++current.attempt;
-    update({ pending: true, error: undefined });
-    try {
-      await current.audio.play();
-      if (session !== current || !current.wantsPlayback) current.audio.pause();
-      else if (current.attempt === attempt && !current.audio.paused) {
-        update({ playing: true, pending: false });
-      }
-    } catch {
-      if (session === current && current.attempt === attempt) finish(current, playbackError);
+    const closePending = state.pending && (!current?.ready || (current.issued && !current.hasPlayed));
+    clearPlayback(current);
+    if (closePending) {
+      release();
+      update({ open: false, playing: false, pending: false });
+      return;
     }
+    if (current?.ready) {
+      update({ ...currentTime(current), playing: false, pending: false });
+      current.player.pauseVideo();
+    } else {
+      update({ playing: false, pending: false });
+    }
+  }
+
+  function endClip(current) {
+    const { duration } = currentTime(current);
+    clearPlayback(current);
+    current.player.pauseVideo();
+    const { videoId, startSeconds } = current.track;
+    current.player.cueVideoById({ videoId, startSeconds, endSeconds: startSeconds + clipSeconds });
+    update({ playing: false, pending: false, elapsed: 0, duration });
+  }
+
+  function progress(current) {
+    if (session !== current) return;
+    if (!visible(current)) return pause();
+    const { duration, elapsed } = currentTime(current);
+    if (elapsed >= duration) return endClip(current);
+    if (duration !== state.duration || Math.floor(elapsed) !== Math.floor(state.elapsed)) update({ duration, elapsed });
+  }
+
+  function blocked(current) {
+    if (session !== current || !requested || !current.issued || state.playing) return;
+    clearPlayback(current);
+    update({ error: autoplayBlocked, pending: false });
+  }
+
+  function playIfVisible(current) {
+    if (session !== current || !requested || !current.ready || current.issued || !visible(current)) return;
+    current.issued = true;
+    current.playTimer = view.setTimeout(() => blocked(current), apiTimeout);
+    current.player.playVideo();
+  }
+
+  function stateChanged(current, event) {
+    if (session !== current || !current.ready) return;
+    switch (event.data) {
+      case status.playing:
+        if (!visible(current)) return pause();
+        claim();
+        requested = true;
+        current.hasPlayed = true;
+        current.issued = true;
+        view.clearTimeout(current.playTimer);
+        view.clearInterval(current.progressTimer);
+        current.progressTimer = view.setInterval(() => progress(current), 250);
+        update({ playing: true, pending: false, error: undefined });
+        progress(current);
+        break;
+      case status.buffering:
+        if (!visible(current)) return pause();
+        if (requested || current.hasPlayed) update({ playing: false, pending: true });
+        break;
+      case status.paused: {
+        const timing = state.playing || requested ? currentTime(current) : {};
+        clearPlayback(current);
+        update({ ...timing, playing: false, pending: false });
+        break;
+      }
+      case status.ended:
+        endClip(current);
+        break;
+    }
+  }
+
+  function openSession() {
+    if (!mount || session || !state.open || !state.track) return;
+    const track = state.track;
+    const frame = page.createElement("iframe");
+    frame.title = `${track.artist} — ${track.title || "YouTube"}`;
+    frame.width = "100%";
+    frame.height = "200";
+    frame.allow = "autoplay; encrypted-media; fullscreen";
+    frame.allowFullscreen = true;
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    frame.src = iframeSource(track, view.location.origin);
+    const current = { frame, track, intersects: false, ready: false, issued: false, hasPlayed: false };
+    session = current;
+    const fail = () => {
+      if (session !== current) return;
+      release();
+      update({ open: false, playing: false, pending: false, error: unavailable });
+    };
+
+    if (!view.IntersectionObserver) return fail();
+    mount.append(frame);
+    current.observer = new view.IntersectionObserver(entries => {
+      if (session !== current) return;
+      current.intersects = entries.some(entry => entry.target === frame && entry.isIntersecting && entry.intersectionRatio >= minimumVisible);
+      if (!visible(current) && (current.issued || state.playing)) pause();
+      else playIfVisible(current);
+    }, { threshold: [0, minimumVisible] });
+    current.observer.observe(frame);
+    current.readyTimer = view.setTimeout(fail, apiTimeout);
+    Promise.resolve().then(loadApi).then(YT => {
+      if (session !== current) return;
+      current.player = new YT.Player(frame, { events: {
+        onReady: ({ target }) => {
+          if (session !== current) return;
+          current.player = target;
+          current.ready = true;
+          view.clearTimeout(current.readyTimer);
+          playIfVisible(current);
+        },
+        onStateChange: event => stateChanged(current, event),
+        onAutoplayBlocked: () => blocked(current),
+        onError: fail,
+      } });
+    }).catch(fail);
+  }
+
+  function attach(element) {
+    if (disposed || mount === element) return;
+    if (mount) {
+      release();
+      update({ playing: false, pending: false });
+    }
+    mount = element;
+    if (mount) openSession();
+  }
+
+  function play() {
+    if (disposed || !state.track || page.visibilityState !== "visible") return;
+    claim();
+    requested = true;
+    update({ open: true, pending: true, error: undefined });
+    openSession();
+    if (session) playIfVisible(session);
   }
 
   function toggle() {
-    return session?.wantsPlayback ? pause() : play();
+    if (state.playing || state.pending) pause();
+    else play();
   }
 
   function selectTrack(track, startPlayback) {
     if (disposed || !track) return;
     if (track === state.track) return startPlayback ? toggle() : undefined;
     release();
-    update(ready(track));
-    if (startPlayback) return play();
+    update({ ...ready(track), open: state.open && startPlayback });
+    if (startPlayback) play();
   }
 
   function select(artist, { play: startPlayback = true } = {}) {
     const key = artistKey(artist);
-    const track = key === artistKey(state.track?.artist) ? state.track : byArtist.get(key);
+    const track = key === artistKey(state.track?.artist) ? state.track : queue.find(item => artistKey(item.artist) === key);
     return selectTrack(track, startPlayback);
   }
 
   function next() {
-    if (queue.length > 1) return selectTrack(queue[(queue.indexOf(state.track) + 1) % queue.length], true);
+    if (queue.length > 1) selectTrack(queue[(queue.indexOf(state.track) + 1) % queue.length], true);
+  }
+
+  function onVisibilityChange() {
+    if (page.visibilityState !== "visible") pause();
+  }
+
+  function onResize() {
+    if (!session) return;
+    if (!visible(session) && (session.issued || state.playing)) pause();
+    else playIfVisible(session);
   }
 
   function dispose() {
     if (disposed) return;
     disposed = true;
     signal?.removeEventListener("abort", dispose);
+    page?.removeEventListener("visibilitychange", onVisibilityChange);
+    view?.removeEventListener("pagehide", pause);
+    view?.removeEventListener("resize", onResize);
     release();
-    state = { ...state, playing: false, pending: false };
+    mount = undefined;
+    state = { ...state, open: false, playing: false, pending: false };
   }
 
   if (signal?.aborted) dispose();
-  else signal?.addEventListener("abort", dispose, { once: true });
-  return { get state() { return state; }, toggle, select, next, pause, dispose };
+  else {
+    signal?.addEventListener("abort", dispose, { once: true });
+    page?.addEventListener("visibilitychange", onVisibilityChange);
+    view?.addEventListener("pagehide", pause);
+    view?.addEventListener("resize", onResize);
+  }
+  return { get state() { return state; }, attach, toggle, select, next, pause, dispose };
 }

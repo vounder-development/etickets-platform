@@ -1,5 +1,5 @@
-import { createElement as h, useEffect, useState } from "react";
-import { createPreviewPlayer } from "./preview-player.mjs";
+import { createElement as h, useCallback, useEffect, useRef, useState } from "react";
+import { createYoutubePreviewPlayer } from "./preview-player.mjs";
 
 const mobileViewport = "(max-width: 767px)";
 const bars = Array.from({ length: 28 }, (_, index) => ({
@@ -20,34 +20,79 @@ export function playbackIcon(playing) {
   );
 }
 
-export function useEventPreview(tracks, mobile) {
-  const [preview, setPreview] = useState(null);
-  useEffect(() => {
-    if (!tracks.length) return;
-    const player = createPreviewPlayer(tracks, { onChange: (state) => setPreview({ player, state }) });
-    const viewport = window.matchMedia(mobileViewport);
-    const pauseWhenHidden = () => { if (viewport.matches !== mobile) player.pause(); };
-    viewport.addEventListener("change", pauseWhenHidden);
-    setPreview({ player, state: player.state });
-    return () => {
-      viewport.removeEventListener("change", pauseWhenHidden);
-      player.dispose();
-    };
-  }, [tracks, mobile]);
-  return preview;
+function revealVideo(slot) {
+  if (!slot) return;
+  const rect = slot.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const top = viewport?.offsetTop ?? 0;
+  const bottom = top + (viewport?.height ?? window.innerHeight);
+  if (rect.top < top || rect.bottom > bottom) slot.scrollIntoView({ behavior: "instant", block: "center" });
 }
 
-export function EventPreviewPanel({ player, state, canSkip }) {
-  const { track, playing, pending, elapsed, duration, error } = state;
+export function useEventPreview(tracks, mobile) {
+  const [preview, setPreview] = useState(null);
+  const surface = useRef(null);
+  const player = preview?.player;
+  const attach = useCallback((slot) => {
+    surface.current = slot;
+    revealVideo(slot);
+    player?.attach(slot);
+  }, [player]);
+
+  useEffect(() => {
+    if (!tracks.length) return;
+    const viewport = window.matchMedia(mobileViewport);
+    let current;
+    function syncViewport() {
+      if (viewport.matches === mobile) {
+        current = createYoutubePreviewPlayer(tracks, { onChange: (state) => setPreview({ player: current, state }) });
+        setPreview({ player: current, state: current.state });
+      } else {
+        current?.dispose();
+        current = undefined;
+        setPreview(null);
+      }
+    }
+    syncViewport();
+    viewport.addEventListener("change", syncViewport);
+    return () => {
+      viewport.removeEventListener("change", syncViewport);
+      current?.dispose();
+    };
+  }, [tracks, mobile]);
+
+  if (!preview) return null;
+  const { state } = preview;
+  const active = state.playing || state.pending;
+  return {
+    state,
+    attach,
+    toggle: () => {
+      if (!active) revealVideo(surface.current);
+      player.toggle();
+    },
+    select: (artist) => {
+      if (!active || state.track?.artist !== artist) revealVideo(surface.current);
+      player.select(artist);
+    },
+    next: () => {
+      revealVideo(surface.current);
+      player.next();
+    },
+  };
+}
+
+export function EventPreviewPanel({ id, preview, canSkip }) {
+  const { state, attach, toggle, next } = preview;
+  const { track, open, playing, pending, elapsed, duration, error } = state;
   if (!track) return null;
   const fraction = duration > 0 ? Math.min(elapsed / duration, 1) : 0;
-  const demo = track.artist === "EPS";
   const artist = track.artist;
   const discLabel = artist.split(" ").slice(0, 2).join(" ");
   const status = playing ? "▶ ACUM" : pending ? "SE ÎNCARCĂ" : "PREGĂTIT";
   const action = playing ? "Pauză" : pending ? "Oprește încărcarea" : `Ascultă ${Math.ceil(duration)} de secunde`;
 
-  return h("aside", { className: "eps-event-preview", "aria-label": "Previzualizare lineup", "data-playing": playing },
+  return h("aside", { id, className: "eps-event-preview", "aria-label": "Previzualizare lineup", "data-playing": playing },
     h("div", { className: "eps-preview-turntable", "aria-hidden": true },
       h("span", { className: "eps-preview-platter" }),
       h("div", { className: "eps-preview-vinyl" },
@@ -63,8 +108,9 @@ export function EventPreviewPanel({ player, state, canSkip }) {
         h("rect", { x: 60, y: 70, width: 12, height: 7, rx: 2, transform: "rotate(-40 66 74)", fill: "#EF233C" }),
       ),
     ),
+    open && h("div", { className: "eps-preview-video", ref: attach }),
     h("div", { className: "eps-preview-track", "aria-live": "polite" },
-      h("span", { className: "eps-preview-state" }, `${status} · ${demo ? "DEMO AUDIO EPS" : artist}`),
+      h("span", { className: "eps-preview-state" }, `${status} · ${artist}`),
       h("span", { className: "eps-preview-title" }, track.title || artist),
     ),
     h("div", { className: "eps-preview-wave", "aria-hidden": true },
@@ -77,14 +123,17 @@ export function EventPreviewPanel({ player, state, canSkip }) {
       h("div", { className: "eps-preview-clock" }, h("span", null, clock(elapsed)), h("span", null, clock(duration))),
     ),
     h("div", { className: "eps-preview-actions" },
-      h("button", { type: "button", className: "eps-preview-toggle", onClick: () => player.toggle() }, action),
-      canSkip && h("button", { type: "button", className: "eps-preview-next", "aria-label": "Următoarea mostră", onClick: () => player.next() },
+      h("button", { type: "button", className: "eps-preview-toggle", onClick: toggle }, action),
+      canSkip && h("button", { type: "button", className: "eps-preview-next", "aria-label": "Următorul artist", onClick: next },
         h("svg", { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.4, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
           h("path", { d: "M5 5l10 7-10 7zM19 5v14" }),
         ),
       ),
     ),
-    demo && h("p", { className: "eps-preview-note" }, "FRAGMENT ORIGINAL EPS"),
     error && h("p", { className: "eps-preview-error", role: "status" }, error),
+    (open || error) && h("a", {
+      className: "eps-preview-watch", href: `https://www.youtube.com/watch?v=${encodeURIComponent(track.videoId)}`,
+      target: "_blank", rel: "noreferrer",
+    }, "Vezi pe YouTube"),
   );
 }

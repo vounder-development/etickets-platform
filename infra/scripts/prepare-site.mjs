@@ -32,12 +32,15 @@ await Promise.all(htmlDocuments.map(async ({ name, parentPath }) => {
     const normalized = code.replace(/\r\n?/g, '\n');
     return `'sha256-${createHash('sha256').update(normalized).digest('base64')}'`;
   }));
+  const eventPage = relative(source, parentPath) === 'event' && name === 'index.html';
+  const playerScripts = eventPage ? ['https://www.youtube.com/iframe_api', 'https://www.youtube.com/s/player/'] : [];
   const policy = [
     "default-src 'self'",
-    ["script-src 'self'", ...hashes].join(' '),
+    ["script-src 'self'", ...hashes, ...playerScripts].join(' '),
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data:",
+    ...(eventPage ? ['frame-src https://www.youtube-nocookie.com/embed/'] : []),
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
