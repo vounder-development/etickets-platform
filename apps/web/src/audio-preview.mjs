@@ -1,10 +1,10 @@
-import approvedPreviews from "../../../catalog/audio-previews.json" with { type: "json" };
+import curatedPreviews from "../../../catalog/youtube-previews.json" with { type: "json" };
 
 function artistKey(artist) {
   return artist.trim().normalize("NFD").replace(/\p{Mark}/gu, "").toLowerCase();
 }
 
-const previews = new Map(Object.entries(approvedPreviews).map(([artist, preview]) => [artistKey(artist), preview]));
+const previews = new Map(Object.entries(curatedPreviews).map(([artist, preview]) => [artistKey(artist), preview]));
 
 export function eventPreviewTracks(event) {
   const artists = new Set([...event.lineup, ...event.schedule.map(({ artist }) => artist)]);

@@ -45,10 +45,8 @@ function programmeArtists(event, slots, includeUnscheduled, preview, previewId) 
           canPlay && h("button", {
             type: "button", "aria-controls": previewId, "aria-pressed": playing || pending,
             "aria-label": pending ? `Oprește încărcarea pentru ${name}` : playing ? `Pauză pentru ${name}` : `Ascultă ${name}`,
-            onClick: (event) => {
-              if (!playing && !pending) {
-                event.currentTarget.ownerDocument.getElementById(previewId)?.scrollIntoView({ behavior: "instant", block: "nearest" });
-              }
+            onClick: () => {
+              if (!playing && !pending) preview.reveal();
               preview.player.select(name);
             },
           }, playbackIcon(playing || pending)),

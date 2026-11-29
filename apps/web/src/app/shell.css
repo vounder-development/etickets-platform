@@ -440,7 +440,7 @@ body {
   gap: 14px;
 }
 
-.eps-programme-act button, .eps-preview-next {
+.eps-programme-act button, .eps-preview-next, .eps-preview-close {
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -519,6 +519,23 @@ a.eps-programme-link {
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: 20px;
+  background: #111217;
+}
+
+.eps-preview-media {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.eps-preview-video, .eps-preview-video iframe {
+  display: block;
+  flex: none;
+  width: 200px;
+  height: 200px;
+  border: 0;
   background: #111217;
 }
 

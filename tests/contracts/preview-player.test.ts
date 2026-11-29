@@ -1,237 +1,318 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createPreviewPlayer } from '../../apps/web/src/preview-player.mjs';
+import { setImmediate } from 'node:timers/promises';
+import { createYoutubePreviewPlayer } from '../../apps/web/src/preview-player.mjs';
 
-class AudioStub extends EventTarget {
-  paused = true;
-  duration = Number.NaN;
-  currentTime = 0;
-  preload = '';
+const tracks = [
+  { artist: 'Artist A', title: 'Piesa A', videoId: 'ABCDEFGHIJK', startSeconds: 60 },
+  { artist: 'Artist B', title: 'Piesa B', videoId: 'ZYXWVUTSRQP' },
+];
+
+class Frame {
+  isConnected = false;
   src = '';
-  released = false;
-  playCalls = 0;
-  start?: () => Promise<void>;
+  allow = '';
+  width = '';
+  height = '';
+  referrerPolicy = '';
+  bounds = { width: 200, height: 200, left: 0, right: 200, top: 0, bottom: 200 };
 
-  mediaEvent(name: string) {
-    this.dispatchEvent(new Event(name));
+  getBoundingClientRect() {
+    return this.bounds;
   }
 
-  play() {
-    this.playCalls++;
-    if (this.start) return this.start();
-    this.paused = false;
-    this.mediaEvent('playing');
-    return Promise.resolve();
-  }
-
-  pause() {
-    if (this.paused) return;
-    this.paused = true;
-    this.mediaEvent('pause');
-  }
-
-  removeAttribute(name: string) {
-    assert.equal(name, 'src');
-    this.src = '';
-  }
-
-  load() {
-    this.released = true;
+  remove() {
+    this.isConnected = false;
   }
 }
 
-const tracks = [
-  { artist: 'Artist A', title: 'Prima mostră', src: '/audio/artist-first.mp3' },
-  { artist: 'Artist A', title: 'A doua mostră', src: '/audio/artist-second.mp3' },
-];
+type ObserverCallback = (entries: { target: Frame; isIntersecting: boolean; intersectionRatio: number }[]) => void;
+type YoutubeEvents = {
+  onReady(event: { target: YoutubePlayer }): void;
+  onStateChange(event: { data: number }): void;
+  onAutoplayBlocked(): void;
+  onError(event: { data: number }): void;
+};
 
-test('loads only from a control action, advances by unique source and tracks measured progress', async t => {
-  const audio: AudioStub[] = [];
-  const player = createPreviewPlayer(tracks, { createAudio() {
-    const instance = new AudioStub();
-    audio.push(instance);
-    return instance;
-  } });
-  t.after(() => player.dispose());
-  assert.equal(player.state.track, tracks[0]);
-  assert.equal(player.state.playing, false);
-  assert.deepEqual(audio, []);
+class YoutubePlayer {
+  plays = 0;
+  destroyed = false;
+  current: number;
+  duration = 240;
+  readonly frame: Frame;
+  readonly events: YoutubeEvents;
 
-  await player.toggle();
-  assert.equal(audio[0]?.src, '/audio/artist-first.mp3');
-  assert.equal(audio[0]?.preload, 'none');
-  assert.equal(player.state.playing, true);
-  const first = audio[0]!;
-  first.duration = 21;
-  first.currentTime = 5;
-  first.mediaEvent('loadedmetadata');
-  assert.equal(player.state.duration, 21);
-  assert.equal(player.state.elapsed, 5);
-  await player.toggle();
-  assert.equal(player.state.playing, false);
-  assert.equal(player.state.elapsed, 5);
-  await player.toggle();
-  assert.equal(audio.length, 1);
-  assert.equal(player.state.elapsed, 5);
+  constructor(frame: Frame, { events }: { events: YoutubeEvents }) {
+    this.frame = frame;
+    this.events = events;
+    this.current = Number(new URL(frame.src).searchParams.get('start'));
+  }
 
-  await player.next();
-  assert.equal(first.paused, true);
-  assert.equal(first.released, true);
-  assert.equal(player.state.track, tracks[1]);
-  assert.equal(player.state.elapsed, 0);
-  assert.equal(player.state.playing, true);
-  const second = audio[1]!;
-  second.duration = 30.04;
-  second.currentTime = 30;
-  second.mediaEvent('timeupdate');
-  assert.equal(second.paused, true);
-  assert.equal(player.state.playing, false);
-  assert.equal(player.state.duration, 30);
-  assert.equal(player.state.elapsed, 0);
-  await player.next();
-  assert.equal(player.state.track, tracks[0]);
-});
+  playVideo() { this.plays++; }
+  getCurrentTime() { return this.current; }
+  getDuration() { return this.duration; }
+  destroy() { this.destroyed = true; this.frame.remove(); }
+  ready() { this.events.onReady({ target: this }); }
+  emit(data: number) { this.events.onStateChange({ data }); }
+}
 
-test('a new player interrupts loading on the old one and cancellation keeps later events from playing audio', async t => {
-  const firstAudio = new AudioStub();
-  const secondAudio = new AudioStub();
-  const inFlight = Promise.withResolvers<void>();
-  firstAudio.start = () => inFlight.promise;
-  const first = createPreviewPlayer(tracks, { createAudio: () => firstAudio });
-  const second = createPreviewPlayer(tracks, { createAudio: () => secondAudio });
-  t.after(() => { first.dispose(); second.dispose(); });
-  const oldPlay = first.toggle();
-  assert.equal(first.state.pending, true);
-  await second.toggle();
-  assert.equal(second.state.playing, true);
-  assert.equal(first.state.pending, false);
-  firstAudio.paused = false;
-  firstAudio.mediaEvent('playing');
-  inFlight.resolve();
-  await oldPlay;
-  assert.equal(firstAudio.paused, true);
-  assert.equal(first.state.playing, false);
-  assert.equal(first.state.error, undefined);
+function fixture() {
+  const players: YoutubePlayer[] = [];
+  const frames: Frame[] = [];
+  const timers = new Map<number, () => void>();
+  const intervals = new Map<number, () => void>();
+  let timerId = 0;
+  let intersection: ObserverCallback | undefined;
+  let observedFrame: Frame | undefined;
+  let loads = 0;
 
-  secondAudio.mediaEvent('waiting');
-  assert.equal(second.state.pending, true);
-  await second.toggle();
-  assert.equal(secondAudio.paused, true);
-  assert.equal(second.state.pending, false);
-  assert.equal(second.state.playing, false);
-});
-
-test('browser errors can retry, and abort prevents stale updates and unloads the media', async () => {
-  const failed = new AudioStub();
-  failed.start = async () => { throw new Error('Unsupported media'); };
-  const replacement = new AudioStub();
-  const queue = [failed, replacement];
-  const abort = new AbortController();
-  let updates = 0;
-  const player = createPreviewPlayer(tracks, {
-    signal: abort.signal, createAudio: () => queue.shift()!, onChange: () => { updates++; },
+  const page = Object.assign(new EventTarget(), {
+    visibilityState: 'visible',
+    createElement(tag: string) {
+      assert.equal(tag, 'iframe');
+      const frame = new Frame();
+      frames.push(frame);
+      return frame;
+    },
   });
-  await player.toggle();
-  assert.equal(player.state.playing, false);
-  assert.match(player.state.error ?? '', /nu a putut fi redată/);
-  assert.equal(player.state.pending, false);
-  await player.toggle();
-  assert.equal(failed.released, true);
-  assert.equal(player.state.error, undefined);
-  assert.equal(player.state.playing, true);
-  abort.abort();
-  const count = updates;
-  replacement.mediaEvent('error');
-  await player.toggle();
-  assert.equal(replacement.released, true);
-  assert.equal(replacement.paused, true);
-  assert.equal(player.state.playing, false);
-  assert.equal(updates, count);
-});
+  const view = Object.assign(new EventTarget(), {
+    location: { origin: 'https://eps.test' },
+    innerWidth: 1000,
+    innerHeight: 1000,
+    setTimeout(callback: () => void) { timers.set(++timerId, callback); return timerId; },
+    clearTimeout(id: number) { timers.delete(id); },
+    setInterval(callback: () => void) { intervals.set(++timerId, callback); return timerId; },
+    clearInterval(id: number) { intervals.delete(id); },
+    IntersectionObserver: class {
+      constructor(callback: ObserverCallback) { intersection = callback; }
+      observe(frame: Frame) { observedFrame = frame; }
+      disconnect() {}
+    },
+  });
+  const mount = { append(frame: Frame) { frame.isConnected = true; } };
+  const player = createYoutubePreviewPlayer(tracks, {
+    view, page,
+    async loadApi() {
+      loads++;
+      return { Player: class extends YoutubePlayer {
+        constructor(frame: Frame, options: { events: YoutubeEvents }) {
+          super(frame, options);
+          players.push(this);
+        }
+      } };
+    },
+  });
+  return {
+    player, view, page, frames, players, mount,
+    get loads() { return loads; },
+    intersection(ratio: number) {
+      assert.ok(observedFrame && intersection);
+      intersection([{ target: observedFrame, isIntersecting: ratio > 0, intersectionRatio: ratio }]);
+    },
+    progress() { for (const callback of [...intervals.values()]) callback(); },
+  };
+}
 
-test('ignores sources outside the static preview path and can select an artist without starting', async t => {
-  const invalid = [
-    { artist: 'Invalid', src: '//sound.example.invalid/tracks.mp3' },
-    { artist: 'External', src: 'https://sound.example.invalid/audio/tracks.mp3' },
-    { artist: 'Wrong file', src: '/audio/folder/blocked.mp3' },
-    { artist: 'Wrong path', src: '/assets/tracks.mp3' },
-    { artist: 'Invalid offset', src: '/audio/blocked.mp3', startSeconds: -1 },
-  ];
-  const valid = { artist: 'Țară', src: '/audio/tracks.mp3' };
-  const loaded = new AudioStub();
-  const player = createPreviewPlayer([...invalid, ...tracks, valid], { createAudio: () => loaded });
+test('loads a visible 200px iframe only on request and resumes from relative playback time up to the original clip end', async t => {
+  const app = fixture();
+  const { player } = app;
   t.after(() => player.dispose());
-  assert.ok(invalid.every(track => !player.hasTrack(track.artist)));
-  assert.equal(player.hasTrack('tara'), true);
+  assert.equal(player.state.open, false);
+  assert.equal(player.state.track?.title, tracks[0]?.title);
+  assert.equal(player.hasTrack('artist a'), true);
+  assert.equal(player.hasTrack('Unknown'), false);
   assert.equal(player.canSkip, true);
-  await player.select('Invalid');
-  assert.equal(player.state.track, tracks[0]);
-  await player.select('tara', { play: false });
-  assert.equal(player.state.track, valid);
+  assert.equal(app.loads, 0);
+  assert.deepEqual(app.frames, []);
+
+  player.toggle();
+  assert.equal(player.state.open, true);
+  assert.equal(player.state.pending, true);
+  assert.equal(app.loads, 0);
+  player.attach(app.mount);
+  await setImmediate();
+  assert.equal(app.loads, 1);
+  const frame = app.frames[0]!;
+  const native = app.players[0]!;
+  const url = new URL(frame.src);
+  assert.equal(url.origin, 'https://www.youtube-nocookie.com');
+  assert.equal(url.pathname, '/embed/ABCDEFGHIJK');
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    origin: 'https://eps.test', enablejsapi: '1', controls: '1', autoplay: '0', playsinline: '1', start: '60', end: '90',
+  });
+  assert.equal(frame.width, '200');
+  assert.equal(frame.height, '200');
+  assert.equal(frame.referrerPolicy, 'strict-origin-when-cross-origin');
+  assert.match(frame.allow, /autoplay/);
+
+  native.ready();
+  app.intersection(.5);
+  assert.equal(native.plays, 0);
+  app.intersection(.75);
+  assert.equal(native.plays, 1);
   assert.equal(player.state.playing, false);
-  assert.equal(loaded.src, '');
-  await player.toggle();
-  assert.equal(loaded.src, valid.src);
-});
-
-test('the first click starts playback at the configured offset and measures a 30-second excerpt', async t => {
-  const audio = new AudioStub();
-  const selected = { artist: 'Artist B', title: 'Piesa B', src: '/audio/artist-b.mp3', startSeconds: 42.5 };
-  const player = createPreviewPlayer([selected], { createAudio: () => audio });
-  t.after(() => player.dispose());
-
-  const play = player.select('Artist B');
-  assert.equal(audio.playCalls, 1);
-  assert.equal(audio.currentTime, 42.5);
-  await play;
+  native.emit(2);
+  assert.equal(player.state.open, true);
+  assert.equal(player.state.pending, true);
+  native.emit(3);
+  assert.equal(player.state.pending, true);
+  native.emit(1);
   assert.equal(player.state.playing, true);
-  assert.equal(player.canSkip, false);
-  audio.currentTime = 0;
-  audio.duration = 120;
-  audio.mediaEvent('loadedmetadata');
-  assert.equal(audio.currentTime, 42.5);
-  assert.equal(player.state.elapsed, 0);
-  assert.equal(player.state.duration, 30);
+  native.current = 69.6;
+  app.progress();
+  assert.equal(player.state.elapsed, 69.6 - 60);
+  player.toggle();
+  assert.equal(player.state.open, false);
+  assert.equal(player.state.playing, false);
+  assert.equal(player.state.elapsed, 69.6 - 60);
+  assert.equal(native.destroyed, true);
+  assert.equal(frame.isConnected, false);
+  native.emit(1);
+  assert.equal(player.state.open, false);
+  player.attach(null);
 
-  audio.currentTime = 55;
-  audio.mediaEvent('timeupdate');
-  assert.equal(player.state.elapsed, 12.5);
-  player.pause();
-  assert.equal(player.state.elapsed, 12.5);
-  await player.toggle();
-  assert.equal(audio.currentTime, 55);
-  audio.currentTime = 72.5;
-  audio.mediaEvent('timeupdate');
+  player.toggle();
+  player.attach(app.mount);
+  await setImmediate();
+  const resumed = app.players[1]!;
+  const resumedUrl = new URL(resumed.frame.src);
+  assert.equal(resumedUrl.searchParams.get('start'), '69');
+  assert.equal(resumedUrl.searchParams.get('end'), '90');
+  resumed.ready();
+  app.intersection(1);
+  assert.equal(resumed.plays, 1);
+  resumed.emit(1);
+  resumed.current = 90;
+  app.progress();
+  assert.equal(resumed.destroyed, true);
+  assert.equal(player.state.open, false);
   assert.equal(player.state.playing, false);
   assert.equal(player.state.elapsed, 0);
-  assert.equal(audio.currentTime, 42.5);
-
-  audio.duration = 60;
-  audio.mediaEvent('durationchange');
-  assert.equal(player.state.duration, 17.5);
 });
 
-test('pauses hidden pages and pagehide without automatically replaying', async t => {
-  const audio = new AudioStub();
-  const page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
-  const view = new EventTarget();
-  const player = createPreviewPlayer(tracks, { createAudio: () => audio, page, view });
+test('closes the frame on scroll, tab hiding or resize, and waits for a new user action before playback', async t => {
+  const app = fixture();
+  const { player } = app;
   t.after(() => player.dispose());
-
-  await player.toggle();
-  audio.currentTime = 5;
-  page.visibilityState = 'hidden';
-  page.dispatchEvent(new Event('visibilitychange'));
-  assert.equal(audio.paused, true);
-  assert.equal(player.state.elapsed, 5);
-  await player.toggle();
-  assert.equal(audio.playCalls, 1);
-  page.visibilityState = 'visible';
-  page.dispatchEvent(new Event('visibilitychange'));
-  assert.equal(audio.playCalls, 1);
-  await player.toggle();
-  assert.equal(audio.playCalls, 2);
-  view.dispatchEvent(new Event('pagehide'));
-  assert.equal(audio.paused, true);
+  player.toggle();
+  player.attach(app.mount);
+  await setImmediate();
+  const native = app.players[0]!;
+  native.ready();
+  app.intersection(1);
+  native.emit(1);
+  assert.equal(player.state.playing, true);
+  native.current = 63;
+  app.intersection(.1);
+  assert.equal(native.destroyed, true);
+  assert.equal(player.state.open, false);
   assert.equal(player.state.playing, false);
+  assert.equal(player.state.elapsed, 3);
+  app.intersection(1);
+  assert.equal(native.plays, 1);
+
+  player.toggle();
+  await setImmediate();
+  const resumed = app.players[1]!;
+  resumed.ready();
+  app.intersection(1);
+  resumed.emit(1);
+  app.page.visibilityState = 'hidden';
+  app.page.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(resumed.destroyed, true);
+  assert.equal(player.state.open, false);
+  assert.equal(player.state.playing, false);
+  app.page.visibilityState = 'visible';
+  app.page.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(resumed.plays, 1);
+
+  player.toggle();
+  await setImmediate();
+  const resized = app.players[2]!;
+  resized.ready();
+  app.intersection(1);
+  resized.emit(1);
+  resized.frame.bounds.width = 199;
+  resized.frame.bounds.right = 199;
+  app.view.dispatchEvent(new Event('resize'));
+  assert.equal(resized.destroyed, true);
+  assert.equal(player.state.open, false);
+  assert.equal(player.state.playing, false);
+});
+
+test('handles autoplay blocking through native play and tears down errors, switches and pending playback', async t => {
+  const app = fixture();
+  const { player } = app;
+  t.after(() => player.dispose());
+  player.toggle();
+  player.attach(app.mount);
+  await setImmediate();
+  const first = app.players[0]!;
+  first.ready();
+  app.intersection(1);
+  first.events.onAutoplayBlocked();
+  assert.equal(player.state.open, true);
+  assert.equal(player.state.pending, false);
+  assert.match(player.state.error ?? '', /Apasă Redare în playerul video/);
+  first.emit(1);
+  assert.equal(player.state.playing, true);
+  assert.equal(player.state.error, undefined);
+  first.current = 65;
+  first.emit(2);
+  assert.equal(first.destroyed, true);
+  assert.equal(player.state.open, false);
+  assert.equal(player.state.elapsed, 5);
+
+  player.next();
+  await setImmediate();
+  const second = app.players[1]!;
+  assert.equal(first.destroyed, true);
+  assert.equal(player.state.track?.title, tracks[1]?.title);
+  assert.equal(player.state.playing, false);
+  first.emit(1);
+  assert.equal(player.state.playing, false);
+  second.ready();
+  app.intersection(1);
+  assert.equal(new URL(second.frame.src).searchParams.get('start'), '0');
+  second.duration = 18;
+  second.emit(1);
+  assert.equal(player.state.duration, 18);
+  second.events.onError({ data: 150 });
+  assert.equal(second.destroyed, true);
+  assert.equal(player.state.open, false);
+  assert.equal(player.state.error, 'Previzualizarea nu este disponibilă.');
+
+  player.toggle();
+  await setImmediate();
+  const last = app.players[2]!;
+  player.toggle();
+  assert.equal(last.destroyed, true);
+  last.ready();
+  assert.equal(last.plays, 0);
+  assert.equal(player.state.open, false);
+});
+
+test('leaves only one active player across separate surfaces', async t => {
+  const first = fixture();
+  const second = fixture();
+  t.after(() => { first.player.dispose(); second.player.dispose(); });
+  first.player.toggle();
+  first.player.attach(first.mount);
+  await setImmediate();
+  first.players[0]!.ready();
+  first.intersection(1);
+  first.players[0]!.emit(1);
+  assert.equal(first.player.state.playing, true);
+  second.player.toggle();
+  assert.equal(first.player.state.playing, false);
+  assert.equal(first.player.state.open, false);
+  assert.equal(first.players[0]!.destroyed, true);
+  second.player.attach(second.mount);
+  await setImmediate();
+  second.players[0]!.ready();
+  second.intersection(1);
+  second.players[0]!.emit(1);
+  assert.equal(second.player.state.playing, true);
+  second.player.dispose();
+  assert.equal(second.players[0]!.destroyed, true);
 });
