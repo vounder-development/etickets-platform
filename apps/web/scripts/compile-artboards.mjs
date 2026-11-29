@@ -49,11 +49,25 @@ function expression(value, aliases) {
   return parts.join(" + ");
 }
 
-function compileNode(node, aliases, frame = false) {
+function compileText(value, aliases) {
+  const matches = Array.from(value.matchAll(binding));
+  if (!matches.length) return js(value);
+  const parts = [];
+  let offset = 0;
+  for (const match of matches) {
+    if (offset < match.index) parts.push(js(value.slice(offset, match.index)));
+    parts.push(`h("span", { className: "sc-interp" }, ${readBinding(match[1], aliases)})`);
+    offset = match.index + match[0].length;
+  }
+  if (offset < value.length) parts.push(js(value.slice(offset)));
+  return `fragment(${parts.join(", ")})`;
+}
+
+function compileNode(node, aliases, interpolateText, frame = false) {
   if (node.nodeName === "#comment" || node.tagName === "helmet") return null;
-  if (node.nodeName === "#text") return expression(node.value, aliases);
+  if (node.nodeName === "#text") return interpolateText ? compileText(node.value, aliases) : expression(node.value, aliases);
   const attrs = Object.fromEntries(node.attrs.map(({ name, value }) => [name, value]));
-  const children = () => node.childNodes.map((child) => compileNode(child, aliases)).filter(Boolean);
+  const children = () => node.childNodes.map((child) => compileNode(child, aliases, interpolateText)).filter(Boolean);
   if (node.tagName === "sc-if") {
     const condition = expression(attrs.value, aliases);
     return `(${condition} ? fragment(${children().join(", ")}) : null)`;
@@ -61,7 +75,7 @@ function compileNode(node, aliases, frame = false) {
   if (node.tagName === "sc-for") {
     const items = expression(attrs.list, aliases);
     const scoped = new Set([...aliases, attrs.as]);
-    const elements = node.childNodes.map((child) => compileNode(child, scoped)).filter(Boolean);
+    const elements = node.childNodes.map((child) => compileNode(child, scoped, interpolateText)).filter(Boolean);
     return `(${items} ?? []).map((${attrs.as}, index) => h(Fragment, { key: ${attrs.as}?.key ?? index }, ${elements.join(", ")}))`;
   }
 
@@ -108,8 +122,10 @@ async function compile(name, index) {
     Object.entries(rawProps).filter(([key, metadata]) => !key.startsWith("$") && "default" in metadata)
       .map(([key, metadata]) => [key, metadata.default]),
   );
+  // These references use interpolation spans for the spacing inside buttons and links.
+  const interpolateText = name === "V2-Catalog" || name === "V2-Checkout";
   const template = frame.childNodes.filter((node) => node.tagName && node.tagName !== "helmet")
-    .map((node) => compileNode(node, new Set(), true)).join(",\n    ");
+    .map((node) => compileNode(node, new Set(), interpolateText, true)).join(",\n    ");
   const logic = script?.childNodes.map((node) => node.value).join("") || "class Component extends DCLogic {}";
   const component = `Artboard${index}`;
 
