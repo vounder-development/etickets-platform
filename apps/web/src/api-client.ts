@@ -4,6 +4,22 @@ type MutationOptions = Parameters<typeof mutate>[2];
 const itemPath = (collection: "orders" | "reservations" | "tickets", id: string) =>
   `/${collection}/${encodeURIComponent(id)}`;
 
+export const publicApi = {
+  events(query: URLSearchParams, signal: AbortSignal) {
+    return request<ApiResult<"events">>(`/events${query.size ? "?" + query : ""}`, signal);
+  },
+  event(slug: string, signal: AbortSignal) {
+    return request<ApiResult<"event">>(`/events/${encodeURIComponent(slug)}`, signal);
+  },
+  recommendations(payload: ApiBody<"recommend">, signal: AbortSignal) {
+    return request<ApiResult<"recommend">>("/discovery/recommendations", signal, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  },
+};
+
 export const commerceApi = {
   reserve(payload: ApiBody<"reserve">, options: MutationOptions) {
     return mutate<ApiResult<"reserve">>("/reservations", payload, options);

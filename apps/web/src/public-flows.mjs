@@ -1,10 +1,11 @@
 import { createElement as h, cloneElement, Children } from "react";
-import { ApiError, mutate, request, resourceLink } from "./api";
-import { eventHref, eventPath, imageIn, money, plainText, presentDate, report, value } from "./view-data.mjs";
+import { ApiError, resourceLink } from "./api";
+import { publicApi } from "./api-client";
+import { accessLabels, availableOffers, eventCard, eventDates, eventPlace, eventPrice, eventStatus, formatEventDate, typeLabels } from "./catalog-view";
+import { homepageElement, homepageValues } from "./homepage.mjs";
+import { eventHref, imageIn, money, plainText, presentDate, report, value } from "./view-data.mjs";
 
 const typeByIndex = [undefined, "FESTIVAL", "CONCERT", "SHOW", "SPORT", "EXPERIENCE"];
-const typeLabels = { FESTIVAL: "FESTIVAL", CONCERT: "CONCERT", SHOW: "SPECTACOL", SPORT: "SPORT", EXPERIENCE: "EXPERIENȚĂ" };
-const saleLabels = { OPEN: "În vânzare", QUEUED: "În vânzare", PAUSED: "În pauză", SCHEDULED: "În curând", SOLD_OUT: "Epuizat", CLOSED: "Vânzare închisă" };
 const days = { "Decembrie 2026": ["2026-12-01", "2026-12-31"], "Vara 2027": ["2027-06-01", "2027-08-31"] };
 const fileToEvent = new Map(Object.entries({
   "491dc3782d106f753a814e6a65bbd5f6.webp": "livada-de-visini",
@@ -26,12 +27,12 @@ async function loadCatalog(board, query, append = false) {
   const requestNumber = (board.catalogRequest ?? 0) + 1;
   board.catalogRequest = requestNumber;
   try {
-    const result = await request(`/events${query.size ? "?" + query : ""}`, board.abort.signal);
+    const result = await publicApi.events(query, board.abort.signal);
     if (requestNumber !== board.catalogRequest) return;
     const items = append ? [...board.resources.items, ...result.items] : result.items;
-    board.updateResources({ items, nextCursor: result.nextCursor, error: undefined });
+    board.updateResources({ items, nextCursor: result.nextCursor, appliedQuery: query, error: undefined });
   } catch (error) {
-    if (query.size) report(board, error);
+    if (requestNumber === board.catalogRequest && query.size && board.props.route !== "") report(board, error);
   }
 }
 
@@ -52,6 +53,7 @@ function searchCatalog(board, type) {
 export function mountPublic(board) {
   const route = board.props.route;
   const query = catalogQuery();
+  if (route === "") void loadCatalog(board, new URLSearchParams({ limit: "5" }));
   if (route === "evenimente") {
     const type = query.get("type");
     const designTypes = ["all", "festivaluri", "concerte", "teatru", "sport", "altele"];
@@ -62,94 +64,90 @@ export function mountPublic(board) {
 
   if (route === "event") {
     const slug = query.get("slug") ?? "tideline";
-    request(eventPath(slug), board.abort.signal)
+    publicApi.event(slug, board.abort.signal)
       .then((event) => {
-        if (event.offers.length && !event.offers.some(({ offerId }) => offerId === board.state.offer)) {
-          const offer = event.offers[0];
-          board.setState({ offer: offer.offerId, qty: 1 });
-        }
-        board.updateResources({ event });
+        if (board.abort.signal.aborted) return;
+        const available = availableOffers(event);
+        const preferred = available.find(({ offerId }) => offerId === board.state.offer);
+        const selected = preferred ?? available[0];
+        document.title = `${event.name} · EPS`;
+        board.updateResources({
+          event,
+          selectedOfferId: selected?.offerId,
+          quantity: preferred ? Math.min(board.state.qty, preferred.maxQuantity, preferred.availability) : 1,
+        });
       })
       .catch((error) => {
-        if (error instanceof ApiError && error.status === 404 && slug !== "tideline") report(board, error, true);
+        const missing = error instanceof ApiError && error.status === 404 && error.code === "NOT_FOUND";
+        if (missing || slug !== "tideline") report(board, error, true);
       });
   }
 }
 
 function catalogValues(board, values) {
   if (!values.events) return values;
-  const items = board.resources.items;
-  const overrides = {
-    types: values.types.map((type, index) => ({
-      ...type,
-      pick: () => { type.pick(); searchCatalog(board, typeByIndex[index]); },
-    })),
-    clear: () => { values.clear(); searchCatalog(board); },
-  };
-  if (!items) return { ...values, ...overrides };
-  const reference = new Map(values.events.map((card) => [card.img.slice(1), card]));
-  const events = items.map((item, index) => {
-    const original = reference.get(item.image);
-    const sticker = original?.sticker ?? (["SOLD_OUT", "SCHEDULED"].includes(item.saleState) ? saleLabels[item.saleState] : "");
-    const prices = item.offers.filter(({ availability }) => availability > 0).map(({ unitPriceMinor }) => unitPriceMinor);
+  const { items, nextCursor, appliedQuery } = board.resources;
+  const filteredType = appliedQuery?.get("type");
+  const types = values.types.map((type, index) => {
+    const eventType = typeByIndex[index];
+    const count = !items ? type.count : nextCursor || filteredType && eventType !== filteredType
+      ? undefined : items.filter((event) => !eventType || event.type === eventType).length;
     return {
-      ...original,
-      key: item.eventId,
-      slug: item.slug,
-      img: item.image,
-      poster: original?.poster ?? item.name.toLocaleLowerCase("ro-RO"),
-      titleStyle: original?.titleStyle ?? "position:absolute;inset:16px 18px auto;color:#DFE5EB;font:800 38px/.9 Unbounded,system-ui;text-shadow:0 2px 12px #111217",
-      hasSticker: Boolean(sticker),
-      sticker,
-      meta: original?.meta ?? `${typeLabels[item.type]} · ${presentDate(item.startAt, item.timeZone)}`,
-      name: item.name,
-      place: original?.place ?? (item.city === item.venue ? item.city : `${item.venue}, ${item.city}`),
-      price: prices.length ? `de la ${money(Math.min(...prices))}` : original?.price ?? saleLabels[item.saleState],
-      delay: `animation-delay:${index * 45}ms`,
+      ...type,
+      count,
+      pick: () => { type.pick(); searchCatalog(board, eventType); },
     };
   });
+  const clear = () => { values.clear(); searchCatalog(board); };
+  if (!items) return { ...values, types, clear };
+  const looks = new Map(values.events.map((card) => [card.img.slice(1), card.titleStyle]));
+  const events = items.map((event, index) => eventCard(event, index, looks.get(event.image)));
   return {
     ...values,
-    ...overrides,
+    types,
+    clear,
     events,
-    countLabel: `${events.length} ${events.length === 1 ? "EVENIMENT" : "EVENIMENTE"}`,
+    countLabel: `${events.length}${nextCursor ? "+" : ""} ${events.length === 1 && !nextCursor ? "EVENIMENT" : "EVENIMENTE"}`,
   };
 }
 
 function eventValues(board, values) {
-  const event = board.resources.event;
+  const { event, selectedOfferId, quantity } = board.resources;
   if (!event || !values.offers) return values;
-  const templates = values.offers;
-  const selected = event.offers.find(({ offerId }) => offerId === board.state.offer) ?? event.offers[0];
-  const qty = selected ? Math.min(board.state.qty, selected.maxQuantity, Math.max(1, selected.availability)) : 0;
+  const available = availableOffers(event);
+  const selected = available.find(({ offerId }) => offerId === selectedOfferId);
+  const qty = selected ? Math.min(quantity, selected.maxQuantity, selected.availability) : 0;
+  const active = new Set(available.map(({ offerId }) => offerId));
+  const status = eventStatus(event);
   const offers = event.offers.map((offer) => {
-    const checked = offer.offerId === selected?.offerId;
-    const original = templates.find(({ id }) => id === offer.offerId);
-    const look = templates.find((item) => Boolean(item.checked) === checked) ?? templates[0] ?? {};
+    const checked = offer.offerId === selectedOfferId;
+    const look = values.offers.find((item) => item.checked === checked) ?? values.offers[0];
+    const unavailable = !active.has(offer.offerId);
     return {
       ...look,
       ...offer,
       id: offer.offerId,
-      kind: event.slug === "tideline" ? original?.kind : undefined,
-      benefits: event.slug === "tideline" ? original?.benefits ?? offer.description : offer.description,
-      benefit: event.slug === "tideline" ? original?.benefit ?? offer.description : offer.description,
-      lei: offer.unitPriceMinor / 100,
+      kind: accessLabels[offer.accessType],
+      benefits: offer.description,
+      limit: unavailable ? (status === "În vânzare" ? "Epuizat" : status) : `max. ${offer.maxQuantity} / comandă`,
       price: money(offer.unitPriceMinor),
       checked,
-      pick: () => board.setState({ offer: offer.offerId }),
+      unavailable,
+      pick: () => board.updateResources({
+        selectedOfferId: offer.offerId,
+        quantity: Math.min(quantity, offer.maxQuantity, offer.availability),
+      }),
     };
   });
-  const livePrice = selected?.unitPriceMinor;
-  const refPrice = templates.find(({ id }) => id === selected?.offerId)?.lei;
-  const keepAnimated = event.slug === "tideline" && refPrice * 100 === livePrice && values.qty === qty;
   return {
     ...values,
     offers,
-    qty,
+    qty: selected ? qty : "—",
     qtyKey: `q${qty}`,
-    inc: () => board.setState({ qty: Math.min(selected?.maxQuantity ?? 1, selected?.availability ?? 1, qty + 1) }),
-    dec: () => board.setState({ qty: Math.max(1, qty - 1) }),
-    total: keepAnimated ? values.total : (selected ? money(qty * selected.unitPriceMinor) : "—"),
+    inc: () => selected && board.updateResources({ quantity: Math.min(selected.maxQuantity, selected.availability, qty + 1) }),
+    dec: () => selected && board.updateResources({ quantity: Math.max(1, qty - 1) }),
+    summary: selected ? `${qty} × ${selected.name} · ${money(selected.unitPriceMinor)}` : status,
+    total: selected ? money(qty * selected.unitPriceMinor) : "—",
   };
 }
 
@@ -169,7 +167,7 @@ function sheiiValues(board, values) {
       };
       board.updateResources({ recommending: true, error: undefined });
       try {
-        const recommendations = await mutate("/discovery/recommendations", preferences, { signal: board.abort.signal });
+        const recommendations = await publicApi.recommendations(preferences, board.abort.signal);
         board.updateResources({ recommendations, recommending: false });
         option.pick();
       } catch (error) {
@@ -186,8 +184,8 @@ function sheiiValues(board, values) {
       key: item.eventId,
       ...item,
       img: item.image,
-      short: original?.short ?? item.name.toLocaleLowerCase("ro-RO"),
-      dates: original?.dates ?? presentDate(item.startAt),
+      short: item.name.toLocaleLowerCase("ro-RO"),
+      dates: presentDate(item.startAt),
       place: item.venue,
       why: item.reason,
       offer: item.offerName,
@@ -203,6 +201,7 @@ function sheiiValues(board, values) {
 
 export function publicValues(board, values) {
   switch (board.props.route) {
+    case "": return homepageValues(board, values);
     case "evenimente": return catalogValues(board, values);
     case "event": return eventValues(board, values);
     case "sheii": return sheiiValues(board, values);
@@ -210,44 +209,92 @@ export function publicValues(board, values) {
   }
 }
 
-function eventElement(board, tag, props, children) {
-  const event = board.resources.event;
+const detailCard = {
+  padding: 20,
+  borderRadius: 24,
+  background: "#1A1C23",
+  border: "1px solid #2B2E38",
+};
+const detailGrid = { display: "grid", gap: 12 };
+
+function eventSchedule(event) {
+  if (!event.schedule.length) {
+    return event.lineup.length ? h("p", { key: "artists", style: detailCard }, event.lineup.join(" · ")) : null;
+  }
+  const options = { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
+  return h("ul", { key: "schedule", style: { ...detailGrid, listStyle: "none", padding: 0, margin: 0 } },
+    ...[...event.schedule].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).map((entry, index) =>
+      h("li", { key: index, style: { ...detailCard, display: "flex", flexWrap: "wrap", gap: "6px 20px", justifyContent: "space-between" } },
+        h("strong", null, entry.artist),
+        h("span", null, `${entry.stage} · ${formatEventDate(event, entry.startsAt, options)}`))),
+  );
+}
+
+function eventAccess(event) {
+  const access = [...event.access];
+  if (event.policy.assignmentRequired) access.push("Biletele se asignează pe nume.");
+  if (event.policy.onlineCheckInRequired) access.push("Este necesar check-in-ul online.");
+  return access.map((info, index) => h("p", { key: `access-${index}`, style: { ...detailCard, margin: 0 } }, info));
+}
+
+function eventElement(board, tag, props, scope, children) {
+  const { event, selectedOfferId, quantity } = board.resources;
   if (!event) return { props, children };
+  const selected = availableOffers(event).find(({ offerId }) => offerId === selectedOfferId);
+  const status = eventStatus(event);
+  const text = plainText(children);
   if (props.href === "/queue/") {
-    const offer = event.offers.find(({ offerId }) => offerId === board.state.offer) ?? event.offers[0];
-    if (!offer || !offer.availability || !["OPEN", "QUEUED"].includes(event.saleState)) {
-      return { props: { ...props, href: undefined, "aria-disabled": true }, children: [saleLabels[event.saleState] ?? "Momentan indisponibil"] };
+    if (!selected) {
+      if (board.artboardName === "V2-Mobil-Eveniment") return null;
+      return { tag: "span", props: { style: { ...props.style, background: "transparent", color: "#111217" } }, children: [status] };
     }
     props.href = selectionHref({
       eventId: event.eventId,
       eventSlug: event.slug,
-      offerId: offer.offerId,
-      offerVersion: offer.version,
-      quantity: Math.max(1, Math.min(board.state.qty, offer.maxQuantity, offer.availability)),
+      offerId: selected.offerId,
+      offerVersion: selected.version,
+      quantity: Math.min(quantity, selected.maxQuantity, selected.availability),
     });
   }
-  if (event.slug === "tideline") return { props, children };
-  if (props["aria-labelledby"] === "lu" || props["aria-labelledby"] === "bs") {
-    const lineup = event.lineup.length ? h("p", null, event.lineup.join(" · ")) : null;
-    return { props, children: [h("h2", { id: props["aria-labelledby"] }, props["aria-labelledby"] === "lu" ? "Line-up" : "Acces"), props["aria-labelledby"] === "lu" ? lineup : h("p", null, event.access.join(" "))] };
+  if (tag === "input" && props.type === "radio") props.disabled = scope.o?.unavailable;
+  if (props["data-eps-click"] === "inc") props.disabled = !selected || quantity >= Math.min(selected.maxQuantity, selected.availability);
+  if (props["data-eps-click"] === "dec") props.disabled = !selected || quantity <= 1;
+  if (props.href === "#oferte" && !selected) return null;
+  if (tag === "h1") {
+    const fontSize = board.artboardName === "V2-Mobil-Eveniment" ? "clamp(32px, 10vw, 58px)" : "clamp(48px, 8vw, 150px)";
+    return { props: { ...props, style: { ...props.style, fontSize, overflowWrap: "anywhere" } }, children: [event.name] };
   }
-  if (tag === "h1") return { props: { ...props, style: { ...props.style, fontSize: "clamp(38px, 8vw, 118px)", overflowWrap: "anywhere" } }, children: [event.name] };
   if (tag === "ul" && props["aria-label"] === "Pe scurt") {
     const pills = Children.toArray(children).filter((child) => child?.type === "li");
-    const texts = [typeLabels[event.type], presentDate(event.startAt, event.timeZone), event.venue, saleLabels[event.saleState]];
+    const texts = [typeLabels[event.type], eventDates(event), eventPlace(event), status];
     return { props, children: pills.map((pill, index) => cloneElement(pill, {}, texts[index])) };
   }
-  if (tag === "img" && props.src?.includes("07df1ca")) return { props: { ...props, src: event.image, alt: event.name }, children };
-  if (tag === "figcaption") return { props, children: [event.venue] };
-  const text = plainText(children);
-  if (text === "09—12.07 · VADU") return { props, children: [`${presentDate(event.startAt, event.timeZone)} · ${event.venue}`] };
-  if (text === "DE LA 159 LEI · TAXE INCLUSE") {
-    const min = Math.min(...event.offers.map((offer) => offer.unitPriceMinor));
-    return { props, children: [Number.isFinite(min) ? `DE LA ${money(min).toUpperCase()} · TAXE INCLUSE` : saleLabels[event.saleState]] };
+  if (tag === "img" && board.artboardName.startsWith("V2-")) return { props: { ...props, src: event.image, alt: event.name }, children };
+  if (tag === "figcaption") return { props, children: [eventPlace(event)] };
+  if (!selected && props.id === "mo2") return { props, children: ["bilete"] };
+  if (!selected && text === "TAXE INCLUSE") return null;
+  if (text === "09—12.07 · VADU") return { props, children: [`${eventDates(event)} · ${event.venue}`] };
+  if (text === "DE LA 159 LEI · TAXE INCLUSE") return { props, children: [eventPrice(event).toUpperCase()] };
+  const section = props["aria-labelledby"];
+  if (section === "lu" || section === "bs") {
+    const [heading] = Children.toArray(children).filter((child) => child?.type === "h2");
+    const content = section === "lu" ? [eventSchedule(event)] : eventAccess(event);
+    if (section === "bs" && event.description) content.unshift(h("p", { key: "description" }, event.description));
+    return content.some(Boolean) ? { props, children: [heading, ...content] } : null;
   }
-  if (props.style?.backgroundImage?.includes("07df1ca")) {
-    props.style = { ...props.style, backgroundImage: props.style.backgroundImage.replace(/\.\/assets\/07df1ca[a-f0-9]+\.webp/, event.image) };
+  if (section === "mo2") {
+    const detail = [
+      event.description && h("p", { key: "description" }, event.description),
+      eventSchedule(event),
+      ...eventAccess(event),
+    ];
+    const statusText = !selected
+      ? h("p", { key: "sale-status", role: "status", style: { margin: 0, color: "#B9C1CB" } }, status)
+      : null;
+    return { props, children: [...children, statusText, ...detail] };
   }
+  if (!selected && board.artboardName === "V2-Mobil-Eveniment" &&
+      tag === "div" && props.style?.position === "absolute" && props.style?.bottom?.startsWith("calc(10px")) return null;
   return { props, children };
 }
 
@@ -257,7 +304,12 @@ export function selectionHref({ eventId, eventSlug, offerId, offerVersion, quant
 
 export function publicElement(board, tag, props, scope, children) {
   const route = board.props.route;
-  if (route === "event") return eventElement(board, tag, props, children);
+  if (route === "event") return eventElement(board, tag, props, scope, children);
+  if (route === "") {
+    const view = homepageElement(board, tag, props, children);
+    if (!view) return null;
+    ({ props, children } = view);
+  }
   if (props.href === "/event/") {
     const image = scope.e?.img ?? scope.r?.img ?? imageIn(children);
     const slug = scope.e?.slug ?? scope.r?.eventSlug ?? fileToEvent.get(image?.split("/").at(-1)) ?? "tideline";
@@ -291,8 +343,12 @@ export function publicElement(board, tag, props, scope, children) {
     if (tag === "input" && props.type === "search" && board.resources.query?.has("q")) {
       props.defaultValue = board.resources.query.get("q");
     }
+    if (tag === "ul" && board.resources.items?.length === 0 && props.style?.display === "grid") {
+      const message = board.resources.appliedQuery?.size ? "Nu sunt evenimente care corespund filtrelor." : "Nu sunt încă evenimente publicate.";
+      return { tag: "p", props: { role: "status", style: { margin: 0, color: "#B9C1CB" } }, children: [message] };
+    }
     if (tag === "button" && plainText(children) === "Încarcă mai multe") {
-      props.disabled = board.resources.items !== undefined && !board.resources.nextCursor;
+      if (board.resources.items && !board.resources.nextCursor) return null;
       props.onClick = () => {
         if (!board.resources.nextCursor) return;
         const query = catalogQuery();

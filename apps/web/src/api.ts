@@ -30,8 +30,15 @@ export async function request<T>(
   signal?: AbortSignal,
   init?: RequestInit,
 ): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (typeof init?.body === "string" && headers.get("Content-Type")?.includes("application/json") && crypto.subtle) {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(init.body));
+    const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    headers.set("X-Amz-Content-Sha256", hash);
+  }
   const response = await fetch(`/v1${path}`, {
     ...init,
+    headers,
     credentials: "same-origin",
     cache: "no-store",
     signal,
