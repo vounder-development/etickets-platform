@@ -202,11 +202,6 @@
                             "maxLength": 500,
                             "pattern": "^(?:\\/assets\\/[\\w.-]+)?$"
                           },
-                          "officialUrl": {
-                            "type": "string",
-                            "maxLength": 2048,
-                            "format": "uri"
-                          },
                           "genres": {
                             "maxItems": 20,
                             "type": "array",
@@ -305,6 +300,12 @@
                           "description": {
                             "type": "string",
                             "maxLength": 3000
+                          },
+                          "programmeOnly": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
                           },
                           "offers": {
                             "type": "array",
@@ -599,11 +600,6 @@
                       "maxLength": 500,
                       "pattern": "^(?:\\/assets\\/[\\w.-]+)?$"
                     },
-                    "officialUrl": {
-                      "type": "string",
-                      "maxLength": 2048,
-                      "format": "uri"
-                    },
                     "genres": {
                       "maxItems": 20,
                       "type": "array",
@@ -702,6 +698,12 @@
                     "description": {
                       "type": "string",
                       "maxLength": 3000
+                    },
+                    "programmeOnly": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
                     },
                     "offers": {
                       "type": "array",
@@ -868,7 +870,7 @@
                   "quantity": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 8
+                    "maximum": 12
                   },
                   "budget": {
                     "type": "string",
@@ -898,119 +900,211 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "properties": {
-                      "eventId": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 128,
-                        "pattern": "^[a-zA-Z0-9_-]+$"
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "eventId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "^[a-zA-Z0-9_-]+$"
+                          },
+                          "eventSlug": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "^[a-zA-Z0-9_-]+$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 250
+                          },
+                          "image": {
+                            "type": "string"
+                          },
+                          "venue": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 250
+                          },
+                          "city": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 250
+                          },
+                          "startAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "endAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "offerId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "^[a-zA-Z0-9_-]+$"
+                          },
+                          "offerVersion": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "exclusiveMinimum": true,
+                            "maximum": 9007199254740991
+                          },
+                          "offerName": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 250
+                          },
+                          "accessType": {
+                            "type": "string",
+                            "enum": [
+                              "STANDARD",
+                              "GOLDEN",
+                              "VIP",
+                              "DAY"
+                            ]
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 8
+                          },
+                          "unitPriceMinor": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 10000000
+                          },
+                          "totalMinor": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 10000000
+                          },
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "RON"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "eventId",
+                          "eventSlug",
+                          "name",
+                          "image",
+                          "venue",
+                          "city",
+                          "startAt",
+                          "endAt",
+                          "reason",
+                          "offerId",
+                          "offerVersion",
+                          "offerName",
+                          "accessType",
+                          "quantity",
+                          "unitPriceMinor",
+                          "totalMinor",
+                          "currency"
+                        ],
+                        "additionalProperties": false
                       },
-                      "eventSlug": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 128,
-                        "pattern": "^[a-zA-Z0-9_-]+$"
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 250
-                      },
-                      "image": {
-                        "type": "string"
-                      },
-                      "venue": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 250
-                      },
-                      "city": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 250
-                      },
-                      "startAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                      },
-                      "endAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                      },
-                      "offerId": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 128,
-                        "pattern": "^[a-zA-Z0-9_-]+$"
-                      },
-                      "offerVersion": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "exclusiveMinimum": true,
-                        "maximum": 9007199254740991
-                      },
-                      "offerName": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 250
-                      },
-                      "accessType": {
-                        "type": "string",
-                        "enum": [
-                          "STANDARD",
-                          "GOLDEN",
-                          "VIP",
-                          "DAY"
-                        ]
-                      },
-                      "quantity": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 8
-                      },
-                      "unitPriceMinor": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 10000000
-                      },
-                      "totalMinor": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 10000000
-                      },
-                      "currency": {
-                        "type": "string",
-                        "enum": [
-                          "RON"
-                        ]
-                      },
-                      "reason": {
-                        "type": "string"
+                      {
+                        "type": "object",
+                        "properties": {
+                          "eventId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "^[a-zA-Z0-9_-]+$"
+                          },
+                          "eventSlug": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "^[a-zA-Z0-9_-]+$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 250
+                          },
+                          "image": {
+                            "type": "string"
+                          },
+                          "venue": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 250
+                          },
+                          "city": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 250
+                          },
+                          "startAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "endAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "PROGRAMME"
+                            ]
+                          },
+                          "timeZone": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 250
+                          },
+                          "datePrecision": {
+                            "type": "string",
+                            "enum": [
+                              "DAY"
+                            ]
+                          },
+                          "lineup": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 250
+                            }
+                          }
+                        },
+                        "required": [
+                          "eventId",
+                          "eventSlug",
+                          "name",
+                          "image",
+                          "venue",
+                          "city",
+                          "startAt",
+                          "endAt",
+                          "reason",
+                          "kind",
+                          "timeZone",
+                          "lineup"
+                        ],
+                        "additionalProperties": false
                       }
-                    },
-                    "required": [
-                      "eventId",
-                      "eventSlug",
-                      "name",
-                      "image",
-                      "venue",
-                      "city",
-                      "startAt",
-                      "endAt",
-                      "offerId",
-                      "offerVersion",
-                      "offerName",
-                      "accessType",
-                      "quantity",
-                      "unitPriceMinor",
-                      "totalMinor",
-                      "currency",
-                      "reason"
-                    ],
-                    "additionalProperties": false
+                    ]
                   }
                 }
               }
@@ -5346,11 +5440,6 @@
                       "maxLength": 500,
                       "pattern": "^(?:\\/assets\\/[\\w.-]+)?$"
                     },
-                    "officialUrl": {
-                      "type": "string",
-                      "maxLength": 2048,
-                      "format": "uri"
-                    },
                     "genres": {
                       "maxItems": 20,
                       "type": "array",
@@ -5449,6 +5538,12 @@
                     "description": {
                       "type": "string",
                       "maxLength": 3000
+                    },
+                    "programmeOnly": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
                     },
                     "offers": {
                       "type": "array",
@@ -5716,11 +5811,6 @@
                       "maxLength": 500,
                       "pattern": "^(?:\\/assets\\/[\\w.-]+)?$"
                     },
-                    "officialUrl": {
-                      "type": "string",
-                      "maxLength": 2048,
-                      "format": "uri"
-                    },
                     "genres": {
                       "maxItems": 20,
                       "type": "array",
@@ -5819,6 +5909,12 @@
                     "description": {
                       "type": "string",
                       "maxLength": 3000
+                    },
+                    "programmeOnly": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
                     },
                     "offers": {
                       "type": "array",

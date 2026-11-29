@@ -44,7 +44,8 @@ export interface PublicOffer extends Omit<Offer, 'capacity'> {
   currency: 'RON';
 }
 
-export interface PublicEvent extends Omit<EventDetails, 'tenantId' | 'offers'> {
+export interface PublicEvent extends Omit<EventDetails, 'tenantId' | 'officialUrl' | 'offers'> {
+  programmeOnly?: true;
   offers: PublicOffer[];
 }
 

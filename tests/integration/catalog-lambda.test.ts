@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { catalogHandler } from '../../apps/api/src/catalog-lambda.ts';
 import { createLocalCatalog, eventFacets, listEvents, type EventQuery } from '../../packages/core/src/catalog/application/catalog.ts';
@@ -82,7 +83,8 @@ test('official programme entries publish without inventing an EPS offer', async 
   const result = await handler({ httpMethod: 'GET', path: '/v1/events/official-2027' });
   assert.equal(result.statusCode, 200);
   const detail = JSON.parse(result.body);
-  assert.equal(detail.officialUrl, event.officialUrl);
+  assert.equal(detail.officialUrl, undefined);
+  assert.equal(detail.programmeOnly, true);
   assert.equal(detail.datePrecision, 'DAY');
   assert.deepEqual(detail.offers, []);
   assert.equal(detail.saleState, 'CLOSED');
@@ -105,4 +107,29 @@ test('catalog facets are opt-in and genres are scoped to the selected published 
     { value: 'SHOW', count: 2 }, { value: 'SPORT', count: 1 }
   ]);
   assert.deepEqual(page.facets.genres, [{ value: 'pop', count: 1 }]);
+});
+
+test('live Sheii surfaces the published Beach, Please! programme by genre without implying ticket availability', async () => {
+  const beach = JSON.parse(await readFile(new URL('../../catalog/beach-please-2027.json', import.meta.url), 'utf8')) as EventDetails[];
+  const memory = createLocalCatalog(beach);
+  const handler = catalogHandler(createProductionCatalog({
+    async listPublished(query = {}) { return listEvents(memory, query); },
+    async getFacets(type?: EventQuery['type']) { return eventFacets(memory.listPublished(), type); },
+    async findPublished(id) { return memory.findPublished(id); }
+  }, () => Date.parse('2026-11-29T12:00:00Z')));
+  const result = await handler({
+    httpMethod: 'POST', path: '/v1/discovery/recommendations',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ genres: ['hip-hop'], party: 'CREW', budget: 'BOGAT', quantity: 12 })
+  });
+
+  assert.equal(result.statusCode, 200);
+  const [pick] = JSON.parse(result.body);
+  assert.equal(pick.kind, 'PROGRAMME');
+  assert.equal(pick.eventSlug, 'beach-please-2027');
+  assert.deepEqual(pick.lineup, ['Lil Uzi Vert', 'Yeat', 'Swae Lee']);
+  assert.equal(pick.officialUrl, undefined);
+  assert.equal(pick.offerId, undefined);
+  assert.equal(pick.totalMinor, undefined);
+  assert.equal(pick.quantity, undefined);
 });

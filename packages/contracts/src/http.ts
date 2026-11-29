@@ -7,6 +7,7 @@ const date = z.union([z.iso.date(), instant]);
 const email = z.email().max(254).transform(value => value.toLowerCase());
 const version = z.number().int().positive();
 const quantity = z.number().int().min(1).max(8);
+const discoveryQuantity = z.number().int().min(1).max(12);
 const money = z.number().int().nonnegative().max(10_000_000);
 const type = z.enum(['FESTIVAL', 'CONCERT', 'SHOW', 'SPORT', 'EXPERIENCE']);
 const accessType = z.enum(['STANDARD', 'GOLDEN', 'VIP', 'DAY']);
@@ -24,7 +25,10 @@ const event = z.strictObject({
   lineup: z.array(text).max(150), schedule: z.array(z.strictObject({ artist: text, stage: text, startsAt: instant })).max(150),
   access: z.array(text).max(30), description: z.string().max(3000)
 });
-const publicEvent = event.extend({ offers: z.array(offer.extend({ currency: z.literal('RON'), availability: money })) });
+const publicEvent = event.omit({ officialUrl: true }).extend({
+  programmeOnly: z.literal(true).optional(),
+  offers: z.array(offer.extend({ currency: z.literal('RON'), availability: money }))
+});
 const publicFacets = z.object({
   types: z.array(z.object({ value: type, count: z.number().int().positive() })),
   genres: z.array(z.object({ value: text, count: z.number().int().positive() }))
@@ -35,14 +39,23 @@ const eventQuery = z.object({ type: type.optional(), from: date.optional(), to: 
   limit: z.string().regex(/^(?:[1-9]|[1-4][0-9]|50)$/).optional()
 });
 const preferences = z.strictObject({
-  genres: z.array(text).min(1).max(8), party: z.enum(['SOLO', 'DUO', 'CREW']), quantity, budget: z.enum(['SARAC', 'BOGAT', 'UNLIMITED'])
+  genres: z.array(text).min(1).max(8), party: z.enum(['SOLO', 'DUO', 'CREW']), quantity: discoveryQuantity, budget: z.enum(['SARAC', 'BOGAT', 'UNLIMITED'])
 }).refine(({ party, quantity }) => party === 'CREW' ? quantity >= 3 : quantity === (party === 'SOLO' ? 1 : 2),
   { path: ['quantity'], message: 'Cantitatea trebuie să corespundă grupului.' });
-const recommendations = z.array(z.object({
+const recommendationEvent = z.object({
   eventId: id, eventSlug: id, name: text, image: z.string(), venue: text, city: text, startAt: instant, endAt: instant,
-  offerId: id, offerVersion: version, offerName: text, accessType, quantity, unitPriceMinor: money,
-  totalMinor: money, currency: z.literal('RON'), reason: z.string()
-}));
+  reason: z.string()
+});
+const recommendations = z.array(z.union([
+  recommendationEvent.extend({
+    offerId: id, offerVersion: version, offerName: text, accessType, quantity, unitPriceMinor: money,
+    totalMinor: money, currency: z.literal('RON')
+  }),
+  recommendationEvent.extend({
+    kind: z.literal('PROGRAMME'), timeZone: text, datePrecision: z.literal('DAY').optional(),
+    lineup: z.array(text)
+  })
+]));
 const queue = z.object({ state: z.enum(['WAITING', 'ADMITTED', 'SOLD_OUT', 'CLOSED', 'PAUSED', 'EXPIRED']), saleId: id,
   nextPollMs: z.number().int().positive(), positionEstimate: z.number().int().positive().optional(),
   etaRange: z.object({ minSeconds: z.number(), maxSeconds: z.number() }).optional(), permitExpiresAt: instant.optional()

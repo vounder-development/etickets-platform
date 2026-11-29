@@ -1,8 +1,7 @@
 import { publicEvent } from '../../core/src/catalog/application/catalog.ts';
 import type { EventFacets, EventQuery } from '../../core/src/catalog/application/catalog.ts';
 import type { EventDetails } from '../../core/src/catalog/domain/event.ts';
-import { normalizeGenre } from '../../core/src/catalog/domain/event.ts';
-import { recommend } from '../../core/src/discovery/application/recommend.ts';
+import { programmeGenres, recommend, recommendProgramme } from '../../core/src/discovery/application/recommend.ts';
 import type { Preferences } from '../../core/src/discovery/application/recommend.ts';
 
 interface PublishedCatalog {
@@ -30,17 +29,19 @@ export function createProductionCatalog(repository: PublishedCatalog, clock = Da
       return event ? projection(event) : undefined;
     },
     async recommend(preferences: Preferences) {
-      const genres = new Set(preferences.genres.map(normalizeGenre));
+      const now = clock();
+      const from = new Date(now).toISOString();
       const events = new Map<string, EventDetails>();
-      for (const genre of genres) {
+      for (const genre of programmeGenres(preferences.genres)) {
         let cursor: string | undefined;
         do {
-          const page = await repository.listPublished({ type: 'FESTIVAL', genre, cursor, limit: 50 });
+          const page = await repository.listPublished({ type: 'FESTIVAL', genre, from, cursor, limit: 50 });
           for (const event of page.items) events.set(event.eventId, event);
           cursor = page.nextCursor;
         } while (cursor);
       }
-      return recommend(Array.from(events.values(), projection), preferences);
+      const candidates = Array.from(events.values(), projection);
+      return [...recommend(candidates, preferences), ...recommendProgramme(candidates, preferences.genres, now)];
     }
   };
 }

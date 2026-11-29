@@ -586,8 +586,6 @@ export interface operations {
                             /** @enum {string} */
                             datePrecision?: "DAY";
                             image: string;
-                            /** Format: uri */
-                            officialUrl?: string;
                             genres: string[];
                             saleId: string;
                             /** @enum {string} */
@@ -607,6 +605,8 @@ export interface operations {
                             }[];
                             access: string[];
                             description: string;
+                            /** @enum {boolean} */
+                            programmeOnly?: true;
                             offers: {
                                 offerId: string;
                                 version: number;
@@ -685,8 +685,6 @@ export interface operations {
                         /** @enum {string} */
                         datePrecision?: "DAY";
                         image: string;
-                        /** Format: uri */
-                        officialUrl?: string;
                         genres: string[];
                         saleId: string;
                         /** @enum {string} */
@@ -706,6 +704,8 @@ export interface operations {
                         }[];
                         access: string[];
                         description: string;
+                        /** @enum {boolean} */
+                        programmeOnly?: true;
                         offers: {
                             offerId: string;
                             version: number;
@@ -764,7 +764,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
+                    "application/json": ({
                         eventId: string;
                         eventSlug: string;
                         name: string;
@@ -775,6 +775,7 @@ export interface operations {
                         startAt: string;
                         /** Format: date-time */
                         endAt: string;
+                        reason: string;
                         offerId: string;
                         offerVersion: number;
                         offerName: string;
@@ -785,8 +786,25 @@ export interface operations {
                         totalMinor: number;
                         /** @enum {string} */
                         currency: "RON";
+                    } | {
+                        eventId: string;
+                        eventSlug: string;
+                        name: string;
+                        image: string;
+                        venue: string;
+                        city: string;
+                        /** Format: date-time */
+                        startAt: string;
+                        /** Format: date-time */
+                        endAt: string;
                         reason: string;
-                    }[];
+                        /** @enum {string} */
+                        kind: "PROGRAMME";
+                        timeZone: string;
+                        /** @enum {string} */
+                        datePrecision?: "DAY";
+                        lineup: string[];
+                    })[];
                 };
             };
             /** @description EPS error */
@@ -2395,8 +2413,6 @@ export interface operations {
                         /** @enum {string} */
                         datePrecision?: "DAY";
                         image: string;
-                        /** Format: uri */
-                        officialUrl?: string;
                         genres: string[];
                         saleId: string;
                         /** @enum {string} */
@@ -2416,6 +2432,8 @@ export interface operations {
                         }[];
                         access: string[];
                         description: string;
+                        /** @enum {boolean} */
+                        programmeOnly?: true;
                         offers: {
                             offerId: string;
                             version: number;
@@ -2492,8 +2510,6 @@ export interface operations {
                         /** @enum {string} */
                         datePrecision?: "DAY";
                         image: string;
-                        /** Format: uri */
-                        officialUrl?: string;
                         genres: string[];
                         saleId: string;
                         /** @enum {string} */
@@ -2513,6 +2529,8 @@ export interface operations {
                         }[];
                         access: string[];
                         description: string;
+                        /** @enum {boolean} */
+                        programmeOnly?: true;
                         offers: {
                             offerId: string;
                             version: number;
