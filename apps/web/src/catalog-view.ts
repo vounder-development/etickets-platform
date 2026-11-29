@@ -88,6 +88,10 @@ export function eventPrice(event: PublicEvent) {
   return eventStatus(event);
 }
 
+export function hasOfficialArtwork(event: PublicEvent) {
+  return Boolean(event.officialUrl && event.image);
+}
+
 export function eventCard(event: PublicEvent, index: number, titleStyle?: string) {
   const showSticker = !officialEventUrl(event) && !availableOffers(event).length;
   const sticker = showSticker ? eventStatus(event) : "";
@@ -95,7 +99,8 @@ export function eventCard(event: PublicEvent, index: number, titleStyle?: string
     key: event.eventId,
     slug: event.slug,
     img: event.image,
-    poster: event.name.toLocaleLowerCase("ro-RO"),
+    officialArtwork: hasOfficialArtwork(event),
+    poster: hasOfficialArtwork(event) ? undefined : event.name.toLocaleLowerCase("ro-RO"),
     titleStyle: titleStyle ?? "position:absolute;inset:16px 18px auto;color:#DFE5EB;font:800 38px/.9 Unbounded,system-ui;text-shadow:0 2px 12px #111217;overflow-wrap:anywhere",
     hasSticker: Boolean(sticker),
     sticker,

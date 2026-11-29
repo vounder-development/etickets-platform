@@ -1,6 +1,6 @@
 import { Children, cloneElement, createElement as h, isValidElement } from "react";
 import { resourceLink } from "./api";
-import { eventCard, eventDates, eventPlace, eventPrice, eventStatus, officialEventUrl, saleIsActive, typeLabels } from "./catalog-view";
+import { eventCard, eventDates, eventPlace, eventPrice, eventStatus, hasOfficialArtwork, officialEventUrl, saleIsActive, typeLabels } from "./catalog-view";
 import { coverProps, eventHref, plainText } from "./view-data.mjs";
 
 const categories = {
@@ -58,13 +58,29 @@ function mobileCards(list, events) {
     return cloneElement(item, { key: event.eventId },
       cloneElement(link, { href: eventHref(card.slug) },
         cloneElement(poster, {}, card.img
-          ? cloneElement(image, { src: card.img })
+          ? cloneElement(image, {
+            src: card.img,
+            loading: "lazy",
+            decoding: "async",
+            style: { ...image.props.style, objectFit: card.officialArtwork ? "contain" : image.props.style.objectFit },
+          })
           : h("span", coverProps(image.props.style))),
         cloneElement(summary, {}, fields.map((field, fieldIndex) =>
           cloneElement(field, {}, [card.meta, card.name, card.place, card.price][fieldIndex]))),
       ),
     );
   }));
+}
+
+function featuredArtwork(event) {
+  return [
+    h("img", { key: "artwork", className: "eps-featured-artwork", src: event.image, alt: "" }),
+    h("div", { key: "details", className: "eps-featured-artwork-details" },
+      h("span", null, `${typeLabels[event.type]} · ${eventDates(event)}`),
+      h("h2", null, event.name),
+      h("span", null, eventPlace(event)),
+    ),
+  ];
 }
 
 export function homepageElement(board, tag, props, children) {
@@ -74,10 +90,14 @@ export function homepageElement(board, tag, props, children) {
   if (tag === "a" && props.href === "/event/" && props["aria-label"]?.startsWith("Tideline 2027")) {
     const [featured] = items;
     if (!featured) return null;
-    return {
-      props: { ...props, href: eventHref(featured.slug), "aria-label": featured.name },
-      children: featuredContent(children, featured),
-    };
+    const link = { ...props, href: eventHref(featured.slug), "aria-label": featured.name };
+    if (hasOfficialArtwork(featured)) {
+      return {
+        props: { ...link, style: { ...link.style, padding: 0, overflow: "hidden" } },
+        children: featuredArtwork(featured),
+      };
+    }
+    return { props: link, children: featuredContent(children, featured) };
   }
 
   if (tag === "a" && props.href === "/evenimente/") {

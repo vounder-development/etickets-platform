@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { artboards, type RouteName } from "../../generated/routes";
 import { AccessPage } from "../../access";
+import { hasSiteNavigation, SiteNavigation } from "../../site-navigation";
 
 type PageParams = { params: Promise<{ path?: string[] }> };
 
@@ -26,10 +27,13 @@ export default async function Page(props: PageParams) {
   const { page, name } = await getPage(props);
   if (!page.desktop) return <AccessPage resource={name === "order-access" ? "order" : "ticket"} />;
   const { Desktop, Mobile, styles, fonts } = page.desktop;
+  const sharedNavigation = process.env.NEXT_PUBLIC_EPS_ARTBOARD_PREVIEW !== "1" &&
+    process.env.EPS_DESIGN !== "poster" && hasSiteNavigation(name);
   return (
     <>
       {fonts.map((href) => <link key={href} rel="stylesheet" href={href} />)}
       <style>{styles}</style>
+      {sharedNavigation && <SiteNavigation route={name} />}
       <Desktop className={Mobile ? "eps-desktop" : undefined} route={name} />
       {Mobile && <Mobile className="eps-mobile" route={name} />}
     </>

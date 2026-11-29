@@ -1,4 +1,4 @@
-import { createElement as h } from "react";
+import { Children, createElement as h } from "react";
 import { ApiError, clearFragment, mutate, request, resourceLink, session } from "./api";
 import { commerceApi } from "./api-client";
 import { eventPath, input, money, orderHref, orderPath, plainText, presentDate, report, segment, ticketHref, ticketPath, value } from "./view-data.mjs";
@@ -391,6 +391,10 @@ export function ticketElement(board, tag, props, _scope, children) {
     if (tag === "p" && text.includes("Cere-i Ioanei")) return { props, children: ["Linkul nu mai este valabil. Cere expeditorului să trimită o invitație nouă."] };
   }
   if (route === "cont" && accountOrders && accountTickets) {
+    if (tag === "header" && board.artboardName === "V2-Cont") {
+      const logout = Children.toArray(children).find((child) => child.type === "a" && plainText(child.props.children) === "Deconectează-te");
+      return { tag: "div", props: { ...props, style: { ...props.style, justifyContent: "flex-end" } }, children: [logout] };
+    }
     if (props.id === "hi") return { props, children: ["Contul meu"] };
     if (tag === "p" && text.startsWith("ioana.test@exemplu.ro")) return { props, children: [profile.email] };
     if (tag === "section" && ["Biletul selectat", "Următorul tău eveniment"].includes(props["aria-label"]) && !accountTickets.length) return null;

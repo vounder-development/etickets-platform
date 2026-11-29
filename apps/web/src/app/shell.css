@@ -85,3 +85,153 @@ body {
     radial-gradient(circle at 60% 18%, #3a3e4a 0 5%, transparent 5.3%),
     linear-gradient(145deg, #22242c, #111217);
 }
+
+.eps-catalog-search {
+  width: 100%;
+}
+
+.eps-catalog-submit, .eps-catalog-chip {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #3a3e4a;
+  border-radius: 999px;
+  background: transparent;
+  color: #dfe5eb;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.eps-catalog-submit, .eps-catalog-chip[aria-pressed="true"] {
+  border-color: #dfe5eb;
+  background: #dfe5eb;
+  color: #111217;
+}
+
+.eps-catalog-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.eps-catalog-chip span {
+  margin-inline-start: 6px;
+  opacity: .7;
+}
+
+.eps-site-nav {
+  max-width: 1360px;
+  margin-inline: auto;
+  padding: 18px 32px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template: "logo tabs tickets" auto / auto 1fr auto;
+  align-items: center;
+  gap: 14px 24px;
+  font: 16px/1.5 Geist, system-ui, sans-serif;
+}
+
+.eps-site-nav a {
+  color: #dfe5eb;
+  text-decoration: none;
+}
+
+.eps-site-nav-logo {
+  grid-area: logo;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  font: 800 30px/1 Unbounded, "Arial Black", sans-serif;
+  letter-spacing: -0.04em;
+}
+
+.eps-site-nav-logo span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ef233c;
+}
+
+.eps-site-nav-tabs {
+  grid-area: tabs;
+  justify-self: end;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid #2b2e38;
+  background: #1a1c23;
+}
+
+.eps-site-nav-tabs a, .eps-site-nav-tickets {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.eps-site-nav-tabs a[aria-current], a.eps-site-nav-tickets {
+  background: #dfe5eb;
+  color: #111217;
+}
+
+.eps-site-nav-tickets {
+  grid-area: tickets;
+  min-height: 48px;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.eps-site-nav a:focus-visible {
+  outline: 3px solid #ef233c;
+  outline-offset: 3px;
+}
+
+.eps-featured-artwork {
+  display: block;
+  width: 100%;
+  height: clamp(320px, 36vw, 560px);
+  object-fit: contain;
+  background: #111217;
+}
+
+.eps-featured-artwork-details {
+  display: grid;
+  gap: 4px;
+  padding: 16px 24px;
+  border-top: 2px dashed #2b2e38;
+  background: #1a1c23;
+}
+
+.eps-featured-artwork-details h2 {
+  margin: 0;
+  font: 800 24px/1.1 Unbounded, "Arial Black", sans-serif;
+}
+
+.eps-featured-artwork-details span {
+  color: #b9c1cb;
+  font-size: 14px;
+}
+
+@media (max-width: 640px) {
+  .eps-site-nav {
+    padding: 10px 16px 14px;
+    grid-template: "logo tickets" auto "tabs tabs" auto / 1fr auto;
+  }
+
+  .eps-site-nav-tabs {
+    justify-self: stretch;
+  }
+
+  .eps-site-nav-tabs a {
+    flex: 1 1 0;
+    padding-inline: 8px;
+  }
+}
+
+.eps-site-nav-tickets[aria-current] {
+  box-shadow: 0 0 0 2px #ef233c;
+}
