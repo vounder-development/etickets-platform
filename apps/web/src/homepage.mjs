@@ -72,9 +72,10 @@ function mobileCards(list, events) {
   }));
 }
 
-function featuredArtwork(event) {
+function featuredArtwork(event, mobile) {
+  const image = h("img", { key: "artwork", className: "eps-featured-artwork", src: event.image, alt: "" });
   return [
-    h("img", { key: "artwork", className: "eps-featured-artwork", src: event.image, alt: "" }),
+    mobile ? h("div", { key: "artwork-face", className: "eps-featured-artwork-face" }, image) : image,
     h("div", { key: "details", className: "eps-featured-artwork-details" },
       h("span", null, `${typeLabels[event.type]} · ${eventDates(event)}`),
       h("h2", null, event.name),
@@ -84,6 +85,10 @@ function featuredArtwork(event) {
 }
 
 export function homepageElement(board, tag, props, children) {
+  const mobile = board.artboardName === "V2-Mobil-Home";
+  if (mobile && props.className === "eps-frame") {
+    props.style = { ...props.style, width: "100%", height: "auto", minHeight: "100vh" };
+  }
   const items = board.resources.items;
   if (!items) return { props, children };
   if (tag === "p" && items.length && items.every((event) => event.programmeOnly) &&
@@ -98,7 +103,7 @@ export function homepageElement(board, tag, props, children) {
     if (hasProgrammeArtwork(featured)) {
       return {
         props: { ...link, style: { ...link.style, padding: 0, overflow: "hidden" } },
-        children: featuredArtwork(featured),
+        children: featuredArtwork(featured, mobile),
       };
     }
     return { props: link, children: featuredContent(children, featured) };

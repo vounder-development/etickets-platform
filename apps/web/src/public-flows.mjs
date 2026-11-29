@@ -121,12 +121,25 @@ function eventElement(board, tag, props, scope, children) {
       Children.toArray(children).some((child) => child.props?.["aria-label"] === "EPS, pagina principală")) return null;
   if (mobile && tag === "a" && props["aria-label"] === "Înapoi") return null;
   const { event, selectedOfferId, quantity } = board.resources;
+  const selected = event && availableOffers(event).find(({ offerId }) => offerId === selectedOfferId);
+  if (mobile && tag === "div") {
+    const { style } = props;
+    if (props.className === "eps-frame") {
+      return { props: { ...props, style: { ...style, width: "100%", height: "auto", overflow: "visible" } }, children };
+    }
+    if (style?.overflowY === "auto") {
+      return { props: { ...props, style: { paddingBottom: !event || selected ? 110 : 0 } }, children };
+    }
+    if (style?.position === "absolute" && style.bottom?.startsWith("calc(10px")) {
+      if (event && !selected) return null;
+      return { props: { ...props, className: "eps-mobile-event-purchase", style: { ...style, position: "fixed" } }, children };
+    }
+  }
   if (mobile && tag === "header") {
     return { tag: "div", props: { ...props, style: { ...props.style, justifyContent: "flex-end" } }, children };
   }
-  if (!event) return { props, children };
+  if (!event) return props["aria-labelledby"] === "lu" ? null : { props, children };
   const programmeArtwork = hasProgrammeArtwork(event);
-  const selected = availableOffers(event).find(({ offerId }) => offerId === selectedOfferId);
   const status = eventStatus(event);
   const programme = event.programmeOnly;
   const programmeId = programmeAnchor(mobile);
@@ -154,9 +167,11 @@ function eventElement(board, tag, props, scope, children) {
   if (props.href === "#oferte" && !selected) return null;
   if (props.id === "oferte" && programme) return null;
   if (tag === "h1") {
-    const fontSize = mobile ? "clamp(32px, 10vw, 58px)" : "clamp(48px, 8vw, 150px)";
-    const artworkHeading = mobile && programmeArtwork ? { position: "static", padding: "16px 16px 12px", lineHeight: 1 } : {};
-    return { props: { ...props, style: { ...props.style, ...artworkHeading, fontSize, overflowWrap: "anywhere" } }, children: [event.name] };
+    const fontSize = mobile ? "clamp(32px, 15vw, 58px)" : "clamp(48px, 8vw, 150px)";
+    const artworkHeading = mobile && programmeArtwork
+      ? { position: "static", padding: "12px 16px 0", lineHeight: 1, fontSize: "clamp(30px, 9vw, 46px)" } : {};
+    const period = mobile && Children.toArray(children).find((child) => child?.props?.["aria-hidden"]);
+    return { props: { ...props, style: { ...props.style, fontSize, overflowWrap: "anywhere", ...artworkHeading } }, children: [event.name, period] };
   }
   if (tag === "ul" && props["aria-label"] === "Pe scurt") {
     const pills = Children.toArray(children).filter((child) => child?.type === "li");
@@ -166,7 +181,7 @@ function eventElement(board, tag, props, scope, children) {
   if (tag === "img" && board.artboardName.startsWith("V2-")) {
     if (!event.image) return { tag: "span", props: coverProps(props.style), children: [] };
     const posterStyle = !programmeArtwork ? {} : mobile
-      ? { position: "static", display: "block", width: "100%", height: "auto", maxHeight: 390, objectFit: "contain" }
+      ? { position: "static", display: "block", width: "100%", height: 270, objectFit: "contain", objectPosition: "center" }
       : { objectFit: "contain" };
     return { props: { ...props, src: event.image, alt: "", style: { ...props.style, ...posterStyle } }, children };
   }
@@ -180,12 +195,12 @@ function eventElement(board, tag, props, scope, children) {
   if (tag === "figcaption") return { props, children: [eventPlace(event)] };
   if (!selected && props.id === "mo2") return { props, children: [programme ? "detalii" : "bilete"] };
   if (!selected && text === "TAXE INCLUSE") return null;
-  if (text === "09—12.07 · VADU") return { props, children: [`${eventDates(event)} · ${event.venue}`] };
+  if (text === "09—12.07 · VADU") return { props, children: [`${eventDates(event)} · ${event.city}`] };
   if (text === "DE LA 159 LEI · TAXE INCLUSE") return programme ? null : { props, children: [eventPrice(event).toUpperCase()] };
   const section = props["aria-labelledby"];
   const hasProgramme = programme || event.lineup.length || event.schedule.length;
   if (section === "lu") {
-    return hasProgramme ? { props: programmeProps(programmeId), children: programmeContent(event, programmeId) } : null;
+    return hasProgramme ? { props: programmeProps(programmeId), children: programmeContent(event, programmeId, mobile) } : null;
   }
   if (section === "bs") {
     const [heading] = Children.toArray(children).filter((child) => child?.type === "h2");
@@ -199,27 +214,24 @@ function eventElement(board, tag, props, scope, children) {
       ...eventAccess(event),
     ];
     const localProgramme = hasProgramme
-      ? h("section", { key: "programme", ...programmeProps(programmeId) }, programmeContent(event, programmeId))
+      ? h("section", { key: "programme", ...programmeProps(programmeId) }, programmeContent(event, programmeId, mobile))
       : null;
     if (programme) {
       const heading = Children.toArray(children).find((child) => child?.type === "div");
       const link = h("a", { key: "programme-link", href: `#${programmeId}`, className: "eps-programme-link" }, "Program și artiști");
-      return { props, children: [heading, ...details, link, localProgramme] };
+      return { props, children: [heading, link, ...details, localProgramme] };
     }
     const statusText = !selected
       ? h("p", { key: "sale-status", role: "status", style: { margin: 0, color: "#B9C1CB" } }, status)
       : null;
     return { props, children: [...children, statusText, ...details, localProgramme] };
   }
-  if (!selected && mobile &&
-      tag === "div" && props.style?.position === "absolute" && props.style?.bottom?.startsWith("calc(10px")) return null;
   return { props, children };
 }
 
 export function publicElement(board, tag, props, scope, children) {
   const route = board.props.route;
   if (tag === "header" && ["V2-Home", "V2-Mobil-Home", "V2-Catalog"].includes(board.artboardName)) return null;
-  if (tag === "header" && board.artboardName === "V2-Sheii") return { tag: "div", props, children };
   if (route === "event") return eventElement(board, tag, props, scope, children);
   if (tag === "img" && ((scope.e && !scope.e.img) || (scope.r && !scope.r.img))) {
     return { tag: "span", props: coverProps(props.style), children: [] };

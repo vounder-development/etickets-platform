@@ -5,25 +5,26 @@ const links = [
 ] as const;
 
 export function hasSiteNavigation(route: string) {
-  return route === "event" || route === "cont" || links.some((link) => link.route === route);
+  return route !== "sheii" && (route === "event" || route === "cont" || links.some((link) => link.route === route));
 }
 
 export function SiteNavigation({ route }: { route: string }) {
+  const tabs = links.map((link) => (
+    <a
+      key={link.route}
+      href={link.href}
+      aria-current={route === link.route ? "page" : route === "event" && link.route === "evenimente" ? "location" : undefined}
+    >
+      {link.label}
+    </a>
+  ));
   return (
     <header className="eps-site-nav">
       <a className="eps-site-nav-logo" href="/" aria-label="EPS, pagina principală">
         eps<span aria-hidden="true" />
       </a>
       <nav className="eps-site-nav-tabs" aria-label="Navigație principală">
-        {links.map((link) => (
-          <a
-            key={link.route}
-            href={link.href}
-            aria-current={route === link.route ? "page" : route === "event" && link.route === "evenimente" ? "location" : undefined}
-          >
-            {link.label}
-          </a>
-        ))}
+        {tabs}
       </nav>
       <a href="/cont/" className="eps-site-nav-tickets" aria-current={route === "cont" ? "page" : undefined}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden="true">
@@ -31,6 +32,17 @@ export function SiteNavigation({ route }: { route: string }) {
         </svg>
         Biletele mele
       </a>
+      <details className="eps-site-nav-mobile">
+        <summary>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 8h16M4 16h16" />
+          </svg>
+          Meniu
+        </summary>
+        <nav className="eps-site-nav-tabs" aria-label="Navigație principală">
+          {tabs}
+        </nav>
+      </details>
     </header>
   );
 }

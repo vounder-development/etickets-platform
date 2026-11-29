@@ -1,8 +1,11 @@
-import { createElement as h } from "react";
+import { createElement as h, useMemo, useState } from "react";
 import { artistMusicLinks } from "./artist-music";
+import { eventPreviewTracks } from "./audio-preview.mjs";
 import { eventDates, eventPlace, formatEventDate } from "./catalog-view";
+import { EventPreviewPanel, playbackIcon, useEventPreview } from "./event-preview-panel.mjs";
 
 const slotDate = { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
+const dayLabel = { weekday: "short", day: "numeric" };
 
 export function programmeAnchor(mobile) {
   return mobile ? "program-mobil" : "program";
@@ -12,25 +15,42 @@ export function programmeProps(id) {
   return { id, className: "eps-event-programme", "aria-labelledby": `${id}-title`, tabIndex: -1 };
 }
 
-function programmeSchedule(event) {
-  if (!event.schedule.length) return null;
+function programmeDays(event) {
+  const days = new Map();
   const ordered = [...event.schedule].sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt));
-  return h("ul", { className: "eps-programme-list", "aria-label": "Orarul pe scene" },
-    ordered.map((slot) => h("li", { key: `${slot.startsAt}:${slot.stage}:${slot.artist}`, className: "eps-programme-slot" },
-      h("strong", null, slot.artist),
-      h("span", null, `${slot.stage} · ${formatEventDate(event, slot.startsAt, slotDate)}`),
-    )),
-  );
+  for (const slot of ordered) {
+    const date = formatEventDate(event, slot.startsAt);
+    const day = days.get(date) ?? { label: formatEventDate(event, slot.startsAt, dayLabel), slots: [] };
+    day.slots.push(slot);
+    days.set(date, day);
+  }
+  return days;
 }
 
-function programmeArtists(event) {
-  const artists = [...new Set([...event.lineup, ...event.schedule.map(({ artist }) => artist)])];
-  if (!artists.length) return null;
-  return h("ul", { className: "eps-programme-list eps-programme-artist-list", "aria-label": "Artiști anunțați" },
-    artists.map((name) => {
+function programmeArtists(event, slots, includeUnscheduled, tracks, preview) {
+  const artists = new Map((includeUnscheduled ? event.lineup : []).map((artist) => [artist, []]));
+  for (const slot of slots) {
+    const appearances = artists.get(slot.artist) ?? [];
+    appearances.push(slot);
+    artists.set(slot.artist, appearances);
+  }
+  if (!artists.size) return null;
+  return h("ol", { className: "eps-programme-artists", "aria-label": "Artiști anunțați" },
+    Array.from(artists, ([name, appearances], index) => {
       const music = artistMusicLinks(name);
-      return h("li", { key: name, className: "eps-programme-artist" },
-        h("h3", null, name),
+      const canPlay = preview && tracks.some(({ artist }) => artist !== "EPS" && artist === name);
+      const playing = canPlay && preview.state.playing && preview.state.track?.artist === name;
+      return h("li", { key: name, className: "eps-programme-artist", style: { animationDelay: `${index * 30}ms` } },
+        h("div", { className: "eps-programme-act" },
+          canPlay && h("button", {
+            type: "button", "aria-pressed": playing, "aria-label": playing ? `Pauză pentru ${name}` : `Ascultă ${name}`,
+            onClick: () => preview.player.select(name),
+          }, playbackIcon(playing)),
+          h("h3", null, name),
+        ),
+        appearances.length > 0 && h("ul", { className: "eps-programme-slots", "aria-label": "Orarul pe scene" },
+          appearances.map((slot) => h("li", { key: `${slot.startsAt}:${slot.stage}` }, `${slot.stage} · ${formatEventDate(event, slot.startsAt, slotDate)}`)),
+        ),
         music.length > 0 && h("ul", { className: "eps-programme-music", "aria-label": `Muzică de la ${name}` },
           music.map(({ label, href }) => h("li", { key: href },
             h("a", { href, target: "_blank", rel: "noreferrer" }, label),
@@ -53,14 +73,34 @@ function programmeDates(event) {
     : `${startDate}, ${startTime} – ${endDate}, ${endTime}`;
 }
 
-export function programmeContent(event, id) {
-  const schedule = programmeSchedule(event);
-  const artists = programmeArtists(event);
+function EventProgramme({ event, id, mobile }) {
+  const tracks = useMemo(() => eventPreviewTracks(event), [event]);
+  const days = useMemo(() => programmeDays(event), [event]);
+  const [date, selectDate] = useState("");
+  const preview = useEventPreview(tracks, mobile);
+  const slots = days.get(date)?.slots ?? [...days.values()].flatMap(({ slots }) => slots);
+  const artists = programmeArtists(event, slots, !date, tracks, preview);
   const pending = !artists ? "Artiști și orar în așteptare." : event.datePrecision === "DAY" ? "Orar detaliat în așteptare." : null;
   return [
-    h("h2", { key: "title", id: `${id}-title` }, "Program și artiști"),
+    h("div", { key: "title", className: "eps-programme-heading" },
+      h("h2", { id: `${id}-title` }, artists ? "lineup" : "Program și artiști",
+        artists && h("span", { "aria-hidden": true }, "✦"),
+      ),
+      days.size > 1 && h("div", { className: "eps-programme-days", role: "group", "aria-label": "Alege ziua" },
+        h("button", { type: "button", "aria-pressed": !date, onClick: () => selectDate("") }, "Toate zilele"),
+        Array.from(days, ([value, { label }]) => h("button", {
+          key: value, type: "button", "aria-pressed": date === value, onClick: () => selectDate(value),
+        }, label)),
+      ),
+    ),
     h("p", { key: "date", className: "eps-programme-meta" }, `${programmeDates(event)} · ${eventPlace(event)}`),
-    schedule ? h("div", { key: "schedule" }, schedule) : pending && h("p", { key: "pending", className: "eps-programme-meta" }, pending),
-    artists ? h("div", { key: "artists" }, artists) : null,
+    !event.schedule.length && pending && h("p", { key: "pending", className: "eps-programme-meta" }, pending),
+    artists && h("div", { key: "lineup", className: "eps-programme-lineup" }, artists,
+      preview && h(EventPreviewPanel, { ...preview, canSkip: tracks.length > 1 }),
+    ),
   ];
+}
+
+export function programmeContent(event, id, mobile) {
+  return [h(EventProgramme, { key: event.eventId, event, id, mobile })];
 }

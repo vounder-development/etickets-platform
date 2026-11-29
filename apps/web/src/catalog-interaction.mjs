@@ -155,7 +155,7 @@ export function catalogElement(board, tag, props, children) {
   const text = plainText(children);
   if (tag === "p" && text.startsWith("DISPONIBILITATE ACTUALIZATĂ")) return null;
   if (tag === "main") props.style = { ...props.style, paddingInline: "clamp(16px, 4vw, 32px)", paddingLeft: undefined, paddingRight: undefined };
-  if (tag === "h1") props.style = { ...props.style, fontSize: "clamp(38px, 8vw, 120px)" };
+  if (tag === "h1") props.style = { ...props.style, fontSize: "clamp(min(38px, 10.5vw), 8vw, 120px)" };
   if (tag === "ul" && props.style?.display === "grid") {
     if (board.resources.items?.length === 0) {
       const message = board.resources.appliedQuery?.size ? "Nu sunt evenimente care corespund filtrelor." : "Nu sunt încă evenimente publicate.";

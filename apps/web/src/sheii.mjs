@@ -7,11 +7,20 @@ const budgets = ["SARAC", "BOGAT", "UNLIMITED"];
 
 export function sheiiValues(board, values) {
   if (!values.budgetOpts) return values;
+  const cancelSearch = () => {
+    if (!board.sheiiSearch) return;
+    board.sheiiSearch.abort();
+    board.sheiiSearch = undefined;
+    board.updateResources({ recommending: false });
+  };
   const budgetOpts = values.budgetOpts.map((option, index) => ({
     ...option,
     pick: async () => {
-      if (board.resources.recommending) return;
+      if (board.sheiiSearch) return;
       const { genre, party } = board.state;
+      const search = new AbortController();
+      board.sheiiSearch = search;
+      const signal = AbortSignal.any([board.abort.signal, search.signal]);
       board.updateResources({ recommending: true, error: undefined });
       try {
         const recommendations = await publicApi.recommendations({
@@ -19,19 +28,28 @@ export function sheiiValues(board, values) {
           party: ({ solo: "SOLO", duo: "DUO", gang: "CREW" })[party],
           quantity: values.qty,
           budget: budgets[index],
-        }, board.abort.signal);
+        }, signal);
+        if (signal.aborted) return;
         board.updateResources({ recommendations, recommending: false });
-        option.pick();
+        board.setState({ revealed: false }, option.pick);
       } catch (error) {
+        if (signal.aborted) return;
         board.updateResources({ recommending: false });
         report(board, error);
+      } finally {
+        if (board.sheiiSearch === search) board.sheiiSearch = undefined;
       }
     },
   }));
-  const bubble = values.step1 ? "Hai să găsim un eveniment potrivit. Alege ce vrei să asculți."
-    : values.step2 ? "Bun gust. Câți mergeți?" : values.bubble;
+  const quiz = {
+    ...values,
+    budgetOpts,
+    bubble: values.step2 ? "Bun gust. Câți mergeți?" : values.bubble,
+    rootStyle: board.artboardName === "V2-Sheii" ? `${values.rootStyle}; height: min(844px, 100dvh)` : values.rootStyle,
+    back: () => { cancelSearch(); values.back(); },
+  };
   const recommendations = board.resources.recommendations;
-  if (!recommendations) return { ...values, budgetOpts, bubble };
+  if (!recommendations) return quiz;
   const recs = recommendations.map((item, index) => {
     const programme = item.kind === "PROGRAMME";
     return {
@@ -50,13 +68,18 @@ export function sheiiValues(board, values) {
     };
   });
   return {
-    ...values,
-    budgetOpts,
-    bubble,
+    ...quiz,
     recs,
     empty: recs.length === 0,
     answersLine: recs.some(({ kind }) => kind === "PROGRAMME") ? values.answersLine.replace(/\s*·\s*[^·]+$/, "") : values.answersLine,
+    reveal: () => {
+      values.reveal?.();
+      requestAnimationFrame(() => {
+        board.frame?.querySelector("[data-eps-scratch-title]")?.focus({ preventScroll: true });
+      });
+    },
     restart: () => {
+      cancelSearch();
       board.updateResources({ recommendations: undefined });
       values.restart();
     },
@@ -74,9 +97,11 @@ export function sheiiElement(board, tag, props, scope, children) {
   if (tag === "button" && scope.b?.pick && board.resources.recommending) props.disabled = true;
   if (!recommendations) return { props, children };
 
-  if (tag === "h1" && text === "festivalurile tale" && recommendations.some(({ kind }) => kind === "PROGRAMME")) {
-    const underline = Children.toArray(children).find((child) => child.type === "span");
-    return { props, children: ["evenimentele ", underline] };
+  if (recommendation?.scratch) {
+    if (tag === "canvas") props.onPointerCancel = props.onPointerUp;
+    if (tag === "h2") Object.assign(props, { tabIndex: -1, "data-eps-scratch-title": true });
+    if (tag === "a" && !board.state.revealed) props.tabIndex = -1;
+    if (tag === "button" && props["data-eps-click"] === "reveal") props.hidden = !!board.state.revealed;
   }
   if (tag === "h2" && text === "Nimic sub plafonul ăsta, deocamdată") {
     return { props, children: ["Nicio recomandare pentru alegerile tale"] };
@@ -102,15 +127,6 @@ export function sheiiElement(board, tag, props, scope, children) {
       };
     }
     if (tag === "a" && props.href === "/event/") return null;
-    if (recommendation.img) {
-      if (tag === "img") props.style = { ...props.style, objectFit: "contain", objectPosition: "center" };
-      if (tag === "div" && props["aria-hidden"] && Children.toArray(children).some((child) => child.type === "img")) {
-        props.style = { ...props.style, height: "240px" };
-      }
-      if (tag === "span" && props["aria-hidden"] && props.style?.top === "108px") {
-        props.style = { ...props.style, top: "228px" };
-      }
-    }
   } else if (props.href === "/queue/" && recommendation?.eventId) {
     props.href = selectionHref(recommendation);
   }
