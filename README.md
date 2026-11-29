@@ -23,7 +23,7 @@ make infra-check
 
 ## Deploy
 
-Deploy-ul are loc local, dintr-un checkout curat al commitului publicat pe `main`. CI rulează verificările fără acces la contul AWS.
+Deploy-ul are loc local, dintr-un checkout curat al commitului publicat pe `main`. Verificările de mai sus se rulează local.
 
 ```sh
 aws sso login --profile vounder-prod
