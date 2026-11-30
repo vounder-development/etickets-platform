@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { SiteNavigation } from "../../site-navigation";
 import { SquadPage } from "../../squad";
 import "./squad.css";
+import "./timetable.css";
 
 export const metadata: Metadata = { title: "EPS · Squad", robots: { index: false, follow: false } };
 

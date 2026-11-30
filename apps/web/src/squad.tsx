@@ -406,7 +406,7 @@ function SquadOverview({ group, show }: { group: Group; show: (tab: SquadTab, en
         {highlights.map(slot => {
           const day = calendar.day(slot.startsAt);
           const time = calendar.time(slot.startsAt);
-          return <li key={slot.id}><button type="button" className="eps-squad-highlight" onClick={() => show("program", { view: "plan", day })}>
+          return <li key={slot.id}><button type="button" className="eps-squad-highlight" onClick={() => show("program", { view: "plan", day, slot: slot.id })}>
             <time dateTime={slot.startsAt}>{calendar.date(slot.startsAt)}<br />{time}</time>
             <span><strong>{slot.artist}</strong><small>{slot.stage}
               {time < "08:00" && ` · noaptea de ${dayLabel.format(new Date(day + "T12:00:00Z"))}`}
@@ -445,7 +445,8 @@ function GroupWorkspace({ group, run, refresh, pending }: { group: Group; run: R
     const requested = query.get("tab");
     if (requested && Object.hasOwn(tabs, requested) && (requested !== "wristband" || group.demo) &&
       (requested !== "overview" || archive)) setTab(requested as SquadTab);
-    setArchiveEntry({ view: query.get("view") === "vote" ? "vote" : "plan", day: query.get("day") ?? undefined });
+    setArchiveEntry({ view: query.get("view") === "vote" ? "vote" : "plan",
+      day: query.get("day") ?? undefined, slot: query.get("slot") ?? undefined });
   }, [Boolean(group.demo), Boolean(archive)]);
   const select = (next: SquadTab, entry = archiveEntry, focus = next !== tab) => {
     setTab(next);
@@ -456,9 +457,12 @@ function GroupWorkspace({ group, run, refresh, pending }: { group: Group; run: R
       url.searchParams.set("view", entry.view);
       if (entry.day) url.searchParams.set("day", entry.day);
       else url.searchParams.delete("day");
+      if (entry.slot) url.searchParams.set("slot", entry.slot);
+      else url.searchParams.delete("slot");
     } else {
       url.searchParams.delete("view");
       url.searchParams.delete("day");
+      url.searchParams.delete("slot");
     }
     window.history.replaceState(null, "", url);
     if (focus) window.requestAnimationFrame(() => {
