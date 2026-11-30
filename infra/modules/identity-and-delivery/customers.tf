@@ -81,9 +81,42 @@ resource "aws_cognito_user_pool_client" "web" {
 }
 
 resource "aws_cognito_managed_login_branding" "web" {
-  user_pool_id                = aws_cognito_user_pool.customers.id
-  client_id                   = aws_cognito_user_pool_client.web.id
-  use_cognito_provided_values = true
+  user_pool_id = aws_cognito_user_pool.customers.id
+  client_id    = aws_cognito_user_pool_client.web.id
+
+  settings = jsonencode({
+    categories = { global = { colorSchemeMode = "DARK" } }
+    components = {
+      pageBackground = { image = { enabled = false }, darkMode = { color = "111217ff" } }
+      form = {
+        borderRadius = 20
+        darkMode     = { backgroundColor = "1a1c23ff", borderColor = "373b48ff" }
+      }
+      pageText = { darkMode = { headingColor = "dfe5ebff", bodyColor = "c5ccd5ff", descriptionColor = "b9c1cbff" } }
+      primaryButton = {
+        darkMode = {
+          defaults = { backgroundColor = "dfe5ebff", textColor = "111217ff" }
+          hover    = { backgroundColor = "ffffffff", textColor = "111217ff" }
+          active   = { backgroundColor = "b9c1cbff", textColor = "111217ff" }
+        }
+      }
+    }
+    componentClasses = {
+      buttons    = { borderRadius = 12 }
+      inputLabel = { darkMode = { textColor = "dfe5ebff" } }
+      input = {
+        borderRadius = 12
+        darkMode     = { defaults = { backgroundColor = "111217ff", borderColor = "484c5aff" }, placeholderColor = "b9c1cbff" }
+      }
+      focusState = { darkMode = { borderColor = "ff596cff" } }
+      link = {
+        darkMode = {
+          defaults = { textColor = "ff8290ff" }
+          hover    = { textColor = "ffadb6ff" }
+        }
+      }
+    }
+  })
 
   depends_on = [aws_cognito_user_pool_domain.customers]
 }
