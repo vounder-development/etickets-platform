@@ -22,7 +22,7 @@ export function playbackIcon(playing) {
 }
 
 function revealVideo(slot) {
-  if (!slot) return;
+  if (!slot || slot.hidden) return;
   const rect = slot.getBoundingClientRect();
   const viewport = window.visualViewport;
   const top = viewport?.offsetTop ?? 0;
@@ -36,7 +36,6 @@ export function useEventPreview(tracks, mobile) {
   const player = preview?.player;
   const attach = useCallback((slot) => {
     surface.current = slot;
-    revealVideo(slot);
     player?.attach(slot);
   }, [player]);
 
@@ -68,9 +67,12 @@ export function useEventPreview(tracks, mobile) {
     ...preview,
     attach,
     fromGesture(action, reveal = true) {
-      if (reveal) revealVideo(surface.current);
-      // Mount the visible iframe during the click that requested it.
       flushSync(action);
+      if (reveal && player.state.open) {
+        // Expose the warmed iframe before handing the same click to YouTube.
+        revealVideo(surface.current);
+        player.activateVisible();
+      }
     },
   };
 }
@@ -123,7 +125,7 @@ export function EventPreviewPanel({ id, preview }) {
         ),
       ),
     ),
-    open && h("div", { className: "eps-preview-video", ref: preview.attach }),
+    track && h("div", { className: "eps-preview-video", ref: preview.attach, hidden: !open }),
     error && h("p", { className: "eps-preview-error", role: "status" }, error),
   );
 }

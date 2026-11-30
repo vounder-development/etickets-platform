@@ -15,6 +15,7 @@ class Frame {
   width = '';
   height = '';
   referrerPolicy = '';
+  style = { visibility: 'visible', opacity: '1' };
   parentElement?: Surface;
   bounds = { width: 200, height: 200, left: 0, right: 200, top: 0, bottom: 200 };
 
@@ -46,7 +47,7 @@ class Surface {
   }
 }
 
-type ObserverCallback = (entries: { target: Frame; isIntersecting: boolean; intersectionRatio: number }[]) => void;
+type ObserverCallback = (entries: { target: Frame; isIntersecting: boolean; intersectionRatio: number; time: number }[]) => void;
 type YoutubeEvents = {
   onReady(event: { target: YoutubePlayer }): void;
   onStateChange(event: { data: number }): void;
@@ -87,6 +88,8 @@ function fixture() {
   let intersection: ObserverCallback | undefined;
   let observedFrame: Frame | undefined;
   let loads = 0;
+  let time = 0;
+  let apiUnavailable = false;
 
   const page = Object.assign(new EventTarget(), {
     visibilityState: 'visible',
@@ -100,6 +103,7 @@ function fixture() {
   const view = Object.assign(new EventTarget(), {
     location: { origin: 'https://eps.test' },
     navigator: { userActivation: { isActive: false } },
+    performance: { now: () => time },
     innerWidth: 1000,
     innerHeight: 1000,
     getComputedStyle(element: Surface) { return element.style; },
@@ -118,6 +122,7 @@ function fixture() {
     view, page,
     async loadApi() {
       loads++;
+      if (apiUnavailable) throw new Error('API connection failed');
       return { Player: class extends YoutubePlayer {
         constructor(frame: Frame, options: { events: YoutubeEvents }) {
           super(frame, options);
@@ -129,9 +134,11 @@ function fixture() {
   return {
     player, view, page, frames, players, mount,
     get loads() { return loads; },
-    intersection(ratio: number) {
+    time(now: number) { time = now; },
+    failApi(fails: boolean) { apiUnavailable = fails; },
+    intersection(ratio: number, measuredAt = time) {
       assert.ok(observedFrame && intersection);
-      intersection([{ target: observedFrame, isIntersecting: ratio > 0, intersectionRatio: ratio }]);
+      intersection([{ target: observedFrame, isIntersecting: ratio > 0, intersectionRatio: ratio, time: measuredAt }]);
     },
     progress() { for (const callback of [...intervals.values()]) callback(); },
     expire(through = Infinity) {
@@ -141,6 +148,152 @@ function fixture() {
     },
   };
 }
+
+test('prepares only the default iframe without autoplay and starts that same iframe on the visible click', async t => {
+  const app = fixture();
+  const { player } = app;
+  t.after(() => player.dispose());
+  app.mount.style.visibility = 'hidden';
+  player.attach(app.mount);
+  assert.equal(app.frames.length, 1);
+  const frame = app.frames[0]!;
+  const url = new URL(frame.src);
+  assert.equal(url.pathname, '/embed/ABCDEFGHIJK');
+  assert.equal(url.searchParams.get('autoplay'), '0');
+  assert.equal(url.searchParams.get('start'), '60');
+  assert.equal(url.searchParams.get('end'), '90');
+  await setImmediate();
+  const native = app.players[0]!;
+  native.ready();
+  assert.equal(native.plays, 0);
+  assert.equal(player.state.open, false);
+  assert.equal(player.state.playing, false);
+
+  app.view.navigator.userActivation.isActive = true;
+  player.toggle();
+  assert.equal(native.plays, 0);
+  app.mount.style.visibility = 'visible';
+  app.time(100);
+  player.activateVisible();
+  assert.equal(native.plays, 1);
+  assert.equal(app.frames.length, 1);
+  assert.equal(native.destroyed, false);
+  app.intersection(0, 90);
+  assert.equal(player.state.open, true);
+  native.emit(1);
+  assert.equal(player.state.playing, true);
+  app.expire(2_000);
+  assert.equal(native.plays, 1);
+  player.pause();
+  assert.equal(frame.isConnected, false);
+  assert.equal(player.state.open, false);
+});
+
+test('a prepared iframe with a stalled start gets one recovery after the original command', async t => {
+  const app = fixture();
+  const { player } = app;
+  t.after(() => player.dispose());
+  app.mount.style.visibility = 'hidden';
+  player.attach(app.mount);
+  await setImmediate();
+  const native = app.players[0]!;
+  native.ready();
+  player.toggle();
+  app.mount.style.visibility = 'visible';
+  player.activateVisible();
+  assert.equal(native.plays, 1);
+  app.expire(2_000);
+  assert.equal(native.plays, 2);
+  app.expire(2_000);
+  assert.equal(native.plays, 2);
+  native.emit(1);
+  assert.equal(player.state.playing, true);
+  assert.equal(app.frames.length, 1);
+});
+
+test('an explicit browser block cancels any recovery for a prepared iframe', async t => {
+  const app = fixture();
+  const { player } = app;
+  t.after(() => player.dispose());
+  player.attach(app.mount);
+  await setImmediate();
+  const native = app.players[0]!;
+  native.ready();
+  player.toggle();
+  assert.equal(native.plays, 1);
+  native.events.onAutoplayBlocked();
+  app.expire(2_000);
+  assert.equal(native.plays, 1);
+  assert.equal(player.state.open, true);
+  assert.match(player.state.error ?? '', /Browserul a blocat/);
+});
+
+test('a click can replace an unready preload without waiting or allowing stale ready callbacks to play', async t => {
+  const app = fixture();
+  const { player } = app;
+  t.after(() => player.dispose());
+  app.mount.style.visibility = 'hidden';
+  player.attach(app.mount);
+  await setImmediate();
+  const preloaded = app.players[0]!;
+  app.view.navigator.userActivation.isActive = true;
+  player.toggle();
+  app.mount.style.visibility = 'visible';
+  player.activateVisible();
+  assert.equal(preloaded.destroyed, true);
+  assert.equal(app.frames.length, 2);
+  assert.equal(new URL(app.frames[1]!.src).searchParams.get('autoplay'), '1');
+  preloaded.ready();
+  preloaded.emit(1);
+  assert.equal(preloaded.plays, 0);
+  assert.equal(player.state.playing, false);
+});
+
+test('a failed preload can be retried and only an attempted provider denial is shown', async t => {
+  const app = fixture();
+  const { player } = app;
+  t.after(() => player.dispose());
+  player.attach(app.mount);
+  await setImmediate();
+  app.players[0]!.events.onError({ data: 150 });
+  assert.equal(app.frames[0]!.isConnected, false);
+  assert.equal(player.state.error, undefined);
+  app.view.navigator.userActivation.isActive = true;
+  player.toggle();
+  assert.equal(new URL(app.frames[1]!.src).searchParams.get('autoplay'), '1');
+  await setImmediate();
+  app.players[1]!.events.onError({ data: 150 });
+  assert.equal(player.state.open, false);
+  assert.match(player.state.error ?? '', /YouTube nu permite redarea/);
+});
+
+test('a slow or failed API binding preserves visible native controls and can reconnect in place', async t => {
+  const app = fixture();
+  const { player } = app;
+  t.after(() => player.dispose());
+  app.failApi(true);
+  app.view.navigator.userActivation.isActive = true;
+  player.toggle();
+  player.attach(app.mount);
+  await setImmediate();
+  const frame = app.frames[0]!;
+  assert.equal(frame.isConnected, true);
+  assert.equal(player.state.open, true);
+  assert.equal(player.state.pending, false);
+  assert.match(player.state.error ?? '', /Poți folosi butonul Redare din playerul video/);
+
+  app.failApi(false);
+  player.toggle();
+  await setImmediate();
+  const native = app.players[0]!;
+  assert.equal(native.frame, frame);
+  app.expire();
+  assert.equal(frame.isConnected, true);
+  native.providerState = 1;
+  native.ready();
+  assert.equal(player.state.playing, true);
+  assert.equal(player.state.error, undefined);
+});
 
 test('a visible first gesture asks the browser to start before the widget API and never requests playback twice', async t => {
   const app = fixture();
@@ -409,7 +562,7 @@ test('handles autoplay blocking through native play and tears down errors, switc
   second.events.onError({ data: 150 });
   assert.equal(second.destroyed, true);
   assert.equal(player.state.open, false);
-  assert.equal(player.state.error, 'Previzualizarea nu este disponibilă.');
+  assert.match(player.state.error ?? '', /YouTube nu permite redarea/);
 
   player.toggle();
   await setImmediate();

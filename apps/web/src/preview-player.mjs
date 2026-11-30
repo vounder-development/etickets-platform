@@ -6,7 +6,9 @@ const minimumVisible = 0.500001;
 const status = { ended: 0, playing: 1, paused: 2, buffering: 3 };
 const autoplayBlocked = "Browserul a blocat pornirea automată. Apasă Redare în playerul video.";
 const startupPending = "Redarea nu a pornit. Apasă Redare în playerul video.";
+const controlsPending = "Controlul din pagină se încarcă mai lent. Poți folosi butonul Redare din playerul video.";
 const unavailable = "Previzualizarea nu este disponibilă.";
+const embedDenied = "YouTube nu permite redarea acestui videoclip în playerul din pagină.";
 let apiPromise;
 let pauseCurrentPlayer;
 
@@ -84,6 +86,7 @@ export function createYoutubePreviewPlayer(tracks = [], {
   let mount;
   let session;
   let requested = false;
+  let attemptedPreload = false;
   let disposed = false;
 
   function update(patch) {
@@ -104,6 +107,8 @@ export function createYoutubePreviewPlayer(tracks = [], {
   function visibleElement(element) {
     if (page.visibilityState !== "visible" || !element.isConnected
       || element.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) return false;
+    const style = view.getComputedStyle(element);
+    if (style.visibility !== "visible" || style.opacity === "0") return false;
     const bounds = element.getBoundingClientRect();
     if (bounds.width < 200 || bounds.height < 200) return false;
     const viewport = view.visualViewport;
@@ -134,9 +139,9 @@ export function createYoutubePreviewPlayer(tracks = [], {
     return !!current?.intersects && visibleElement(current.frame);
   }
 
-  function clearPlayback(current) {
+  function clearPlayback(current, keepOwner = false) {
     requested = false;
-    relinquish();
+    if (!keepOwner) relinquish();
     if (!current) return;
     view.clearInterval(current.progressTimer);
     view.clearTimeout(current.playTimer);
@@ -190,7 +195,7 @@ export function createYoutubePreviewPlayer(tracks = [], {
 
   function showNativePlay(current, error) {
     if (session !== current || !requested || !current.issued || state.playing) return;
-    clearPlayback(current);
+    clearPlayback(current, true);
     update({ error, pending: false });
   }
 
@@ -201,8 +206,11 @@ export function createYoutubePreviewPlayer(tracks = [], {
 
   function playIfVisible(current) {
     if (session !== current || !requested || !current.ready || current.issued || !visible(current)) return;
+    const prepared = current.standby;
+    current.standby = false;
     beginPlaybackAttempt(current);
     current.player.playVideo();
+    if (prepared) recoverStalledAutoplay(current);
   }
 
   function recoverStalledAutoplay(current) {
@@ -219,6 +227,10 @@ export function createYoutubePreviewPlayer(tracks = [], {
 
   function stateChanged(current, event) {
     if (session !== current) return;
+    if (!state.open) {
+      if (event.data === status.playing) release();
+      return;
+    }
     if (!current.ready) {
       current.lastState = event.data;
       if (event.data === status.playing) current.hasPlayed = true;
@@ -251,8 +263,48 @@ export function createYoutubePreviewPlayer(tracks = [], {
     }
   }
 
-  function openSession() {
-    if (!mount || session || !state.open || !state.track) return;
+  function failSession(current, error) {
+    if (session !== current) return;
+    release();
+    if (state.open) update({ open: false, playing: false, pending: false, error });
+  }
+
+  function connectApi(current) {
+    if (session !== current || current.connecting || current.player) return;
+    function delayed() {
+      if (session !== current || current.ready) return;
+      if (!state.open) return release();
+      clearPlayback(current, true);
+      update({ pending: false, error: controlsPending });
+    }
+    current.connecting = true;
+    current.readyTimer = view.setTimeout(delayed, apiTimeout);
+    Promise.resolve().then(loadApi).then(YT => {
+      if (session !== current) return;
+      current.player = new YT.Player(current.frame, { events: {
+        onReady: ({ target }) => {
+          if (session !== current) return;
+          current.player = target;
+          current.ready = true;
+          view.clearTimeout(current.readyTimer);
+          const providerState = current.player.getPlayerState();
+          if (Number.isInteger(providerState)) stateChanged(current, { data: providerState });
+          else if (current.lastState !== undefined) stateChanged(current, { data: current.lastState });
+          if (current.autoplay) recoverStalledAutoplay(current);
+          playIfVisible(current);
+        },
+        onStateChange: event => stateChanged(current, event),
+        onAutoplayBlocked: () => showNativePlay(current, autoplayBlocked),
+        onError: ({ data }) => failSession(current, data === 101 || data === 150 ? embedDenied : unavailable),
+      } });
+    }).catch(() => {
+      view.clearTimeout(current.readyTimer);
+      delayed();
+    }).finally(() => { current.connecting = false; });
+  }
+
+  function openSession(standby = false) {
+    if (!mount || session || !state.track || (!standby && !state.open)) return;
     const track = state.track;
     const frame = page.createElement("iframe");
     frame.title = `${track.artist} — ${track.title || "YouTube"}`;
@@ -261,56 +313,61 @@ export function createYoutubePreviewPlayer(tracks = [], {
     frame.allow = "autoplay; encrypted-media; fullscreen";
     frame.allowFullscreen = true;
     frame.referrerPolicy = "strict-origin-when-cross-origin";
-    const current = { frame, track, intersects: false, wasVisible: false, ready: false, issued: false, hasPlayed: false };
+    const current = { frame, track, standby, intersects: false, wasVisible: false, ready: false, issued: false, hasPlayed: false };
     session = current;
-    const fail = () => {
-      if (session !== current) return;
-      release();
-      update({ open: false, playing: false, pending: false, error: unavailable });
-    };
-
-    if (!view.IntersectionObserver) return fail();
+    if (!view.IntersectionObserver) return failSession(current, unavailable);
     mount.append(frame);
-    const autoplay = !!view.navigator?.userActivation?.isActive && requested && visibleElement(mount) && visibleElement(frame);
-    if (autoplay) {
+    current.autoplay = !standby && !!view.navigator?.userActivation?.isActive && requested
+      && visibleElement(mount) && visibleElement(frame);
+    if (current.autoplay) {
       current.intersects = true;
       current.wasVisible = true;
       beginPlaybackAttempt(current);
     }
-    frame.src = iframeSource(track, view.location.origin, state.elapsed, autoplay);
+    frame.src = iframeSource(track, view.location.origin, state.elapsed, current.autoplay);
     current.observer = new view.IntersectionObserver(entries => {
       if (session !== current) return;
-      current.intersects = entries.some(entry => entry.target === frame && entry.isIntersecting && entry.intersectionRatio >= minimumVisible);
+      const entry = entries.at(-1);
+      if (entry?.target !== frame || entry.time < current.revealedAt) return;
+      current.intersects = entry.isIntersecting && entry.intersectionRatio >= minimumVisible;
       updateVisibility(current);
     }, { threshold: [0, minimumVisible] });
     current.observer.observe(frame);
-    current.readyTimer = view.setTimeout(fail, apiTimeout);
-    Promise.resolve().then(loadApi).then(YT => {
-      if (session !== current) return;
-      current.player = new YT.Player(frame, { events: {
-        onReady: ({ target }) => {
-          if (session !== current) return;
-          current.player = target;
-          current.ready = true;
-          view.clearTimeout(current.readyTimer);
-          const providerState = current.player.getPlayerState();
-          if (Object.values(status).includes(providerState)) stateChanged(current, { data: providerState });
-          else if (current.lastState !== undefined) stateChanged(current, { data: current.lastState });
-          if (autoplay) recoverStalledAutoplay(current);
-          playIfVisible(current);
-        },
-        onStateChange: event => stateChanged(current, event),
-        onAutoplayBlocked: () => showNativePlay(current, autoplayBlocked),
-        onError: fail,
-      } });
-    }).catch(fail);
+    connectApi(current);
+  }
+
+  function preloadDefault() {
+    if (!mount || !state.track || state.open || attemptedPreload || page.visibilityState !== "visible") return;
+    attemptedPreload = true;
+    openSession(true);
+  }
+
+  function activateVisible() {
+    if (!requested || !state.open || !mount || !visibleElement(mount)) return;
+    if (session?.standby && !session.ready) {
+      release();
+      claim();
+      requested = true;
+    }
+    if (!session) openSession();
+    const current = session;
+    if (!current || !visibleElement(current.frame)) return;
+    current.intersects = true;
+    current.wasVisible = true;
+    current.revealedAt = view.performance?.now();
+    connectApi(current);
+    playIfVisible(current);
   }
 
   function attach(element) {
     if (disposed || mount === element) return;
-    if (mount) pause();
+    if (mount) {
+      if (state.open) pause();
+      else release();
+    }
     mount = element;
-    if (mount) openSession();
+    if (state.open) openSession();
+    else preloadDefault();
   }
 
   function play() {
@@ -318,8 +375,7 @@ export function createYoutubePreviewPlayer(tracks = [], {
     claim();
     requested = true;
     update({ open: true, pending: true, error: undefined });
-    openSession();
-    if (session) playIfVisible(session);
+    activateVisible();
   }
 
   function toggle() {
@@ -347,9 +403,11 @@ export function createYoutubePreviewPlayer(tracks = [], {
 
   function onVisibilityChange() {
     if (page.visibilityState !== "visible") pause();
+    else preloadDefault();
   }
 
   function updateVisibility(current) {
+    if (!state.open) return;
     if (visible(current)) {
       current.wasVisible = true;
       playIfVisible(current);
@@ -384,6 +442,6 @@ export function createYoutubePreviewPlayer(tracks = [], {
   return {
     get state() { return state; },
     canSkip: queue.length > 1, hasTrack: artist => byArtist.has(artistKey(artist)),
-    attach, toggle, select, next, pause, dispose,
+    attach, activateVisible, toggle, select, next, pause, dispose,
   };
 }

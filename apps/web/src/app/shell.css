@@ -532,6 +532,10 @@ a.eps-programme-link {
   background: #111217;
 }
 
+.eps-preview-video[hidden] {
+  display: none;
+}
+
 .eps-preview-video iframe {
   position: absolute;
   inset: 0;
