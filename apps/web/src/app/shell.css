@@ -801,3 +801,171 @@ a.eps-programme-link {
   color: #b9c1cb;
   font-size: 14px;
 }
+
+@media (max-width: 767px) {
+  [data-eps-desktop-layout="order"] > .eps-frame {
+    height: auto !important;
+    min-height: 1300px;
+  }
+}
+
+@media (min-width: 768px) {
+  .eps-message:not(.eps-feedback) {
+    box-sizing: border-box;
+    width: calc(100% - 64px);
+    max-width: 680px;
+    margin-block: clamp(32px, 8vh, 88px) 64px;
+    padding: 32px;
+    border: 1px solid #2b2e38;
+    border-radius: 24px;
+    background: #1a1c23;
+  }
+
+  .eps-message:not(.eps-feedback) > h1 {
+    margin: 0 0 16px;
+    font: 800 clamp(28px, 4vw, 42px)/1.05 Unbounded, "Arial Black", sans-serif;
+    letter-spacing: -.045em;
+  }
+
+  /* The original V2 artboards carry fixed frame dimensions in inline styles. */
+  [data-eps-desktop-layout] > .eps-frame {
+    width: min(calc(100% - 64px), 1120px) !important;
+    height: auto !important;
+    margin-block: 24px 64px;
+    border-radius: 24px;
+  }
+
+  :is([data-eps-desktop-layout="queue"], [data-eps-desktop-layout="find-order"], [data-eps-desktop-layout="ticket-invitation"]) > .eps-frame {
+    max-width: 960px;
+  }
+
+  [data-eps-desktop-layout] > .eps-frame > header {
+    padding-inline: 32px !important;
+  }
+
+  [data-eps-desktop-layout] > .eps-frame > main {
+    padding: 32px !important;
+    gap: 24px !important;
+  }
+
+  [data-eps-desktop-layout] > .eps-frame > main h1,
+  [data-eps-desktop-layout="sheii"] .step-in h1 {
+    font-size: clamp(36px, 4.5vw, 56px) !important;
+    overflow-wrap: anywhere;
+  }
+
+  :is(
+    [data-eps-desktop-layout="queue"], [data-eps-desktop-layout="checkout"],
+    [data-eps-desktop-layout="payment-confirmed"], [data-eps-desktop-layout="gate-ticket"],
+    [data-eps-desktop-layout="find-order"], [data-eps-desktop-layout="ticket-invitation"]
+  ) > .eps-frame > main,
+  [data-eps-desktop-layout="order"] > .eps-frame > main:has(> article),
+  [data-eps-desktop-layout="ticket"] > .eps-frame > main:has(> section[aria-label="Cod de acces"]) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
+    align-items: start;
+  }
+
+  [data-eps-desktop-layout="sheii"] > .eps-frame > div {
+    overflow-y: visible !important;
+    padding: 20px 32px 36px !important;
+  }
+
+  [data-eps-desktop-layout="sheii"] .step-in > [role="group"] {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px !important;
+  }
+
+  [data-eps-desktop-layout="sheii"] > .eps-frame > .step-in {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  [data-eps-desktop-layout="sheii"] > .eps-frame > .step-in > :not(article) {
+    grid-column: 1 / -1;
+  }
+
+  [data-eps-desktop-layout="queue"] main > :is(div, p[role="status"]),
+  [data-eps-desktop-layout="checkout"] main > :is(h1, section[role="alert"]),
+  [data-eps-desktop-layout="payment-confirmed"] main > :is(div:first-child, section[aria-label="E-mail"]),
+  [data-eps-desktop-layout="order"] main > :is(div:first-child, section[aria-label="E-mailul comenzii"]),
+  [data-eps-desktop-layout="find-order"] main > :is(h1, [role="group"]) {
+    grid-column: 1 / -1;
+  }
+
+  [data-eps-desktop-layout="checkout"] main > form {
+    grid-column: 1;
+    grid-row: 2 / span 3;
+  }
+
+  [data-eps-desktop-layout="checkout"] main:has(> section[role="alert"]) > form {
+    grid-row: 3 / span 3;
+  }
+
+  [data-eps-desktop-layout="checkout"] main > :is(section[aria-labelledby="sum-t"], button, a, p) {
+    grid-column: 2;
+  }
+
+  [data-eps-desktop-layout="payment-verification"] > .eps-frame {
+    min-height: clamp(640px, 85dvh, 860px);
+  }
+
+  [data-eps-desktop-layout="payment-verification"] [role="dialog"] {
+    inset: 0 !important;
+    width: min(640px, calc(100% - 64px));
+    height: max-content;
+    max-height: calc(100% - 64px);
+    margin: auto;
+    padding: 24px 32px !important;
+    overflow: auto;
+    border-radius: 30px !important;
+  }
+
+  [data-eps-desktop-layout="order"] main:not(:has(> article)) > div + div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  [data-eps-desktop-layout="ticket"] main:has(> section[aria-label="Cod de acces"]) > :not(section[aria-label="Cod de acces"]) {
+    grid-column: 1;
+  }
+
+  [data-eps-desktop-layout="ticket"] main > section[aria-label="Cod de acces"] {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+
+  [data-eps-desktop-layout="ticket"] main:not(:has(> section[aria-label="Cod de acces"])) {
+    max-width: 760px;
+    margin-inline: auto;
+  }
+
+  [data-eps-desktop-layout="gate-ticket"] main > .tix {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  [data-eps-desktop-layout="gate-ticket"] main > :is([role="status"], div:last-child) {
+    grid-column: 2;
+    margin-top: 0 !important;
+  }
+
+  [data-eps-desktop-layout="find-order"] main > :is(p, form, section[role="status"]),
+  [data-eps-desktop-layout="ticket-invitation"] main > :not(div:has(.rise)) {
+    grid-column: 1;
+  }
+
+  [data-eps-desktop-layout="find-order"] main > div:last-child {
+    grid-column: 2;
+    grid-row: 3 / span 2;
+  }
+
+  [data-eps-desktop-layout="ticket-invitation"] main > div:has(.rise) {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+  }
+
+  [data-eps-desktop-layout="ticket-invitation"] main > :is(div:has(button), a) {
+    margin-top: 0 !important;
+  }
+}

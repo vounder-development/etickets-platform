@@ -1,7 +1,7 @@
 import { Component, createElement as h, Fragment } from "react";
 import styleToJS from "style-to-js";
 import { originalLink } from "./routes.mjs";
-import { artboardMount, artboardProps, artboardValues, connected, pageState } from "./flows.mjs";
+import { artboardMount, artboardProps, artboardValues, connected, desktopLayout, pageState } from "./flows.mjs";
 
 export class DCLogic extends Component {
   constructor(props) {
@@ -69,6 +69,7 @@ export function defineArtboard(Design, name, defaults, view) {
       const values = this.renderVals?.() ?? {};
       const content = state?.block
         ? h("main", { className: "eps-message" },
+            state.heading && h("h1", null, state.heading),
             h("p", { role: state.error ? "alert" : "status" }, state.message),
             state.href && h("a", { href: state.href }, state.action),
             state.secondaryHref && h("p", null, h("a", { href: state.secondaryHref }, state.secondaryAction)))
@@ -76,7 +77,11 @@ export function defineArtboard(Design, name, defaults, view) {
             state?.message && h("p", { role: "alert", className: "eps-message eps-feedback" }, state.message),
             view(this, connected ? artboardValues(this, values) : values),
           );
-      return h("div", { className: ["eps-artboard", this.props.className].filter(Boolean).join(" ") }, content);
+      const account = connected && this.artboardName === "V2-Cont" ? "eps-account" : undefined;
+      return h("div", {
+        className: ["eps-artboard", this.props.className, account].filter(Boolean).join(" "),
+        "data-eps-desktop-layout": desktopLayout(this),
+      }, content);
     }
   }
 

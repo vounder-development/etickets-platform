@@ -4,6 +4,16 @@ import { mountTickets, ticketElement, ticketStatus, ticketValues } from "./ticke
 
 export const connected = process.env.NEXT_PUBLIC_EPS_ARTBOARD_PREVIEW !== "1";
 
+const desktopLayouts = new Set([
+  "sheii", "queue", "checkout", "payment-verification", "payment-confirmed",
+  "order", "ticket", "gate-ticket", "find-order", "ticket-invitation",
+]);
+
+export function desktopLayout(board) {
+  const route = board.props.route;
+  return connected && board.artboardName.startsWith("V2-") && desktopLayouts.has(route) ? route : undefined;
+}
+
 export function artboardMount(board) {
   const query = new URLSearchParams(window.location.search);
   mountPublic(board);
