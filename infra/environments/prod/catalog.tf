@@ -7,6 +7,15 @@ variable "api_package_path" {
   }
 }
 
+variable "hold_expiry_package_path" {
+  type = string
+
+  validation {
+    condition     = fileexists(var.hold_expiry_package_path)
+    error_message = "Build the hold expiry Lambda package with make build-api before planning."
+  }
+}
+
 module "persistence" {
   source = "../../modules/persistence"
 
@@ -23,6 +32,11 @@ module "compute" {
   commerce_table_name = module.persistence.commerce_table_name
   commerce_table_arn  = module.persistence.commerce_table_arn
   package_path        = var.api_package_path
+
+  aws_account_id           = var.aws_account_id
+  hold_expiry_name         = "eps-prod-hold-expiry"
+  hold_expiry_package_path = var.hold_expiry_package_path
+  hold_due_index_name      = module.persistence.hold_due_index_name
 }
 
 resource "aws_lambda_permission" "cloudfront_url" {
@@ -55,4 +69,8 @@ output "commerce_table_name" {
 
 output "catalog_function_url" {
   value = module.compute.catalog_function_url
+}
+
+output "hold_expiry_function_name" {
+  value = module.compute.hold_expiry_function_name
 }

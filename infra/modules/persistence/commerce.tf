@@ -19,6 +19,31 @@ resource "aws_dynamodb_table" "commerce" {
     type = "S"
   }
 
+  attribute {
+    name = "holdShard"
+    type = "S"
+  }
+
+  attribute {
+    name = "holdDueAt"
+    type = "N"
+  }
+
+  global_secondary_index {
+    name            = "hold-due"
+    projection_type = "KEYS_ONLY"
+
+    key_schema {
+      attribute_name = "holdShard"
+      key_type       = "HASH"
+    }
+
+    key_schema {
+      attribute_name = "holdDueAt"
+      key_type       = "RANGE"
+    }
+  }
+
   point_in_time_recovery {
     enabled = true
   }
@@ -38,4 +63,8 @@ output "commerce_table_name" {
 
 output "commerce_table_arn" {
   value = aws_dynamodb_table.commerce.arn
+}
+
+output "hold_due_index_name" {
+  value = one(aws_dynamodb_table.commerce.global_secondary_index).name
 }

@@ -112,6 +112,7 @@ case "$command" in
     terraform -chdir="$prod_dir" plan -input=false -lock-timeout=5m \
       -var="aws_account_id=$account" -var="aws_region=$region" \
       -var="web_build_dir=$build_dir/site" -var="api_package_path=$build_dir/api.zip" \
+      -var="hold_expiry_package_path=$build_dir/hold-expiry.zip" \
       -out="$build_dir/prod.tfplan"
     ;;
   apply)

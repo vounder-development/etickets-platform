@@ -6,6 +6,10 @@
 
 Pentru erori de catalog, caută `correlationId` din răspuns în grupul CloudWatch `/aws/lambda/eps-prod-catalog`. Verifică versiunea aliasului `live` și permisiunile de citire pe partițiile publice ale tabelei. Un `200` cu lista goală este așteptat înaintea primei publicări. Un `403` de la Function URL fără semnătură este așteptat. [Accesul CloudFront la funcții Lambda](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda.html)
 
+## Expirarea rezervărilor
+
+EventBridge Scheduler invocă aliasul `live` al funcției `eps-prod-hold-expiry` în fiecare minut. Verifică execuțiile recente în `/aws/lambda/eps-prod-hold-expiry` și alarma CloudWatch `eps-prod-hold-expiry-errors`. Dacă lipsesc execuțiile, verifică programarea din grupul `eps-prod-hold-expiry`. Pentru erori DynamoDB, verifică starea `ACTIVE` a indexului `hold-due` și politica rolului workerului. Următoarea execuție preia rezervările expirate rămase în index.
+
 ## Revenire la o versiune
 
 Identifică ultimul commit verificat, inversează commitul defect printr-un revert care păstrează istoricul, împinge schimbarea în `main` și rulează `make deploy` local cu sesiunea `vounder-prod`. Terraform reinstalează documentele, funcția de rutare și pachetul Lambda ale build-ului. Păstrează modulul de persistență și tabela protejată când revii la o versiune de cod. Verifică rutele afectate după ce distribuția revine în starea `Deployed`.

@@ -1,0 +1,254 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { createDynamoCatalog } from '../../packages/adapters/dynamo/src/catalog.ts';
+import { createDynamoHoldExpiryStore } from '../../packages/adapters/dynamo/src/hold-expiry.ts';
+import { inventoryKey } from '../../packages/adapters/dynamo/src/inventory.ts';
+import { createDynamoReservationStore, holdKey, permitKey } from '../../packages/adapters/dynamo/src/reservations.ts';
+import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
+import type { EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
+import { createHoldExpiry, createPersistentReservations } from '../../packages/core/src/commerce/application/persistent-reservations.ts';
+
+const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
+const indexName = 'hold-due';
+const startTime = Date.parse('2027-07-08T12:00:00Z');
+
+function fixture(eventId: string, capacity: [number, number]): EventDetails {
+  const sample = demoEvents[0];
+  return {
+    ...sample, eventId, slug: eventId, saleId: `sale-${eventId}`, saleState: 'QUEUED',
+    offers: capacity.map((count, index) => ({ ...sample.offers[index], capacity: count })),
+  };
+}
+
+function selection(event: EventDetails, offer: number, quantity: number) {
+  const { offerId, version: offerVersion } = event.offers[offer];
+  return { offerId, offerVersion, quantity };
+}
+
+function operation(idempotencyKey: string) {
+  return { idempotencyKey, actorId: 'fixture-operator', reason: 'Contract DynamoDB Local' };
+}
+
+test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry contracts', { skip: !endpoint }, async t => {
+  const url = new URL(endpoint!);
+  assert.ok(url.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(url.hostname) &&
+    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash,
+  'EPS_DYNAMODB_TEST_ENDPOINT must be a loopback HTTP origin');
+  const require = createRequire(new URL('../../packages/adapters/dynamo/package.json', import.meta.url));
+  const { CreateTableCommand, DeleteTableCommand, DynamoDBClient, waitUntilTableExists } = require('@aws-sdk/client-dynamodb');
+  const { DynamoDBDocumentClient, GetCommand, PutCommand } = require('@aws-sdk/lib-dynamodb');
+  const service = new DynamoDBClient({
+    endpoint: url.origin, region: 'eu-central-1',
+    credentials: { accessKeyId: 'holdtest', secretAccessKey: 'hold-test-local-only' },
+  });
+  const scope = `eps-hold-contract-${randomUUID()}`;
+  const catalogTableName = `${scope}-catalog`;
+  const commerceTableName = `${scope}-commerce`;
+  const created: string[] = [];
+  t.after(async () => {
+    try {
+      await Promise.all(created.map(TableName => service.send(new DeleteTableCommand({ TableName }))));
+    } finally {
+      service.destroy();
+    }
+  });
+
+  for (const TableName of [catalogTableName, commerceTableName]) {
+    const attributes = [{ AttributeName: 'pk', AttributeType: 'S' }, { AttributeName: 'sk', AttributeType: 'S' }];
+    const input = {
+      TableName, BillingMode: 'PAY_PER_REQUEST',
+      KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }, { AttributeName: 'sk', KeyType: 'RANGE' }],
+      AttributeDefinitions: attributes,
+    };
+    if (TableName === commerceTableName) {
+      attributes.push({ AttributeName: 'holdShard', AttributeType: 'S' }, { AttributeName: 'holdDueAt', AttributeType: 'N' });
+      Object.assign(input, {
+        GlobalSecondaryIndexes: [{
+          IndexName: indexName, Projection: { ProjectionType: 'KEYS_ONLY' },
+          KeySchema: [{ AttributeName: 'holdShard', KeyType: 'HASH' }, { AttributeName: 'holdDueAt', KeyType: 'RANGE' }],
+        }],
+      });
+    }
+    await service.send(new CreateTableCommand(input));
+    created.push(TableName);
+    await waitUntilTableExists({ client: service, maxWaitTime: 10, minDelay: 1 }, { TableName });
+  }
+
+  const client = DynamoDBDocumentClient.from(service, { marshallOptions: { removeUndefinedValues: true } });
+  const catalog = createDynamoCatalog({ tableName: catalogTableName, inventoryTableName: commerceTableName, client });
+  let now = startTime;
+  const clock = () => now;
+  const makeStore = () => createDynamoReservationStore({ catalogTableName, commerceTableName, client });
+  const ledger = (store = makeStore()) => createPersistentReservations(store, {
+    clock, id: randomUUID, holdMs: 10_000,
+  });
+  const worker = () => createHoldExpiry(createDynamoHoldExpiryStore({ tableName: commerceTableName, indexName, client }), { clock });
+
+  async function publish(event: EventDetails) {
+    await catalog.saveDraft(event, operation(`draft-${event.eventId}`));
+    await catalog.publishDraft(event.tenantId, event.eventId, operation(`publish-${event.eventId}`));
+  }
+
+  async function grant(event: EventDetails, sessionId: string) {
+    await client.send(new PutCommand({
+      TableName: commerceTableName,
+      Item: {
+        ...permitKey(event.eventId, event.saleId, sessionId),
+        kind: 'PERMIT', permitId: randomUUID(), eventId: event.eventId, saleId: event.saleId,
+        sessionId, expiresAt: now + 90_000,
+      },
+    }));
+  }
+
+  async function read(Key: { pk: string; sk: string }) {
+    const result = await client.send(new GetCommand({ TableName: commerceTableName, Key, ConsistentRead: true }));
+    assert.ok(result.Item);
+    return result.Item;
+  }
+
+  function permit(event: EventDetails, sessionId: string) {
+    return read(permitKey(event.eventId, event.saleId, sessionId));
+  }
+
+  async function assertStock(event: EventDetails, offerIndex: number, available: number, held: number) {
+    const { offerId, version, capacity } = event.offers[offerIndex];
+    const row = await read(inventoryKey(event.eventId, offerId, version));
+    assert.deepEqual([row.capacity, row.available, row.held, row.sold], [capacity, available, held, 0]);
+  }
+
+  await t.test('concurrent expiry workers release a hold exactly once at its deadline', async () => {
+    const event = fixture('hold-expiry', [2, 1]);
+    await publish(event);
+    const buyer = 'expiry-buyer';
+    await grant(event, buyer);
+    const reservation = await ledger().reserve(buyer, { eventId: event.eventId, ...selection(event, 0, 2) }, 'expiry-hold');
+    const deadline = Date.parse(reservation.expiresAt);
+    assert.ok(deadline > now);
+    const current = await read(holdKey(reservation.reservationId));
+    assert.equal(current.holdDueAt, deadline);
+    assert.match(current.holdShard, /^HOLD#[0-7]$/);
+    now = deadline - 1;
+    assert.deepEqual(await ledger().getReservation(buyer, reservation.reservationId), reservation);
+    assert.equal((await worker().expireDue()).released, 0);
+    now = deadline;
+    await assert.rejects(ledger().getReservation(buyer, reservation.reservationId), { code: 'RESERVATION_EXPIRED', status: 409 });
+    await assert.rejects(ledger().replaceReservation(buyer, reservation.reservationId, {
+      ...selection(event, 0, 1), version: reservation.version,
+    }, 'expired-replace'), { code: 'RESERVATION_EXPIRED', status: 409 });
+    await assertStock(event, 0, 0, 2);
+    const workers = await Promise.all([worker().expireDue(), worker().expireDue()]);
+    assert.equal(workers.reduce((total, result) => total + result.released, 0), 1);
+    assert.equal(await worker().releaseExpired(reservation.reservationId), false);
+    const released = await read(holdKey(reservation.reservationId));
+    assert.equal(released.reservation.state, 'RELEASED');
+    assert.equal(released.reservation.version, reservation.version + 1);
+    assert.equal(released.holdDueAt, undefined);
+    assert.equal(released.holdShard, undefined);
+    await assertStock(event, 0, 2, 0);
+  });
+
+  await t.test('one final unit goes to one valid permit while the rejected permit can choose another offer', async () => {
+    const event = fixture('one-final-unit', [1, 1]);
+    await publish(event);
+    const buyers = ['first-buyer', 'second-buyer'];
+    await Promise.all(buyers.map(sessionId => grant(event, sessionId)));
+    const input = { eventId: event.eventId, ...selection(event, 0, 1) };
+    const attempts = await Promise.allSettled(buyers.map(sessionId => ledger().reserve(sessionId, input, 'last-unit')));
+    assert.equal(attempts.filter(result => result.status === 'fulfilled').length, 1);
+    const winner = attempts.findIndex(result => result.status === 'fulfilled');
+    const loser = 1 - winner;
+    const failure = attempts[loser];
+    assert.equal(failure.status, 'rejected');
+    assert.equal(failure.reason.code, 'OUT_OF_STOCK');
+    assert.equal((await permit(event, buyers[winner])).consumedAt, now);
+    assert.equal((await permit(event, buyers[loser])).consumedAt, undefined);
+    await assertStock(event, 0, 0, 1);
+
+    const alternative = await ledger().reserve(buyers[loser], { eventId: event.eventId, ...selection(event, 1, 1) }, 'other-offer');
+    assert.equal(alternative.offerId, event.offers[1].offerId);
+    assert.equal((await permit(event, buyers[loser])).consumedAt, now);
+    await assertStock(event, 1, 0, 1);
+  });
+
+  await t.test('the same key replays one hold across concurrent services and only the owner can fetch it', async () => {
+    const event = fixture('durable-replay', [4, 1]);
+    await publish(event);
+    const owner = 'repeat-buyer';
+    const key = 'repeat-key';
+    const input = { eventId: event.eventId, ...selection(event, 0, 2) };
+    await grant(event, owner);
+    const [first, second] = await Promise.all([ledger().reserve(owner, input, key), ledger().reserve(owner, input, key)]);
+    assert.deepEqual(second, first);
+    assert.deepEqual(await ledger().reserve(owner, input, key), first);
+    assert.deepEqual(await ledger().getReservation(owner, first.reservationId), first);
+    await assert.rejects(ledger().reserve(owner, { ...input, quantity: 1 }, key), { code: 'IDEMPOTENCY_CONFLICT', status: 409 });
+    await assert.rejects(ledger().getReservation('other-buyer', first.reservationId), { code: 'NOT_FOUND', status: 404 });
+    await assert.rejects(ledger().getReservation(owner, randomUUID()), { code: 'NOT_FOUND', status: 404 });
+    await assertStock(event, 0, 2, 2);
+  });
+
+  await t.test('a pause after the sale read invalidates the pending transaction without consuming the permit', async () => {
+    const event = fixture('sale-paused-during-reserve', [2, 1]);
+    await publish(event);
+    const buyer = 'pausing-sale-buyer';
+    await grant(event, buyer);
+    const input = { eventId: event.eventId, ...selection(event, 0, 1) };
+    const store = makeStore();
+    let committed: boolean | undefined;
+    const racing = ledger({
+      ...store,
+      async createHold(write) {
+        await catalog.changeSaleState(event.tenantId, event.eventId, 'PAUSED', operation('pause-before-hold'));
+        committed = await store.createHold(write);
+        return committed;
+      },
+    });
+    await assert.rejects(racing.reserve(buyer, input, 'stale-sale'), { code: 'WAITING_ROOM_REQUIRED', status: 409 });
+    assert.equal(committed, false);
+    assert.equal((await permit(event, buyer)).consumedAt, undefined);
+    await assertStock(event, 0, 2, 0);
+  });
+
+  await t.test('replacement failure preserves the original hold and permit, then delta and cross-offer changes settle stock', async () => {
+    const event = fixture('reservation-replacement', [4, 1]);
+    await publish(event);
+    const buyer = 'replacing-buyer';
+    await grant(event, buyer);
+    const original = await ledger().reserve(buyer, { eventId: event.eventId, ...selection(event, 0, 2) }, 'initial-hold');
+    const originalPermit = await permit(event, buyer);
+    await assert.rejects(ledger().replaceReservation(buyer, original.reservationId, {
+      ...selection(event, 1, 2), version: original.version,
+    }, 'failed-change'), { code: 'OUT_OF_STOCK', status: 409 });
+    assert.deepEqual(await ledger().getReservation(buyer, original.reservationId), original);
+    assert.deepEqual(await permit(event, buyer), originalPermit);
+    await assertStock(event, 0, 2, 2);
+    await assertStock(event, 1, 1, 0);
+
+    const fewer = await ledger().replaceReservation(buyer, original.reservationId, {
+      ...selection(event, 0, 1), version: original.version,
+    }, 'reduce-quantity');
+    assert.equal(fewer.quantity, 1);
+    assert.equal(fewer.version, original.version + 1);
+    await assertStock(event, 0, 3, 1);
+    const more = await ledger().replaceReservation(buyer, original.reservationId, {
+      ...selection(event, 0, 3), version: fewer.version,
+    }, 'increase-quantity');
+    assert.equal(more.quantity, 3);
+    assert.equal(more.version, fewer.version + 1);
+    await assertStock(event, 0, 1, 3);
+
+    const moved = await ledger().replaceReservation(buyer, original.reservationId, {
+      ...selection(event, 1, 1), version: more.version,
+    }, 'change-offer');
+    assert.equal(moved.reservationId, original.reservationId);
+    assert.equal(moved.expiresAt, original.expiresAt);
+    assert.equal(moved.offerId, event.offers[1].offerId);
+    assert.equal(moved.totalMinor, event.offers[1].unitPriceMinor);
+    assert.equal(moved.version, more.version + 1);
+    assert.deepEqual(await permit(event, buyer), originalPermit);
+    await assertStock(event, 0, 4, 0);
+    await assertStock(event, 1, 0, 1);
+  });
+});
