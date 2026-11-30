@@ -1,3 +1,5 @@
+:root { --eps-brand-red: #ef233c; }
+
 html, body {
   min-height: 100%;
   margin: 0;
@@ -151,7 +153,7 @@ body {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #ef233c;
+  background: var(--eps-brand-red);
 }
 
 .eps-site-nav-tabs {
@@ -473,7 +475,7 @@ body {
 
 .eps-programme-act button[aria-pressed="true"] {
   border-color: #ef233c;
-  background: #ef233c;
+  background: var(--eps-brand-red);
   color: #111217;
 }
 
@@ -760,7 +762,7 @@ a.eps-programme-link {
   place-items: center;
   inset: 33%;
   padding: 8px;
-  background: #ef233c;
+  background: var(--eps-brand-red);
   color: #111217;
   font: 800 18px/.95 Unbounded, "Arial Black", sans-serif;
   letter-spacing: -.04em;
@@ -829,7 +831,7 @@ a.eps-programme-link {
 }
 
 .eps-preview-wave .is-elapsed, .eps-preview-progress span {
-  background: #ef233c;
+  background: var(--eps-brand-red);
 }
 
 .eps-event-preview[data-playing="true"] :is(.eps-preview-vinyl, .eps-preview-wave span) {

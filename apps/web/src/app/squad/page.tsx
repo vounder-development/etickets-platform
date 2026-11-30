@@ -4,6 +4,7 @@ import { SquadPage } from "../../squad";
 import "./squad.css";
 import "./timetable.css";
 import "./workspaces.css";
+import "./wallet.css";
 
 export const metadata: Metadata = { title: "EPS · Squad", robots: { index: false, follow: false } };
 

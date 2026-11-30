@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { ApiError, clearFragment, idempotencyKey, mutate, request, resourceLink, type ApiBody, type ApiResult } from "./api";
 import { publicApi } from "./api-client";
 import { SquadDirectory } from "./squad-directory";
-import { SquadWallet } from "./squad-wallet";
+import { parseLei, SquadWallet } from "./squad-wallet";
 import { ArchiveProgramme, dayLabel, festivalCalendar, type ArchiveEntry } from "./squad-archive";
 
 type Group = ApiResult<"squad">;
@@ -360,12 +360,15 @@ function Expenses({ group, run, pending, refresh }: { group: Group; run: Run; pe
   const [amount, setAmount] = useState("");
   const [participants, setParticipants] = useState(() => group.members.map(member => member.id));
   const [saved, setSaved] = useState(false);
+  const [funding, setFunding] = useState<"wristband" | "pool">("wristband");
   const own = group.members.find(member => member.id === group.viewerId)?.netMinor ?? 0;
-  const amountMinor = Math.round(Number(amount) * 100);
+  const amountMinor = parseLei(amount);
+  const wallet = group.demo?.wristband;
+  const cap = wallet ? Math.min(funding === "pool" ? wallet.poolMinor : wallet.balanceMinor, 10_000_000) : 10_000_000;
+  const valid = Number.isSafeInteger(amountMinor) && amountMinor >= 1 && amountMinor <= cap;
   const share = participants.length ? Math.floor(amountMinor / participants.length) : 0;
   const uneven = Boolean(participants.length && amountMinor % participants.length);
-  return <div className="eps-squad-grid">
-    {panel("Decontul grupului", <>
+  const settlement = panel("Decontul grupului", <>
       <div className="eps-squad-settlement"><span>{own > 0 ? "Ai de primit" : own < 0 ? "Ai de plătit" : "Decontul tău este echilibrat"}</span><strong>{money(Math.abs(own))}</strong></div>
       <ul className="eps-squad-list">{group.members.map(member => <li key={member.id}>
         <strong>{fullName(member)}</strong><span>{member.netMinor > 0 ? "De primit" : member.netMinor < 0 ? "De plătit" : "Echilibrat"} · {money(Math.abs(member.netMinor))}</span>
@@ -382,13 +385,14 @@ function Expenses({ group, run, pending, refresh }: { group: Group; run: Run; pe
           </div>)}</dl>
         </details>
       </li>)}</ul>
-    </>)}
-    {panel("Înregistrează o cheltuială din brățară", <form onSubmit={async event => {
+    </>);
+  const composer = panel("Împarte o cheltuială", <form onSubmit={async event => {
       event.preventDefault();
+      if (!valid || pending || !participants.length) return;
       const form = event.currentTarget;
       const fields = new FormData(form);
       if (await run(detailPath(group.id, "/expenses"), { description: String(fields.get("description")), participants, amountMinor,
-        ...(group.demo && { funding: fields.get("funding") }) })) {
+        ...(wallet && { funding }) })) {
         form.reset();
         setAmount("");
         setParticipants(group.members.map(member => member.id));
@@ -396,24 +400,27 @@ function Expenses({ group, run, pending, refresh }: { group: Group; run: Run; pe
         refresh();
       }
     }}>
-      <p className="eps-squad-muted">{group.demo ? "Brățara debitează soldul și calculează decontul. Fondul comun acoperă direct partea fiecăruia."
-        : "Introdu suma pe care ai plătit-o. Split-ul calculează cât are fiecare de decontat."}</p>
       <div className="eps-squad-fields"><label>Detalii<input name="description" maxLength={250} required /></label>
-        <label>Sumă în lei<input name="amount" type="number" step="0.01" min="0.01" max="100000" required inputMode="decimal"
-          value={amount} onChange={event => { setSaved(false); setAmount(event.target.value); }} /></label></div>
-      {group.demo && <label>Plătește din<select name="funding"><option value="wristband">Brățară · {money(group.demo.wristband.balanceMinor)}</option>
-        <option value="pool">Fondul Squad · {money(group.demo.wristband.poolMinor)}</option></select></label>}
+        <label>Sumă în lei<input name="amount" type="text" maxLength={9} placeholder="0,00" required inputMode="decimal"
+          aria-invalid={Boolean(amount && !valid)} value={amount} onChange={event => { setSaved(false); setAmount(event.target.value); }} /></label></div>
+      {wallet && <fieldset className="eps-wallet-funding"><legend>Plătește din</legend>
+        <label><input type="radio" name="funding" checked={funding === "wristband"} onChange={() => { setFunding("wristband"); setSaved(false); }} />
+          <span>Brățară<small>{money(wallet.balanceMinor)}</small></span></label>
+        <label><input type="radio" name="funding" checked={funding === "pool"} onChange={() => { setFunding("pool"); setSaved(false); }} />
+          <span>Fond comun<small>{money(wallet.poolMinor)}</small></span></label>
+      </fieldset>}
       <fieldset><legend>Cine împarte cheltuiala?</legend>
         {group.members.map(member => <label key={member.id} className="eps-squad-check"><input type="checkbox" checked={participants.includes(member.id)}
           onChange={event => setParticipants(event.target.checked ? [...participants, member.id] : participants.filter(value => value !== member.id))} />{fullName(member)}</label>)}
       </fieldset>
-      {amountMinor > 0 && participants.length > 0 && <p className="eps-squad-split-preview" aria-live="polite">
+      {amount && amountMinor > cap && <p role="status">Sumă disponibilă · {money(cap)}</p>}
+      {valid && participants.length > 0 && <p className="eps-squad-split-preview" aria-live="polite">
         {uneven ? `Între ${money(share)} și ${money(share + 1)}` : money(share)} de persoană · {participants.length} {participants.length === 1 ? "membru" : "membri"}
       </p>}
-      <button className="eps-squad-button" disabled={pending || !participants.length || amountMinor < 1}>Salvează și împarte suma</button>
+      <button className="eps-squad-button" disabled={pending || !participants.length || !valid}>Salvează și împarte suma</button>
       {saved && <p role="status">Cheltuiala și împărțirea au fost salvate.</p>}
-    </form>)}
-  </div>;
+    </form>);
+  return <div className="eps-wallet-split-layout">{composer}{settlement}</div>;
 }
 
 function SquadOverview({ group, show }: { group: Group; show: (tab: SquadTab, entry?: ArchiveEntry) => void }) {
@@ -547,10 +554,9 @@ function GroupWorkspace({ group, run, refresh, pending }: { group: Group; run: R
     {tab === "tickets" && (group.demo ? <DemoTickets group={group} run={run} pending={pending} refresh={refresh} />
       : <GroupTickets group={group} run={run} pending={pending} />)}
     {tab === "group" && <GroupDetails group={group} run={run} pending={pending} refresh={refresh} />}
-    {archive && group.demo && moneyTab && <div className="eps-squad-mode" aria-label="Brățară și decont">
-      <button type="button" className="eps-squad-pill" aria-pressed={tab === "wristband"} onClick={() => select("wristband")}>Brățară și fond comun</button>
-      <button type="button" className="eps-squad-pill" aria-pressed={tab === "expenses"} onClick={() => select("expenses")}>Cheltuieli și decont</button>
-    </div>}
+    {group.demo && tab === "expenses" && <button type="button" className="eps-squad-link eps-wallet-back" onClick={() => select("wristband")}>
+      <span aria-hidden="true">←</span> Înapoi la portofel
+    </button>}
     {tab === "expenses" && <Expenses group={group} run={run} pending={pending} refresh={refresh} />}
     {tab === "wristband" && group.demo && <SquadWallet demo={group.demo} expenses={group.expenses} pending={pending} money={money}
       split={() => select("expenses")} move={async (action, amountMinor) => {
