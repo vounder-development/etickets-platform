@@ -58,8 +58,25 @@ body {
 }
 
 [data-eps-sandbox-receipt] {
-  /* The confirmation pulse ends at 1.08s in the receipt artboard. */
-  --receipt-print-delay: 1.1s;
+  --receipt-print-delay: 1.44s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-eps-sandbox-receipt] .apw.ok {
+    animation-delay: 1.04s;
+  }
+
+  [data-eps-sandbox-receipt] .apw .rg {
+    animation-duration: .64s;
+  }
+
+  [data-eps-sandbox-receipt] .apw .mk {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation-delay: .36s;
+    animation-duration: .64s;
+    animation-timing-function: linear;
+  }
 }
 
 [data-eps-sandbox-receipt] :is(.paper, .printer) {

@@ -6,14 +6,14 @@ Documentul stabilește contractul dintre business, frontend și infrastructură.
 
 ## 1. Produs și priorități
 
-EPS este motorul de ticketing pentru organizatori. Un organizator configurează un eveniment, tipurile de bilete, capacitatea și ora de deschidere. Un fan poate explora catalogul de festivaluri, concerte și experiențe, poate cumpăra direct de pe pagina evenimentului sau poate cere recomandări de la Sheii AI. După cumpărare, vede comanda în cont sau o recuperează prin e-mail, atribuie biletele participanților și accesează fiecare bilet când este pregătit pentru intrare. La vârf, platforma dozează accesul la cumpărare și păstrează starea comenzilor când plata întârzie.
+EPS este motorul de ticketing pentru organizatori. Un organizator configurează un eveniment, tipurile de bilete, capacitatea și ora de deschidere. Un fan poate explora catalogul de festivaluri, concerte și experiențe, poate cumpăra direct de pe pagina evenimentului sau poate cere recomandări de la Sheii. După cumpărare, vede comanda în cont sau o recuperează prin e-mail, atribuie biletele participanților și accesează fiecare bilet când este pregătit pentru intrare. La vârf, platforma dozează accesul la cumpărare și păstrează starea comenzilor când plata întârzie.
 
 | Capacitate | Ce produce | Cum măsurăm |
 |---|---|---|
 | Catalog, pagini de eveniment, oferte și checkout | Descoperire și cumpărare directă, cu sau fără cont | Catalog → eveniment → checkout, comenzi finalizate, abandon pe pas |
 | Cont, participanți și bilete | Comenzi recuperabile, bilete atribuite, check-in când este cerut și acces la QR/PDF | Rata de revendicare, timpul până la bilet pregătit pentru intrare, atribuiri finalizate, contacte la suport |
 | E-mailuri tranzacționale | Confirmări, acces la comenzi, invitații și notificări pentru bilete | Timp până la trimitere, livrări confirmate, bounce, retrimiteri și invitații acceptate |
-| Sheii AI | Recomandă festivaluri după muzică, grup și buget, cu bilete deja selectate | Recomandare → checkout și recomandare → plată, timpul până la prima selecție, procentul care schimbă categoria sugerată |
+| Sheii | Recomandă festivaluri după muzică, grup și buget, cu bilete deja selectate | Recomandare → checkout și recomandare → plată, timpul până la prima selecție, procentul care schimbă categoria sugerată |
 | Coadă adaptivă | Protejează capacitatea de checkout și reduce comenzile pornite în timpul incidentelor de plată | Intrări unice acceptate, timp în coadă pe cohortă, încetiniri și reveniri, abandon, blocări incorecte |
 | Recuperarea comenzii | Confirmă, reia sau compensează o cumpărare întreruptă | Timp până la clarificare, procent rezolvat fără operator, contacte la 1.000 de comenzi, excepții financiare |
 | Portal organizator | Publică și operează evenimentul, cu permisiuni și audit | Timp până la prima publicare după activarea contului, intervenții EPS per lansare |

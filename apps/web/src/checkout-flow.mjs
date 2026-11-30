@@ -491,6 +491,7 @@ export function checkoutElement(board, tag, props, _scope, children) {
   const text = plainText(children);
   const { order, event, reservation, pending, queue, queueChoice, queueUpdatedAt, remainingSeconds = 0 } = board.resources;
   if (tag === "header" && (route === "queue" || route === "checkout")) return bookingHeader(board, props, children);
+  if (tag === "header" && board.artboardName === "V2-Plata-Confirmata") return null;
   if (route === "queue") {
     if (click === "admit" || props.href === "/checkout/") return null;
     if (text === "Tideline 2027") return { props, children: [event?.name] };
@@ -600,6 +601,7 @@ export function checkoutElement(board, tag, props, _scope, children) {
       if (sandbox && tag === "div" && props.role === "img" && props.className === "apw ok") {
         props.style = { ...props.style, "--d": "0s" };
       }
+      if (sandbox && tag === "path" && props.className === "mk") props.pathLength = 1;
       if (tag === "p" && props.role === "status") props.style = { ...props.style, overflowWrap: "anywhere" };
     }
     if (["demoOk", "demoNo", "replay"].includes(click)) return null;

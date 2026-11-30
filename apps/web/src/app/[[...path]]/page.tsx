@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { artboards, type RouteName } from "../../generated/routes";
 import { AccessPage } from "../../access";
-import { hasSiteNavigation, SiteNavigation } from "../../site-navigation";
+import { SiteNavigation } from "../../site-navigation";
 
 type PageParams = { params: Promise<{ path?: string[] }> };
 
@@ -29,15 +29,16 @@ export async function generateMetadata(props: PageParams): Promise<Metadata> {
 
 export default async function Page(props: PageParams) {
   const { page, name } = await getPage(props);
-  if (!page.desktop) return <AccessPage resource={name === "order-access" ? "order" : "ticket"} />;
-  const { Desktop, Mobile, styles, fonts } = page.desktop;
   const sharedNavigation = process.env.NEXT_PUBLIC_EPS_ARTBOARD_PREVIEW !== "1" &&
-    process.env.EPS_DESIGN !== "poster" && hasSiteNavigation(name);
+    process.env.EPS_DESIGN !== "poster";
+  const navigation = sharedNavigation && <SiteNavigation route={name} />;
+  if (!page.desktop) return <>{navigation}<AccessPage resource={name === "order-access" ? "order" : "ticket"} /></>;
+  const { Desktop, Mobile, styles, fonts } = page.desktop;
   return (
     <>
       {fonts.map((href) => <link key={href} rel="stylesheet" href={href} />)}
       <style>{styles}</style>
-      {sharedNavigation && <SiteNavigation route={name} />}
+      {navigation}
       <Desktop className={Mobile ? "eps-desktop" : undefined} route={name} />
       {Mobile && <Mobile className="eps-mobile" route={name} />}
     </>

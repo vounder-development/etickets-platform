@@ -4,11 +4,8 @@ const links = [
   { route: "sheii", href: "/sheii/", label: "Sheii" },
 ] as const;
 
-const eventRoutes = new Set(["event", "queue", "checkout"]);
-
-export function hasSiteNavigation(route: string) {
-  return route !== "sheii" && (eventRoutes.has(route) || route === "cont" || links.some((link) => link.route === route));
-}
+const eventRoutes = new Set(["event", "queue", "checkout", "payment-verification", "payment-confirmed"]);
+const ticketRoutes = new Set(["order", "ticket", "gate-ticket", "find-order", "ticket-invitation", "order-access", "ticket-access"]);
 
 export function SiteNavigation({ route }: { route: string }) {
   const tabs = links.map((link) => (
@@ -28,7 +25,7 @@ export function SiteNavigation({ route }: { route: string }) {
       <nav className="eps-site-nav-tabs" aria-label="Navigație principală">
         {tabs}
       </nav>
-      <a href="/cont/" className="eps-site-nav-tickets" aria-current={route === "cont" ? "page" : undefined}>
+      <a href="/cont/" className="eps-site-nav-tickets" aria-current={route === "cont" ? "page" : ticketRoutes.has(route) ? "location" : undefined}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden="true">
           <path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" />
         </svg>

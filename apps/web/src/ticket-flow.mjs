@@ -413,6 +413,7 @@ export function ticketElement(board, tag, props, _scope, children) {
     if (props.href === "/cont/") props.href = signIn();
   }
   if (route === "ticket-invitation") {
+    if (tag === "header" && board.artboardName === "V2-Invitatie") return null;
     if (props.href === "/ticket/" && claimedTicketId) props.href = ticketHref(claimedTicketId);
     if (props.href === "/cont/") return null;
     if (text === "Invitație de la Ioana M.") return { props, children: ["Invitație EPS"] };
