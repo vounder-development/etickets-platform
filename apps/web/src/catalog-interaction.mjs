@@ -97,7 +97,7 @@ function filterButtons(board, key, options, className) {
   const current = board.resources.query?.get(key) ?? null;
   return options.map(({ value, label, count }) => h("button", {
     key: value ?? "all",
-    className,
+    className: `eps-catalog-pill ${className}`,
     type: "button",
     "aria-pressed": (value ?? null) === current,
     onClick: event => {
@@ -116,10 +116,10 @@ function catalogForm(board, props) {
     h("circle", { cx: 10.5, cy: 10.5, r: 6.5 }), h("path", { d: "m16 16 4 4" })),
     h("label", { className: "eps-sr-only", htmlFor: "catalog-search-input" }, "Artist, eveniment sau loc"),
     h("input", { key: q, id: "catalog-search-input", type: "search", defaultValue: q, placeholder: "Artist, eveniment sau loc" }),
-    h("button", { type: "submit", className: "eps-catalog-submit" }, "Caută"));
+    h("button", { type: "submit", className: "eps-catalog-pill eps-catalog-submit" }, "Caută"));
   const types = (board.resources.facets?.types ?? [])
     .filter(({ value, count }) => count > 0 && Object.hasOwn(typeNames, value))
-    .map(({ value, count }) => ({ value, count, label: typeNames[value] }));
+    .map(({ value }) => ({ value, label: typeNames[value] }));
   const currentType = query?.get("type") ?? null;
   const currentGenre = query?.get("genre");
   const genres = (board.resources.facetType === currentType ? board.resources.facets?.genres ?? [] : [])
@@ -130,21 +130,22 @@ function catalogForm(board, props) {
       onSubmit: (event) => { event.preventDefault(); updateQuery(board); } },
     children: [
       search,
-      types.length > 0 && h("div", { key: "types", className: "eps-catalog-types-section" },
-        h("h2", { id: "catalog-types-heading" }, "Tip de eveniment"),
-        h("div", { className: "eps-catalog-types", role: "group", "aria-labelledby": "catalog-types-heading" },
-          ...filterButtons(board, "type", [{ label: "Toate" }, ...types], "eps-catalog-type"))),
-      (genres.length > 0 || currentType || currentGenre) && h("div", { key: "filters", className: "eps-catalog-more-filters" },
-        (genres.length > 0 || currentGenre) && h(Sheet, {
-          title: "Gen muzical", triggerClassName: "eps-catalog-genre-trigger",
-          trigger: [h("span", { key: "label" }, currentGenre ? `Gen: ${genreLabel(currentGenre)}` : "Gen muzical"),
-            h("svg", { key: "icon", width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
-              strokeWidth: 2, strokeLinecap: "round", "aria-hidden": true }, h("path", { d: "m6 9 6 6 6-6" }))],
-        }, h("div", { className: "eps-catalog-genre-options" },
-          ...filterButtons(board, "genre", [{ label: "Toate genurile" }, ...genres], "eps-catalog-genre"))),
-        (currentType || currentGenre) && h("button", {
-          type: "button", className: "eps-catalog-reset", onClick: () => updateQuery(board, "filters"),
-        }, "Resetează filtrele")),
+      (types.length > 0 || genres.length > 0 || currentType || currentGenre) && h("div", { key: "toolbar", className: "eps-catalog-toolbar" },
+        types.length > 0 && h("div", { className: "eps-catalog-types", role: "group", "aria-label": "Tip de eveniment" },
+          ...filterButtons(board, "type", [{ label: "Toate" }, ...types], "eps-catalog-type")),
+        (genres.length > 0 || currentType || currentGenre) && h("div", { className: "eps-catalog-more-filters" },
+          (genres.length > 0 || currentGenre) && h(Sheet, {
+            title: "Gen muzical",
+            triggerClassName: `eps-catalog-pill eps-catalog-genre-trigger${currentGenre ? " eps-catalog-pill-selected" : ""}`,
+            trigger: [h("svg", { key: "icon", width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+              strokeWidth: 1.8, strokeLinecap: "round", "aria-hidden": true }, h("path", { d: "M4 8h16M4 16h16M9 5v6m6 2v6" })),
+            h("span", { key: "label" }, currentGenre ? `Gen: ${genreLabel(currentGenre)}` : "Gen muzical")],
+          }, h("div", { className: "eps-catalog-genre-options" },
+            ...filterButtons(board, "genre", [{ label: "Toate genurile" }, ...genres], "eps-catalog-genre"))),
+          (currentType || currentGenre) && h("button", {
+            type: "button", className: "eps-catalog-pill eps-catalog-reset", onClick: () => updateQuery(board, "filters"),
+          }, h("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+            strokeWidth: 2, strokeLinecap: "round", "aria-hidden": true }, h("path", { d: "m6 6 12 12M18 6 6 18" })), "Resetează filtrele"))),
     ],
   };
 }
