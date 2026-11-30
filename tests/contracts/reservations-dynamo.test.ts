@@ -1121,8 +1121,11 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     const final = await service.detail(owner, id);
     assert.equal(final.demo?.wristband.balanceMinor, 9999);
     assert.equal(final.demo?.wristband.poolMinor, 31200);
+    assert.deepEqual(final.demo?.movements.map(({ action, amountMinor, at }) => [action, amountMinor, at]),
+      [['topUp', 2100, clock()], ['contribute', 4000, clock()]]);
     assert.deepEqual((await service.demo(owner)).demo?.wristband, final.demo?.wristband);
     assert.equal(final.expenses.length, 2);
+    assert.equal(final.expenses[0].at, clock());
     assert.equal(final.expenses[0].shares.reduce((sum, item) => sum + item.amountMinor, 0), 101);
     assert.equal(final.members.find(member => member.id === friend.id)?.netMinor, -51);
 
@@ -1133,6 +1136,8 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.deepEqual(await archiveService.moveDemo(owner, event.eventId, target), { id });
     const moved = await archiveService.detail(owner, id);
     assert.equal(moved.event?.eventId, target);
+    assert.deepEqual((await archiveService.list(owner)).map(item => [item.id, item.role, item.event?.name]),
+      [[id, 'OWNER', 'Beach, Please! 2025']]);
     assert.equal(moved.timetable?.length, 167);
     assert.deepEqual([...new Set(moved.timetable?.map(set => set.stage))].sort(), ['Essence Stage', 'Main Stage', 'Tram Stage']);
     assert.deepEqual(moved.timetable?.filter(set => set.startsAt === '2025-07-09T15:00:00.000Z')

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { bestTimeline, compatibleSets } from "@eps/core/squads/application/itinerary";
 import type { ApiBody, ApiResult } from "./api";
 import { StageTimetable } from "./squad-timetable";
 
@@ -49,6 +50,8 @@ export function ArchiveProgramme({ group, entry, onChange, pending, changeVote, 
   chooseSet: (input: ApiBody<"squadRouteChoice">) => Promise<boolean>;
 }) {
   const { timetable, event, timeline, myPicks, stageTransferMinutes } = group;
+  const [preview, setPreview] = useState<{ timeline: Slot[]; fixed: string[] }>();
+  const displayedTimeline = preview?.timeline ?? timeline;
   const timeZone = event?.timeZone ?? "Europe/Bucharest";
   const { slots, plan, days, time, date } = useMemo(() => {
     const calendar = festivalCalendar(timeZone);
@@ -57,8 +60,8 @@ export function ArchiveProgramme({ group, entry, onChange, pending, changeVote, 
       afterMidnight: calendar.time(slot.startsAt) < "08:00" ? calendar.date(slot.startsAt) : undefined,
     }));
     const slots = prepare(timetable ?? []);
-    return { slots, plan: prepare(timeline), days: [...new Set(slots.map(slot => slot.festivalDay))], time: calendar.time, date: calendar.date };
-  }, [timetable, timeline, timeZone]);
+    return { slots, plan: prepare(displayedTimeline), days: [...new Set(slots.map(slot => slot.festivalDay))], time: calendar.time, date: calendar.date };
+  }, [timetable, displayedTimeline, timeZone]);
 
   const [search, setSearch] = useState("");
   const [onlyMine, setOnlyMine] = useState(false);
@@ -75,7 +78,7 @@ export function ArchiveProgramme({ group, entry, onChange, pending, changeVote, 
       (!onlyMine || myPicks.includes(slot.artistId))) artists.set(slot.artistId, slot);
   }
   const busy = pending || Boolean(changing);
-  const fixed = group.fixedSetIds ?? [];
+  const fixed = preview?.fixed ?? group.fixedSetIds ?? [];
   const alternatives = entry.view === "plan" ? slots
     .filter(slot => slot.festivalDay === activeDay && slot.votes > 0 && !dayPlan.some(set => set.artistId === slot.artistId))
     .sort((a, b) => b.votes - a.votes)
@@ -100,18 +103,23 @@ export function ArchiveProgramme({ group, entry, onChange, pending, changeVote, 
   const board = <StageTimetable slots={daySlots} plan={dayPlan} stages={stageOrder} day={activeDay} focusSlot={entry.slot}
     transferMinutes={stageTransferMinutes} time={time} date={date}
     voting={{ picks: myPicks, disabled: busy, change: slot => vote(slot.artistId!, slot.artist) }}
-    route={{ fixed, editable: group.ownerId === group.viewerId, pending: Boolean(changing), change: async (slot, locked, replace) => {
+    route={{ fixed, editable: group.ownerId === group.viewerId, pending: Boolean(changing), change: async (slot, locked) => {
       if (busy) return false;
+      const candidates = (timetable ?? []).map(set => ({ ...set, start: Date.parse(set.startsAt), end: Date.parse(set.endsAt) }));
+      const chosen = candidates.find(set => set.id === slot.id);
+      if (!chosen) return false;
+      const replace = locked ? candidates.filter(set => fixed.includes(set.id) && !compatibleSets(chosen, set)).map(set => set.id) : [];
+      const next = new Set(fixed.filter(id => id !== slot.id && !replace.includes(id)));
+      if (locked) next.add(slot.id);
+      setPreview({ fixed: [...next], timeline: bestTimeline(candidates, next) });
       setChanging(slot.id);
-      setFeedback("");
+      setFeedback("Traseul a fost recalculat. Se salvează alegerea…");
       try {
         const confirmed = await chooseSet({ setId: slot.id, fixed: locked, replace });
-        if (confirmed) {
-          setFeedback(locked ? `${slot.artist} este în traseu. Restul programului a fost recalculat.` : `Traseul a fost recalculat din voturi și din alegerile păstrate.`);
-          onChange({ ...entry, view: "plan", slot: slot.id });
-        }
+        setFeedback(confirmed ? locked ? `${slot.artist} este în traseu.` : "Traseul urmează din nou voturile și alegerile rămase."
+          : "Alegerea nu a putut fi confirmată. Am reîncărcat traseul disponibil.");
         return confirmed;
-      } finally { setChanging(undefined); }
+      } finally { setPreview(undefined); setChanging(undefined); }
     } }} />;
 
   return <>

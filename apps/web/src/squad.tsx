@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, clearFragment, idempotencyKey, mutate, request, resourceLink, type ApiBody, type ApiResult } from "./api";
 import { publicApi } from "./api-client";
+import { SquadDirectory } from "./squad-directory";
+import { SquadWallet } from "./squad-wallet";
 import { ArchiveProgramme, dayLabel, festivalCalendar, type ArchiveEntry } from "./squad-archive";
 
 type Group = ApiResult<"squad">;
@@ -238,48 +240,6 @@ function DemoTickets({ group, run, pending, refresh }: { group: Group; run: Run;
       }}>Distribuie biletul</button>
     </> : <p>Toți membrii au primit biletul demo.</p>)}
     <p className="eps-squad-section-status" role="status">{message}</p>
-  </div>;
-}
-
-function Wristband({ demo, run, pending, refresh }: { demo: NonNullable<Group["demo"]>; run: Run; pending: boolean; refresh: () => void }) {
-  const { reference, balanceMinor, poolMinor } = demo.wristband;
-  const [action, setAction] = useState<"topUp" | "contribute">("topUp");
-  const [amount, setAmount] = useState("");
-  const [message, setMessage] = useState("");
-  const contribution = action === "contribute";
-  const amountMinor = Math.round(Number(amount) * 100);
-  const maxAmount = contribution ? Math.min(balanceMinor, 100000) : 100000;
-  return <div className="eps-squad-grid">
-    <section className="eps-squad-band" aria-labelledby="eps-squad-band-title">
-      <header><h2 id="eps-squad-band-title">Brățara mea</h2><span>{reference}</span></header>
-      <dl className="eps-squad-wallet">
-        <div><dt>Sold personal</dt><dd>{money(balanceMinor)}</dd></div>
-        <div><dt>Fondul Squad</dt><dd>{money(poolMinor)}</dd></div>
-      </dl>
-      <p>Solduri demo</p>
-    </section>
-    {panel("Mișcă banii", <form onSubmit={async event => {
-      event.preventDefault();
-      if (await run("/squads/demo", { action, amountMinor }, "PATCH")) {
-        setMessage(contribution ? `${money(amountMinor)} au intrat în fondul Squad.` : `Brățara a fost alimentată cu ${money(amountMinor)}.`);
-        setAmount("");
-        refresh();
-      }
-    }}>
-      <div className="eps-squad-mode" aria-label="Tipul operațiunii">
-        <button type="button" className="eps-squad-pill" aria-pressed={!contribution} onClick={() => { setAction("topUp"); setAmount(""); setMessage(""); }}>Alimentează</button>
-        <button type="button" className="eps-squad-pill" aria-pressed={contribution} onClick={() => { setAction("contribute"); setAmount(""); setMessage(""); }}>Mută în fond</button>
-      </div>
-      <p className="eps-squad-muted">{contribution ? "Suma pleacă de pe brățara ta și intră în fondul grupului." : "Adaugă bani demo pe brățară."}</p>
-      <div className="eps-squad-actions" aria-label="Sume rapide">{[25, 50, 100].filter(value => value * 100 <= maxAmount).map(value =>
-        <button key={value} type="button" className="eps-squad-pill" aria-pressed={Number(amount) === value} onClick={() => setAmount(String(value))}>{value} lei</button>)}</div>
-      <label>Sumă în lei<input name="amount" type="number" step="0.01" min="0.01" max={maxAmount / 100} required inputMode="decimal"
-        value={amount} onChange={event => setAmount(event.target.value)} /></label>
-      <button className="eps-squad-button" disabled={pending || amountMinor < 1 || amountMinor > maxAmount}>
-        {contribution ? "Transferă în fond" : "Alimentează brățara"}
-      </button>
-      {message && <p role="status">{message}</p>}
-    </form>)}
   </div>;
 }
 
@@ -592,7 +552,11 @@ function GroupWorkspace({ group, run, refresh, pending }: { group: Group; run: R
       <button type="button" className="eps-squad-pill" aria-pressed={tab === "expenses"} onClick={() => select("expenses")}>Cheltuieli și decont</button>
     </div>}
     {tab === "expenses" && <Expenses group={group} run={run} pending={pending} refresh={refresh} />}
-    {tab === "wristband" && group.demo && <Wristband demo={group.demo} run={run} pending={pending} refresh={refresh} />}
+    {tab === "wristband" && group.demo && <SquadWallet demo={group.demo} expenses={group.expenses} pending={pending} money={money}
+      split={() => select("expenses")} move={async (action, amountMinor) => {
+        if (!await run("/squads/demo", { action, amountMinor }, "PATCH")) return false;
+        return refresh();
+      }} />}
     </div>
     {archive && <footer className="eps-squad-credits">
       <a href={archive.editionUrl}>Arhiva ediției</a>
@@ -678,7 +642,7 @@ export function SquadPage() {
   }
 
   return <main className="eps-squad">
-    {!group || guest ? <header className="eps-squad-heading"><h1>Squad</h1></header> : null}
+    {guest || !group && (!groups || state?.token) ? <header className="eps-squad-heading"><h1>Squad</h1></header> : null}
     {error && <p className="eps-squad-feedback" role="alert">{error}</p>}
     {guest ? panel("Intră în cont", <>
       <p>Conectează-te pentru a crea sau a intra într-un grup.</p>
@@ -692,15 +656,7 @@ export function SquadPage() {
               setError(""); setState({ ...state, token: undefined });
             }}>Înapoi la grupurile mele</button></div>
         </form>)}
-        {!state.token && <div className="eps-squad-grid">
-          {groups.length > 0 && panel("Squad-urile mele", <ul className="eps-squad-list">{groups.map(item => <li key={item.id}>
-            <a href={link(item.id)}>{item.name}</a><span>{item.memberCount} {item.memberCount === 1 ? "membru" : "membri"}</span>
-          </li>)}</ul>)}
-          {panel("Creează un Squad", <form onSubmit={event => void submit(event)}>
-            <label>Numele grupului<input name="name" maxLength={100} required /></label>
-            <PersonFields /><button className="eps-squad-button" disabled={pending}>Creează grupul</button>
-          </form>)}
-        </div>}
+        {!state.token && <SquadDirectory groups={groups} pending={pending} create={event => void submit(event)} />}
       </> : !error && <p role="status">Încărcăm Squad…</p>}
     {error && !guest && !group && !groups && <a className="eps-squad-link" href="/squad/">Înapoi la Squad</a>}
   </main>;

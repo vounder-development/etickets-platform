@@ -3,6 +3,7 @@ import { SiteNavigation } from "../../site-navigation";
 import { SquadPage } from "../../squad";
 import "./squad.css";
 import "./timetable.css";
+import "./workspaces.css";
 
 export const metadata: Metadata = { title: "EPS · Squad", robots: { index: false, follow: false } };
 

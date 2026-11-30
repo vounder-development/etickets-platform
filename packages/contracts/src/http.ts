@@ -124,6 +124,9 @@ interface Route {
 
 const squadPerson = z.strictObject({ firstName: profileName, lastName: profileName });
 const squadHeader = z.object({ id, name: profileName, eventId: id.optional(), memberCount: z.number().int() });
+const squadDirectoryEntry = squadHeader.extend({ role: z.enum(['OWNER', 'MEMBER']).optional(), demo: z.literal(true).optional(),
+  event: event.pick({ name: true, venue: true, image: true, startAt: true, timeZone: true }).extend({ dates: text.optional() }).optional(),
+});
 const squadToken = z.string().regex(/^[a-f0-9]{32}\.[A-Za-z0-9_-]{43}$/u);
 const squadWristband = z.object({ reference: id, balanceMinor: z.number().int().nonnegative(), poolMinor: z.number().int().nonnegative() });
 const squadFunding = z.enum(['wristband', 'pool']);
@@ -139,7 +142,9 @@ const squadDetail = squadHeader.extend({
     image: event.shape.image.optional(), description: event.shape.description.optional(), archive: squadArchive.optional(),
   }).optional(),
   members: z.array(squadPerson.extend({ id, lastName: z.string().max(100), netMinor: z.number().int() })),
-  demo: z.object({ wristband: squadWristband, tickets: z.array(z.object({ id, name: text, memberId: id.nullable() })) }).optional(),
+  demo: z.object({ wristband: squadWristband, tickets: z.array(z.object({ id, name: text, memberId: id.nullable() })),
+    movements: z.array(z.object({ id, action: z.enum(['topUp', 'contribute']), amountMinor: money, at: z.number().int().optional() })).optional(),
+  }).optional(),
   artists: z.array(z.object({ id, name: text, votes: z.number().int() })),
   myPicks: z.array(id),
   timeline: z.array(squadSlot),
@@ -149,7 +154,7 @@ const squadDetail = squadHeader.extend({
   scheduleSource: z.enum(['OFFICIAL', 'SQUAD', 'PENDING']),
   customSchedule: z.array(z.object({ artistId: id, stage: text, startsAt: instant })),
   meeting: squadMeeting.optional(),
-  expenses: z.array(z.object({ id, memberId: id, description: text, amountMinor: money, funding: squadFunding.optional(),
+  expenses: z.array(z.object({ id, memberId: id, description: text, amountMinor: money, funding: squadFunding.optional(), at: z.number().int().optional(),
     shares: z.array(z.object({ memberId: id, amountMinor: money })) })),
   gateWaits: z.array(z.object({ gate: text, minutes: z.number().int(), reportedAt: z.number().int() })),
 });
@@ -220,7 +225,7 @@ export const routes = {
     body: z.strictObject({ reason: text }), response: publicEvent },
   sale: { method: 'PATCH', path: '/admin/sales/{eventId}', action: true,
     body: z.strictObject({ state: z.enum(['OPEN', 'PAUSED']), reason: text }), response: publicEvent },
-  squads: { method: 'GET', path: '/squads', session: true, response: z.array(squadHeader) },
+  squads: { method: 'GET', path: '/squads', session: true, response: z.array(squadDirectoryEntry) },
   createSquad: { method: 'POST', path: '/squads', action: true, status: 201,
     body: squadPerson.extend({ name: profileName }), response: z.object({ id }) },
   joinSquad: { method: 'POST', path: '/squads/join', action: true,

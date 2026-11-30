@@ -215,21 +215,6 @@
 .eps-squad-split dl div { display: flex; justify-content: space-between; gap: 10px; }
 .eps-squad-split dd { margin: 0; white-space: nowrap; }
 
-.eps-squad-band {
-  isolation: isolate; overflow: hidden; position: relative; display: grid; align-content: space-between; gap: 21px;
-  min-height: 238px; padding: clamp(20px, 4vw, 32px); border-radius: 25px; color: #111217;
-  background: linear-gradient(140deg, #dfe5eb, #ccd3db 56%, #aeb7c2);
-}
-.eps-squad-band::after {
-  position: absolute; z-index: -1; content: ""; width: 225px; aspect-ratio: 1; border: 1px solid #ef233c70;
-  border-radius: 50%; bottom: -155px; right: -20px; box-shadow: 0 0 0 20px #ef233c32, 0 0 0 44px #ef233c22, 0 0 0 70px #ef233c15;
-}
-.eps-squad-band header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 15px; }
-.eps-squad-band header span, .eps-squad-band > p { font: 700 12px/1.4 "Geist Mono", ui-monospace, monospace; }
-.eps-squad-wallet { display: flex; flex-wrap: wrap; gap: 14px 24px; margin: 0; }
-.eps-squad-wallet dt { color: #373d48; font-size: 13px; font-weight: 650; }
-.eps-squad-wallet dd { margin: 0; font-size: clamp(27px, 4vw, 42px); letter-spacing: -.055em; font-weight: 850; font-variant-numeric: tabular-nums; }
-
 @media (hover: hover) {
   .eps-squad :is(.eps-squad-pill, .eps-squad-link, .eps-squad-vote, .eps-squad-hero-team, .eps-squad-days button):not([aria-pressed="true"], :disabled):hover { border-color: var(--squad-ink); }
   .eps-squad-tabs .eps-squad-pill[aria-pressed="false"]:hover { background: #272a34; }

@@ -15,7 +15,7 @@ type TimetableProps = {
   date: (instant: string) => string;
   voting: { picks: string[]; disabled: boolean; change: (slot: Slot) => Promise<boolean> };
   route: { fixed: string[]; editable: boolean; pending: boolean;
-    change: (slot: Slot, fixed: boolean, replace?: string[]) => Promise<boolean> };
+    change: (slot: Slot, fixed: boolean) => Promise<boolean> };
 };
 
 const minute = 60_000;
@@ -32,17 +32,14 @@ export function StageTimetable({ slots, plan, stages, day, focusSlot, transferMi
   const chart = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const confirmation = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const legendId = useId();
   const [picked, setPicked] = useState<string>();
-  const [replacement, setReplacement] = useState<{ slot: Slot; previous: Slot[] }>();
   const [feedback, setFeedback] = useState("");
   const current = slots.find(slot => slot.id === picked);
   const planOrder = new Map(plan.map((slot, index) => [slot.id, index + 1]));
   const overlaps = current ? slots.filter(slot => intervalsOverlap(current, slot)) : [];
   const overlappingIds = new Set(overlaps.map(slot => slot.id));
-  const choices = current ? [current, ...overlaps].filter(slot => slot.artistId) : [];
   const selected = Boolean(current?.artistId && voting.picks.includes(current.artistId));
 
   const range = useMemo(() => {
@@ -80,31 +77,11 @@ export function StageTimetable({ slots, plan, stages, day, focusSlot, transferMi
     if (scroller.current && chart.current) scroller.current.scrollTop = Math.max(0, chart.current.offsetHeight * percent(iso) / 100 - 8);
   };
 
-  async function saveChoice(slot: Slot, fixed: boolean, replace?: string[]) {
-    setFeedback("");
-    if (await route.change(slot, fixed, replace)) {
-      setReplacement(undefined);
-      dialog.current?.close();
-    } else {
-      setReplacement(undefined);
-      setFeedback("Alegerea nu a putut fi confirmată. Verifică traseul și încearcă din nou.");
-    }
-  }
-
-  function choose(slot: Slot) {
-    const previous = plan.filter(set => route.fixed.includes(set.id) && cannotAttendBoth(slot, set, transferMinutes));
-    if (previous.length) {
-      setReplacement({ slot, previous });
-      window.requestAnimationFrame(() => confirmation.current?.focus());
-    }
-    else void saveChoice(slot, true);
-  }
-
   return <section className="eps-tt eps-squad-panel" aria-labelledby={titleId} style={{ "--tt-lanes": stages.length } as CSSProperties}>
     <header className="eps-tt-heading">
       <div>
         <h2 id={titleId}>Program pe scene</h2>
-        <p id={legendId}>{route.editable ? "Deschide un set și alege ce vede Squad-ul. Orele sunt locale."
+        <p id={legendId}>{route.editable ? "Apasă „Alege” pe cardul artistului. Traseul și timpii de mers se actualizează în grilă."
           : "Ora locală. Selectează un set pentru detalii, voturi și suprapuneri."}</p>
       </div>
       {plan.length > 0 && <button type="button" className="eps-squad-link" onClick={() => jump(plan[0].startsAt)}>Sari la traseu <span aria-hidden="true">↓</span></button>}
@@ -113,6 +90,7 @@ export function StageTimetable({ slots, plan, stages, day, focusSlot, transferMi
       <span><i data-key="route" aria-hidden="true" /> Traseu Squad</span>
       {route.fixed.length > 0 && <span><i data-key="fixed" aria-hidden="true" /> Ales pentru Squad</span>}
       <span><i data-key="conflict" aria-hidden="true" /> Se suprapune cu traseul</span>
+      <span><i data-key="walk" aria-hidden="true" /> Mers între scene</span>
       {current && <button className="eps-squad-text-button" type="button" onClick={() => setPicked(undefined)}>Elimină evidențierea</button>}
     </div>
     <div className="eps-tt-map">
@@ -155,6 +133,7 @@ export function StageTimetable({ slots, plan, stages, day, focusSlot, transferMi
             return <div key={arrival.id} className="eps-tt-connector" aria-hidden="true">
               <i style={{ left: `${from}%`, top: `${top}%`, height: `${crossing - top}%` }} />
               {from !== to && <>
+                <span className="eps-tt-walk-label" style={{ left: `${(from + to) / 2}%`, top: `${crossing}%` }}>{transferMinutes} min</span>
                 <i className="eps-tt-connector-crossing" style={{ left: `${Math.min(from, to)}%`, top: `${crossing}%`, width: `${Math.abs(from - to)}%` }} />
                 <i style={{ left: `${to}%`, top: `${crossing}%`, height: `${bottom - crossing}%` }} />
               </>}
@@ -162,22 +141,36 @@ export function StageTimetable({ slots, plan, stages, day, focusSlot, transferMi
           })}
           {slots.map(slot => {
             const order = planOrder.get(slot.id);
-            return <button key={slot.id} type="button" className="eps-tt-slot" data-route={!!order} data-conflict={conflicts.has(slot.id)}
+            const fixed = route.fixed.includes(slot.id);
+            const previousStop = order ? plan[order - 2] : undefined;
+            const walking = previousStop && previousStop.stage !== slot.stage;
+            const canChoose = route.editable && Boolean(slot.artistId) &&
+              (fixed || slots.some(other => other.artistId && intervalsOverlap(slot, other)) ||
+                plan.some(other => cannotAttendBoth(slot, other, transferMinutes)));
+            return <article key={slot.id} className="eps-tt-slot" data-route={!!order} data-conflict={conflicts.has(slot.id)}
               data-picked={picked === slot.id || overlappingIds.has(slot.id)} data-short={Date.parse(slot.endsAt) - Date.parse(slot.startsAt) < 30 * minute}
-              data-fixed={route.fixed.includes(slot.id)}
-              style={laneStyle(slot)} aria-haspopup="dialog"
-              aria-label={`${name(slot)}, ${slot.stage}, ${time(slot.startsAt)}–${time(slot.endsAt)}${order ? `, setul ${order} din traseul Squad` : ""}${route.fixed.includes(slot.id) ? ", ales pentru Squad" : ""}`}
-              onClick={event => {
-                trigger.current = event.currentTarget;
-                setReplacement(undefined);
-                setFeedback("");
-                setPicked(slot.id);
-                window.requestAnimationFrame(() => { if (!dialog.current?.open) dialog.current?.showModal(); });
-              }}>
-              <span className="eps-tt-slot-time">{time(slot.startsAt)}<span>–{time(slot.endsAt)}</span></span>
-              <strong>{name(slot)}</strong>
+              data-fixed={fixed} data-action={canChoose} style={laneStyle(slot)}>
+              <button type="button" className="eps-tt-slot-info" aria-haspopup="dialog"
+                aria-label={`${name(slot)}, ${slot.stage}, ${time(slot.startsAt)}–${time(slot.endsAt)}${order ? `, setul ${order} din traseul Squad` : ""}${fixed ? ", ales pentru Squad" : ""}`}
+                onClick={event => {
+                  trigger.current = event.currentTarget;
+                  setFeedback("");
+                  setPicked(slot.id);
+                  window.requestAnimationFrame(() => { if (!dialog.current?.open) dialog.current?.showModal(); });
+                }}>
+                <span className="eps-tt-slot-time">{time(slot.startsAt)}<span>–{time(slot.endsAt)}</span></span>
+                <strong>{name(slot)}</strong>
+              </button>
               {order && <span className="eps-tt-step" aria-hidden="true">{order}</span>}
-            </button>;
+              {(canChoose || walking) && <div className="eps-tt-slot-actions">
+                {canChoose && <button type="button" className="eps-tt-inline-choice"
+                  aria-label={fixed ? `Eliberează locul pentru ${name(slot)}` : `Alege ${name(slot)} pentru Squad`}
+                  aria-pressed={fixed} disabled={voting.disabled || route.pending}
+                  onClick={() => { void route.change(slot, !fixed); }}>{fixed ? "Ales ✓" : "Alege"}</button>}
+                {walking && <span className="eps-tt-slot-walk" title={`${transferMinutes} min de mers de la ${previousStop.stage}`}
+                  aria-label={`${transferMinutes} minute de mers de la ${previousStop.stage}`}>↳ {transferMinutes}m</span>}
+              </div>}
+            </article>;
           })}
         </div>
       </div>
@@ -191,35 +184,11 @@ export function StageTimetable({ slots, plan, stages, day, focusSlot, transferMi
           <button type="button" aria-label="Închide" className="eps-sheet-close" onClick={() => dialog.current?.close()}>×</button>
         </div>
         <p>{current.stage} · {time(current.startsAt)}–{time(current.endsAt)} · {date(current.startsAt)}</p>
-        {route.editable && choices.length > 0 && <section className="eps-tt-decisions">
-          <h3>Alege ce vede Squad-ul</h3>
-          <p>Setul ales rămâne fix. Restul traseului se adaptează la voturi și la cele {transferMinutes} min între scene.</p>
-          <ul className="eps-tt-overlaps">
-            {choices.map(slot => <li key={slot.id} data-current={slot.id === current.id}>
-              <div><strong>{name(slot)}</strong><span>{slot.stage} · {time(slot.startsAt)}–{time(slot.endsAt)}
-                {route.fixed.includes(slot.id) ? " · Ales pentru Squad" : planOrder.has(slot.id) ? " · În traseul actual" : ""}</span></div>
-              <button type="button" className="eps-squad-link"
-                aria-label={route.fixed.includes(slot.id) ? `Eliberează locul pentru ${name(slot)}` : `Alege ${name(slot)} pentru Squad`}
-                disabled={voting.disabled || route.pending}
-                onClick={() => route.fixed.includes(slot.id) ? void saveChoice(slot, false) : choose(slot)}>
-                {route.fixed.includes(slot.id) ? "Eliberează locul" : "Alege"}
-              </button>
-            </li>)}
-          </ul>
-        </section>}
-        {!route.editable && overlaps.length > 0 && <section>
+        {overlaps.length > 0 && <section>
           <h3>În același timp</h3>
           <ul className="eps-tt-overlaps">{overlaps.map(slot => <li key={slot.id}>
             <strong>{name(slot)}</strong><span>{slot.stage} · {time(slot.startsAt)}–{time(slot.endsAt)}</span>
           </li>)}</ul>
-        </section>}
-        {replacement && <section className="eps-tt-confirm" aria-label="Confirmă înlocuirea">
-          <p><strong>{name(replacement.slot)}</strong> înlocuiește {replacement.previous.map(name).join(", ")}.</p>
-          <div className="eps-squad-actions">
-            <button ref={confirmation} type="button" className="eps-squad-button" disabled={route.pending}
-              onClick={() => void saveChoice(replacement.slot, true, replacement.previous.map(slot => slot.id))}>Confirmă înlocuirea</button>
-            <button type="button" className="eps-squad-link" disabled={route.pending} onClick={() => setReplacement(undefined)}>Renunță</button>
-          </div>
         </section>}
         {current.artistId && <div className="eps-tt-dialog-vote">
           <button type="button" className="eps-squad-vote" aria-pressed={selected}

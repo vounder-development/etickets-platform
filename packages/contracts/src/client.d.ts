@@ -3198,6 +3198,19 @@ export interface operations {
                         name: string;
                         eventId?: string;
                         memberCount: number;
+                        /** @enum {string} */
+                        role?: "OWNER" | "MEMBER";
+                        /** @enum {boolean} */
+                        demo?: true;
+                        event?: {
+                            name: string;
+                            venue: string;
+                            image: string;
+                            /** Format: date-time */
+                            startAt: string;
+                            timeZone: string;
+                            dates?: string;
+                        };
                     }[];
                 };
             };
@@ -3467,6 +3480,13 @@ export interface operations {
                                 name: string;
                                 memberId: string | null;
                             }[];
+                            movements?: {
+                                id: string;
+                                /** @enum {string} */
+                                action: "topUp" | "contribute";
+                                amountMinor: number;
+                                at?: number;
+                            }[];
                         };
                         artists: {
                             id: string;
@@ -3521,6 +3541,7 @@ export interface operations {
                             amountMinor: number;
                             /** @enum {string} */
                             funding?: "wristband" | "pool";
+                            at?: number;
                             shares: {
                                 memberId: string;
                                 amountMinor: number;

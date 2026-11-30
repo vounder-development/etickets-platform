@@ -7,13 +7,13 @@ export type SquadActor = { customerId: string; verifiedEmail: string };
 type Person = { firstName: string; lastName: string };
 type Member = Person & { id: string; email?: string };
 type Meeting = { place: string; at: string; latitude?: number; longitude?: number };
-type Expense = { id: string; memberId: string; description: string; amountMinor: number;
+type Expense = { id: string; memberId: string; description: string; amountMinor: number; at?: number;
   funding?: 'wristband' | 'pool'; shares: { memberId: string; amountMinor: number }[] };
 type Vote = { memberId: string; picks: string[] };
 type DemoSquad = {
   reference: string; balanceMinor: number; poolMinor: number;
   tickets: { id: string; name: string; memberId: string | null }[];
-  funding: { key: string; action: 'topUp' | 'contribute'; amountMinor: number }[];
+  funding: { key: string; action: 'topUp' | 'contribute'; amountMinor: number; at?: number }[];
 };
 
 export type Squad = {
@@ -155,7 +155,7 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
       return { id };
     },
     async fundDemo(actor: SquadActor, input: { action: 'topUp' | 'contribute'; amountMinor: number }, key: string) {
-      const operation = { ...input, key: hash(key) };
+      const operation = { ...input, key: hash(key), at: clock() };
       await change(actor, demoId(actor.customerId), squad => {
         const demo = squad.demo;
         if (!demo) throw notFound();
@@ -190,8 +190,19 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
     },
     async list(actor: SquadActor) {
       const squads = await Promise.all((await store.listIds(actor.customerId)).map(id => store.read(id)));
-      return squads.flatMap(squad => squad && memberFor(squad, actor) ? [squad] : [])
-        .sort((a, b) => b.createdAt - a.createdAt).map(header);
+      const visible = squads.flatMap(squad => squad && memberFor(squad, actor) ? [squad] : [])
+        .sort((a, b) => b.createdAt - a.createdAt);
+      const events = new Map<string, ReturnType<typeof currentEvent>>();
+      return Promise.all(visible.map(async squad => {
+        const key = `${Boolean(squad.demo)}:${squad.eventId ?? ''}`;
+        if (!events.has(key)) events.set(key, currentEvent(squad).catch(() => undefined));
+        const event = await events.get(key);
+        return { ...header(squad), role: squad.ownerId === actor.customerId ? 'OWNER' as const : 'MEMBER' as const,
+          demo: squad.demo ? true as const : undefined, event: event && {
+            name: event.name, venue: event.venue, image: event.image, startAt: event.startAt, timeZone: event.timeZone, dates: event.archive?.dates,
+          },
+        };
+      }));
     },
     async create(actor: SquadActor, input: Person & { name: string }, key: string) {
       const initialMember = makeMember(actor, input);
@@ -316,7 +327,7 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
         const quotient = Math.floor(input.amountMinor / participants.length);
         const funding = squad.demo ? input.funding ?? 'wristband' : undefined;
         if (!squad.demo && input.funding) throw invalid('Alege o cheltuială înregistrată manual.');
-        const expense = { id: expenseId, memberId: actor.customerId, description: input.description, amountMinor: input.amountMinor,
+        const expense = { id: expenseId, memberId: actor.customerId, description: input.description, amountMinor: input.amountMinor, at: clock(),
           ...(funding ? { funding } : {}),
           shares: participants.map((memberId, i) => ({ memberId, amountMinor: quotient + Number(i < input.amountMinor % participants.length) })) };
         const existing = squad.expenses.find(item => item.id === expenseId);
@@ -361,7 +372,9 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
         .sort((a, b) => a.minutes - b.minutes || b.reportedAt - a.reportedAt) : [];
       return {
         ...header(squad), ownerId: squad.ownerId, viewerId: actor.customerId,
-        ...(squad.demo ? { demo: { wristband: wristband(squad.demo), tickets: squad.demo.tickets } } : {}),
+        ...(squad.demo ? { demo: { wristband: wristband(squad.demo), tickets: squad.demo.tickets,
+          movements: squad.demo.funding.map(({ key, action, amountMinor, at }) => ({ id: key, action, amountMinor, at })),
+        } } : {}),
         event: event && { eventId: event.eventId, slug: event.slug, name: event.name, venue: event.venue, timeZone: event.timeZone,
           image: event.image, description: event.archive ? event.description : undefined, archive: event.archive },
         ...(event?.archive ? { timetable: slots.map(datedSlot) } : {}),
