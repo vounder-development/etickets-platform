@@ -25,6 +25,8 @@ const paymentLabel = {
   REFUNDED: "Rambursată",
   SUPPORT_REVIEW: "În verificare",
 };
+const orderNeedsAttention = new Set(["PAYMENT_READY", "PAYMENT_FAILED", "SUPPORT_REVIEW"]);
+const accountTicketLimit = 5;
 const accessLabel = { STANDARD: "Acces general", GOLDEN: "Golden Circle", VIP: "VIP", DAY: "Bilet de o zi" };
 const cardStyle = {
   borderRadius: 16, background: "#1a1c23", border: "1px solid #2b2e38", padding: "14px 16px",
@@ -71,10 +73,16 @@ async function mountAccount(board, query) {
     const eventIds = [...new Set([...orders, ...tickets].map(({ eventId }) => eventId).filter(Boolean))];
     const eventResults = await Promise.allSettled(eventIds.map((id) => request(eventPath(id), board.abort.signal)));
     const events = Object.fromEntries(eventResults.flatMap((result) => result.status === "fulfilled" ? [[result.value.eventId, result.value]] : []));
-    const upcoming = tickets.filter(ticket => ticket.admissionStatus !== "VOID")
-      .map(ticket => events[ticket.eventId]).filter(event => event && Date.parse(event.startAt) > Date.now())
-      .sort((first, second) => Date.parse(first.startAt) - Date.parse(second.startAt))[0];
-    board.updateResources({ profile, accountOrders: orders, accountTickets: tickets, events, upcoming });
+    const now = Date.now();
+    const scheduledTickets = tickets.flatMap(ticket => {
+      const event = events[ticket.eventId];
+      const startsAt = Date.parse(event?.startAt);
+      return ticket.admissionStatus !== "VOID" && Number.isFinite(startsAt) && Date.parse(event.endAt) > now
+        ? [{ ticket, event, startsAt }] : [];
+    }).sort((first, second) => first.startsAt - second.startsAt);
+    const accountTickets = scheduledTickets.slice(0, accountTicketLimit).map(({ ticket }) => ticket);
+    const upcoming = scheduledTickets.find(({ startsAt }) => startsAt > now)?.event;
+    board.updateResources({ profile, accountOrders: orders, accountTickets, hasTickets: tickets.length > 0, events, upcoming });
   } catch (error) {
     if (error instanceof ApiError && [401, 403].includes(error.status)) board.updateResources({ guest: true, authFailed });
     else report(board, error, true);
@@ -260,19 +268,23 @@ function accountValues(board, values) {
       style: `--t:${transform};transform:${transform}${selected ? " translateY(-30px)" : ""};z-index:${selected ? 20 : 10 - Math.abs(offset)};outline:${selected ? "3px solid #EF233C" : "none"}`,
     };
   });
-  const orders = accountOrders.map((order, index) => ({
-    ...values.orders[index % values.orders.length],
-    key: order.orderId,
-    img: events[order.eventId]?.image,
-    ref: [order.orderReference, order.createdAt ? presentDate(order.createdAt) : undefined].filter(Boolean).join(" · "),
-    event: order.eventTitle ?? events[order.eventId]?.name,
-    items: `${order.quantity ?? 1} × ${accessLabel[order.accessType] ?? order.accessType ?? "Bilet"}`,
-    status: paymentLabel[order.status],
-    note: "",
-    total: money(order.totalMinor),
-    action: "Deschide comanda",
-    href: orderActionHref(order),
-  }));
+  const orders = accountOrders.map(order => {
+    const attention = orderNeedsAttention.has(order.status);
+    return {
+      key: order.orderId,
+      img: events[order.eventId]?.image,
+      ref: [order.orderReference, order.createdAt ? presentDate(order.createdAt) : undefined].filter(Boolean).join(" · "),
+      event: order.eventTitle ?? events[order.eventId]?.name,
+      items: `${order.quantity ?? 1} × ${accessLabel[order.accessType] ?? order.accessType ?? "Bilet"}`,
+      status: paymentLabel[order.status],
+      dot: { width: 10, height: 10, borderRadius: "50%", flexShrink: 0,
+        ...(attention ? { background: "#EF233C" } : { border: "2px solid #8E97A4" }) },
+      btn: { ...buttonStyle, paddingInline: 18, ...(attention ? { background: "#DFE5EB", color: "#111217" } : {}) },
+      total: money(order.totalMinor),
+      action: "Deschide comanda",
+      href: orderActionHref(order),
+    };
+  });
   const countdown = upcoming ? accountCountdown(upcoming, board.state.now) : {};
   return { ...values, ...countdown, cards, sel: cards[sel] ?? {}, orders };
 }
@@ -422,7 +434,7 @@ export function ticketElement(board, tag, props, _scope, children) {
     if (tag === "p" && text.includes("Cere-i Ioanei")) return { props, children: ["Linkul nu mai este valabil. Cere expeditorului să trimită o invitație nouă."] };
   }
   if (route === "cont" && accountOrders && accountTickets) {
-    const { upcoming } = board.resources;
+    const { upcoming, hasTickets } = board.resources;
     if (tag === "header" && board.artboardName === "V2-Cont") {
       const logout = Children.toArray(children).find((child) => child.type === "a" && plainText(child.props.children) === "Deconectează-te");
       return { tag: "div", props: { ...props, style: { ...props.style, justifyContent: "flex-end" } }, children: [logout] };
@@ -446,14 +458,16 @@ export function ticketElement(board, tag, props, _scope, children) {
     }
     if (tag === "aside" && props["aria-live"] === "polite" && !accountTickets.length) return null;
     if (tag === "div" && props.className === "fan" && !accountTickets.length) {
-      return { tag: "p", props: { className: "eps-account-empty" }, children: ["Nu ai încă bilete."] };
+      return { tag: "p", props: { className: "eps-account-empty" },
+        children: [hasTickets ? "Nu ai bilete pentru evenimentele următoare." : "Nu ai încă bilete."] };
     }
     if (tag === "section" && props["aria-labelledby"] === "orders" && !accountOrders.length) {
       const heading = Children.toArray(children).find(child => child?.type === "h2");
       return { props, children: [heading, h("p", { key: "empty-orders", className: "eps-account-empty" }, "Nu ai încă comenzi.")] };
     }
     if (tag === "span" && text === "5 BILETE · 2 EVENIMENTE") {
-      return accountTickets.length ? { props, children: [`${accountTickets.length} ${accountTickets.length === 1 ? "BILET" : "BILETE"}`] } : null;
+      if (!accountTickets.length) return null;
+      return { props, children: [accountTickets.length === 1 ? "URMĂTORUL BILET" : `URMĂTOARELE ${accountTickets.length} BILETE`] };
     }
     if (text === "Deconectează-te" || text === "Ieși din cont") props.onClick = async (e) => {
       e.preventDefault();
