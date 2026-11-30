@@ -5,11 +5,13 @@ import { recommend } from '../../core/src/discovery/application/recommend.ts';
 import type { Preferences } from '../../core/src/discovery/application/recommend.ts';
 import { createLocalTicketing } from '../../adapters/local/src/ticketing.ts';
 import { createLocalSessions } from './local-sessions.ts';
+import { purchaseDemoEvents } from './purchase-demo-catalog.ts';
 
-export function createLocalPlatform(options: { clock?: () => number; operatorEmail?: string } = {}) {
+export function createLocalPlatform(options: { clock?: () => number; operatorEmail?: string; purchaseDemo?: boolean } = {}) {
   const clock = options.clock ?? Date.now;
-  const catalog = createLocalCatalog(demoEvents);
-  const sessions = createLocalSessions(clock, options.operatorEmail?.trim().toLowerCase());
+  const purchaseDemo = options.purchaseDemo ?? false;
+  const catalog = createLocalCatalog(purchaseDemo ? purchaseDemoEvents() : demoEvents);
+  const sessions = createLocalSessions(clock, { operatorEmail: options.operatorEmail?.trim().toLowerCase(), purchaseDemo });
   const ticketing = createLocalTicketing({
     getSale(eventId) {
       const event = catalog.findPublished(eventId);
@@ -21,7 +23,8 @@ export function createLocalPlatform(options: { clock?: () => number; operatorEma
       };
     },
     clock,
-    paymentUrl: token => `/__local/pay/${token}`
+    paymentUrl: token => `/__local/pay/${token}`,
+    captureOnStart: purchaseDemo,
   });
   const publishable = (event: typeof demoEvents[number]) => publicEvent(event, ticketing.getAvailability, clock());
   const audit: AuditEntry[] = [];

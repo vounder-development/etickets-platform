@@ -21,6 +21,7 @@ type Options = Readonly<{
   permitMs?: number;
   paymentGraceMs?: number;
   autoProcess?: boolean;
+  captureOnStart?: boolean;
 }>;
 
 export function createLocalTicketing(options: Options) {
@@ -46,6 +47,18 @@ export function createLocalTicketing(options: Options) {
     ...orders,
     ...createTickets(runtime),
     ...createAccess(runtime),
+    startOrder(...[actor, input, key]: Parameters<typeof orders.startOrder>) {
+      const order = orders.startOrder(actor, input, key);
+      if (!options.captureOnStart) return order;
+      if (order.status === 'PAYMENT_READY') {
+        const payment = store.orders.get(order.orderId);
+        const attempt = payment && store.attempts.get(payment.attemptId);
+        if (!attempt) throw new Error('The simulated order has no payment attempt');
+        orders.simulatePayment(attempt.token, 'CAPTURED');
+      }
+      if (options.autoProcess !== false) process();
+      return orders.getOrder(actor, order.orderId);
+    },
     observePayment(input: PaymentObservation) {
       orders.observePayment(input);
       if (options.autoProcess !== false) process();

@@ -28,6 +28,14 @@ Cu o instanță DynamoDB Local pe loopback, poți rula și contractul adaptorulu
 EPS_DYNAMODB_TEST_ENDPOINT=http://127.0.0.1:8000 pnpm test
 ```
 
+### Demo de cumpărare pe programul oficial
+
+```sh
+make purchase-demo
+```
+
+Demo-ul intern rulează pe loopback și folosește interfața obișnuită EPS. La finalul checkoutului, simulatorul confirmă comanda și emite biletele direct. Programul include 1.000 de bilete de test per categorie, la prețul de 1 leu pe bilet. Evenimentele fără categorii anunțate primesc o categorie de acces general pentru test. Comenzile, stocul și biletele se păstrează în memoria procesului și se resetează la restart. Proxy-ul local pentru stagingul AWS folosește portul 3001 separat. [Deschide catalogul demo](http://localhost:3002/evenimente/).
+
 ## Deploy
 
 Deploy-ul are loc local, dintr-un checkout curat al commitului publicat pe `main`. Verificările de mai sus se rulează local.

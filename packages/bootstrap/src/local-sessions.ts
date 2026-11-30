@@ -3,7 +3,6 @@ import { resolveCustomer } from '../../core/src/accounts/domain/customer.ts';
 import type { CustomerProfile, CustomerRepository } from '../../core/src/accounts/domain/customer.ts';
 import type { StaffMembership } from '../../core/src/organizers/domain/staff.ts';
 
-const cookieName = '__Host-eps_session';
 const sessionLifetime = 8 * 60 * 60 * 1000;
 const signInLifetime = 10 * 60 * 1000;
 const continuationPaths = new Set(['/', '/cont/', '/checkout/', '/order/', '/ticket/', '/order-access/', '/ticket-invitation/', '/ticket-access/']);
@@ -26,7 +25,13 @@ interface SignIn {
   email?: string;
 }
 
-export function createLocalSessions(clock: () => number, operatorEmail?: string) {
+export function createLocalSessions(clock: () => number, { operatorEmail, purchaseDemo }: {
+  operatorEmail?: string; purchaseDemo: boolean;
+}) {
+  // The purchase demo is bound to HTTP loopback and uses a distinct cookie for Safari.
+  const cookieName = purchaseDemo ? 'eps_purchase_demo_session' : '__Host-eps_session';
+  const cookiePolicy = purchaseDemo ? 'HttpOnly; SameSite=Strict; Path=/' : 'Secure; HttpOnly; SameSite=Lax; Path=/';
+  const sessionCookie = new RegExp(`(?:^|;\\s*)${cookieName}=([A-Za-z0-9_-]{43})(?:;|$)`);
   const sessions = new Map<string, LocalSession>();
   const sessionCookies = new Map<string, string>();
   const challenges = new Map<string, SignIn>();
@@ -54,12 +59,12 @@ export function createLocalSessions(clock: () => number, operatorEmail?: string)
     session.expiresAt = clock() + sessionLifetime;
     sessions.set(key, session);
     sessionCookies.set(session.sessionId, key);
-    return `${cookieName}=${credential}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=${sessionLifetime / 1000}`;
+    return `${cookieName}=${credential}; ${cookiePolicy}; Max-Age=${sessionLifetime / 1000}`;
   }
 
   return {
     read(request: Request) {
-      const credential = request.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-eps_session=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
+      const credential = request.headers.get('Cookie')?.match(sessionCookie)?.[1];
       const session = credential ? sessions.get(digest(credential)) : undefined;
       if (session && session.expiresAt <= clock()) {
         deleteSession(session);
@@ -74,7 +79,7 @@ export function createLocalSessions(clock: () => number, operatorEmail?: string)
     rotate,
     revoke(session: LocalSession) {
       deleteSession(session);
-      return `${cookieName}=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`;
+      return `${cookieName}=; ${cookiePolicy}; Max-Age=0`;
     },
     validCsrf(request: Request, session: LocalSession, origin: string) {
       const given = request.headers.get('X-CSRF-Token');

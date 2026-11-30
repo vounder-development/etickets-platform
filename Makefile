@@ -4,7 +4,7 @@
 INFRA_BUILD := $(abspath .build/infra)
 export CATALOG_FILE CATALOG_KIND STAGING_ORIGIN STAGING_PAYMENT_MODE NETOPIA_SANDBOX_SECRET_ARN
 
-.PHONY: help check-aws check-release bootstrap install-deps build-web build-api infra-check plan deploy catalog-plan publish-catalog ticket-stock-plan publish-ticket-stock staging-plan deploy-staging staging-seed build-staging-web staging-serve
+.PHONY: help check-aws check-release bootstrap install-deps export-web build-web build-api infra-check plan deploy catalog-plan publish-catalog ticket-stock-plan publish-ticket-stock staging-plan deploy-staging staging-seed build-staging-web staging-serve purchase-demo
 help:
 	@printf '%s\n' 'make infra-check   Check Terraform formatting and modules locally' \
 	  'make bootstrap     Create or update the protected Terraform state backend' \
@@ -15,6 +15,7 @@ help:
 	  'make staging-seed  Publish the synthetic staging fixtures' \
 	  'make build-staging-web  Rebuild the private staging site files' \
 	  'make staging-serve  Serve the staging browser experience on loopback' \
+	  'make purchase-demo  Try simulated ticket purchases on localhost:3002' \
 	  'make catalog-plan CATALOG_FILE=path.json      Validate and preview catalog publication' \
 	  'make publish-catalog CATALOG_FILE=path.json   Publish validated catalog events' \
 	  'make ticket-stock-plan                      Preview production ticket category capacity' \
@@ -42,8 +43,10 @@ bootstrap:
 install-deps:
 	pnpm install --frozen-lockfile
 
-build-web: install-deps
+export-web: install-deps
 	EPS_BUILD_ID=$$(git rev-parse HEAD) EPS_DESIGN=electric NEXT_PUBLIC_EPS_ARTBOARD_PREVIEW=0 pnpm build:web
+
+build-web: export-web
 	node infra/scripts/prepare-site.mjs apps/web/out "$(INFRA_BUILD)/site"
 
 build-api: install-deps
@@ -85,9 +88,11 @@ deploy-staging: check-release staging-plan
 staging-seed: check-release install-deps
 	@infra/scripts/production.sh staging-seed "$(INFRA_BUILD)"
 
-build-staging-web: install-deps
-	EPS_BUILD_ID=$$(git rev-parse HEAD) EPS_DESIGN=electric NEXT_PUBLIC_EPS_ARTBOARD_PREVIEW=0 pnpm build:web
+build-staging-web: export-web
 	node infra/scripts/prepare-site.mjs apps/web/out "$(INFRA_BUILD)/staging-site"
 
 staging-serve: check-aws build-staging-web
 	@infra/scripts/production.sh staging-serve "$(INFRA_BUILD)"
+
+purchase-demo: export-web
+	EPS_PROFILE=local PORT=3002 EPS_LOCAL_PURCHASE_DEMO=1 pnpm start:local

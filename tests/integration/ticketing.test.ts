@@ -135,3 +135,40 @@ test('guest payment, order recovery, invited participant and unique gate scan', 
   assert.equal((await (await participant.request(secondTicketPath)).json()).admissionStatus, 'CHECKED_IN');
   assert.equal((await participant.request(secondTicketPath + '/document')).status, 409);
 });
+
+test('the opt-in programme simulator uses the regular checkout and issues tickets without redirecting to a payment form', async () => {
+  const platform = createLocalPlatform({ purchaseDemo: true });
+  const api = createApi(platform, origin);
+  const session = await api(new Request(`${origin}/v1/session`));
+  const cookie = session.headers.get('Set-Cookie')!;
+  assert.match(cookie, /^eps_purchase_demo_session=\S+; HttpOnly; SameSite=Strict;/);
+  const { csrfToken } = await session.json();
+  const request = (path: string, payload?: unknown, key = randomUUID()) => api(new Request(origin + path, {
+    method: payload === undefined ? 'GET' : 'POST',
+    headers: { Cookie: cookie.split(';')[0], Origin: origin, 'X-CSRF-Token': csrfToken, 'Idempotency-Key': key, 'Content-Type': 'application/json' },
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+  }));
+  const event = platform.catalog.listPublished().find(event => event.name.startsWith('Beach, Please!'))!;
+  const offer = event.offers[0];
+  assert.equal((await (await request(`/v1/events/${event.eventId}/queue`, {})).json()).state, 'ADMITTED');
+  const reservation = await (await request('/v1/reservations', {
+    eventId: event.eventId, offerId: offer.offerId, offerVersion: offer.version, quantity: 2,
+  })).json();
+  const payload = {
+    reservationId: reservation.reservationId, reservationVersion: reservation.version,
+    buyer: { firstName: 'Ana', lastName: 'Fan', email: 'ana@example.invalid' },
+  };
+  const key = randomUUID();
+  const response = await request('/v1/orders', payload, key);
+  assert.equal(response.status, 201);
+  const order = await response.json();
+  assert.equal(order.totalMinor, 200);
+  assert.equal(order.status, 'TICKETS_READY');
+  assert.equal(order.nextAction, 'VIEW_TICKETS');
+  assert.equal(order.paymentRedirectUrl, undefined);
+  assert.deepEqual(await (await request('/v1/orders', payload, key)).json(), order);
+  const tickets = await (await request(`/v1/orders/${order.orderId}/tickets`)).json();
+  assert.equal(tickets.length, 2);
+  assert.equal(new Set(tickets.map(({ ticketId }: { ticketId: string }) => ticketId)).size, 2);
+  assert.equal(platform.ticketing.getAvailability(event.eventId, offer.offerId), 998);
+});
