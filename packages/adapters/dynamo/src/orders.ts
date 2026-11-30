@@ -1,23 +1,26 @@
 import { GetCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { CreateOrder, OrderReceipt, OrderRequestKey, PersistentOrder, PersistentOrderStore } from '@eps/core/commerce/application/persistent-orders';
 import type { Reservation } from '@eps/core/commerce/domain/models';
+import type { Ticket } from '@eps/core/fulfillment/domain/ticket';
 import type { Key } from './catalog-items.ts';
 import { catalogClient } from './catalog-read.ts';
-import { commitReservationWrite, holdKey } from './reservations.ts';
+import { commitReservationWrite, holdKey, readReservationStock, sellHeldStock } from './reservations.ts';
 
 const absent = { ConditionExpression: 'attribute_not_exists(#pk)', ExpressionAttributeNames: { '#pk': 'pk' } };
 
 export const orderKey = (id: string): Key => ({ pk: `ORDER#${id}`, sk: 'CURRENT' });
 export const paymentAttemptKey = (orderId: string, attemptId: string): Key => ({ pk: `ORDER#${orderId}`, sk: `ATTEMPT#${attemptId}` });
+export const prototypeTicketKey = (id: string): Key => ({ pk: `TICKET#${id}`, sk: 'CURRENT' });
 
 function receiptKey({ sessionId, idempotencyKey }: OrderRequestKey): Key {
   return { pk: `ORDER_RECEIPT#${sessionId}`, sk: `CREATE#${idempotencyKey}` };
 }
 
-export function createDynamoOrderStore({ commerceTableName: TableName, client = catalogClient(), retentionSeconds }: {
-  commerceTableName: string; client?: DynamoDBDocumentClient; retentionSeconds?: number;
+export function createDynamoOrderStore({ commerceTableName: TableName, client = catalogClient(), retentionSeconds, prototypeTenantId }: {
+  commerceTableName: string; client?: DynamoDBDocumentClient; retentionSeconds?: number; prototypeTenantId?: string;
 }): PersistentOrderStore {
   if (!TableName.trim()) throw new Error('A DynamoDB commerce table is required');
+  if (prototypeTenantId !== undefined && !prototypeTenantId.trim()) throw new Error('A prototype tenant is required');
   if (retentionSeconds !== undefined && (!Number.isSafeInteger(retentionSeconds) || retentionSeconds <= 0)) {
     throw new Error('Order retention must be a positive interval in seconds');
   }
@@ -36,6 +39,14 @@ export function createDynamoOrderStore({ commerceTableName: TableName, client = 
   }
 
   return {
+    ...(prototypeTenantId ? { prototype: {
+      tenantId: prototypeTenantId,
+      readStock: key => readReservationStock(client, TableName, key),
+      async readTicket(id) {
+        const item = await read<{ kind: string; tenantId: string; ticket?: Ticket }>(prototypeTicketKey(id));
+        if (item?.kind === 'PROTOTYPE_TICKET' && item.tenantId === prototypeTenantId && item.ticket?.id === id) return item.ticket;
+      },
+    } } : {}),
     async readReservation(id) {
       const item = await read<{ kind: string; reservation?: Reservation }>(holdKey(id));
       if (item?.kind === 'HOLD' && item.reservation?.id === id) return item.reservation;
@@ -51,17 +62,34 @@ export function createDynamoOrderStore({ commerceTableName: TableName, client = 
     saveReceipt(key, receipt, orderExpiresAt) {
       return commitReservationWrite(client, [putReceipt(key, receipt, orderExpiresAt)]);
     },
-    createOrder({ now, reservation, order, attempt, key, receipt }: CreateOrder) {
-      const attached = { ...reservation, orderId: order.id, version: reservation.version + 1 };
+    createOrder({ now, reservation, order, attempt, key, receipt, settlement }: CreateOrder) {
+      if (settlement) {
+        const { stock, tickets } = settlement;
+        const { offerId, offerVersion, quantity } = reservation.selection;
+        if (reservation.tenantId !== prototypeTenantId || order.tenantId !== prototypeTenantId || stock.tenantId !== prototypeTenantId
+          || stock.eventId !== reservation.eventId || stock.offerId !== offerId || stock.offerVersion !== offerVersion
+          || order.status !== 'TICKETS_READY' || attempt.status !== 'CAPTURED' || attempt.method !== 'PROTOTYPE'
+          || tickets.length !== quantity || order.ticketIds.length !== quantity
+          || tickets.some((ticket, index) => ticket.orderId !== order.id || ticket.id !== order.ticketIds[index])) {
+          throw new Error('Invalid prototype order settlement');
+        }
+      } else if (prototypeTenantId || order.status !== 'PAYMENT_STARTING' || attempt.status !== 'PAYMENT_STARTING') {
+        throw new Error('Invalid pending order write');
+      }
+      const attached = {
+        ...reservation, orderId: order.id, version: reservation.version + 1, state: settlement ? 'SOLD' : 'ACTIVE',
+      };
       const expiry = retention(order.expiresAt);
       return commitReservationWrite(client, [
         { Update: {
-          TableName, Key: holdKey(reservation.id), UpdateExpression: 'SET #hold = :attached',
+          TableName, Key: holdKey(reservation.id),
+          UpdateExpression: `SET #hold = :attached${settlement ? ' REMOVE #shard, #due' : ''}`,
           ConditionExpression: '#kind = :hold AND #hold = :current AND #hold.#state = :active AND #hold.#session = :session'
             + ' AND attribute_not_exists(#hold.#orderId) AND #hold.#expires > :now AND #due = :cutoff AND #due > :now',
           ExpressionAttributeNames: {
             '#kind': 'kind', '#hold': 'reservation', '#state': 'state', '#session': 'sessionId',
             '#orderId': 'orderId', '#expires': 'expiresAt', '#due': 'holdDueAt',
+            ...(settlement ? { '#shard': 'holdShard' } : {}),
           },
           ExpressionAttributeValues: {
             ':hold': 'HOLD', ':current': reservation, ':attached': attached, ':active': 'ACTIVE',
@@ -71,6 +99,12 @@ export function createDynamoOrderStore({ commerceTableName: TableName, client = 
         { Put: { TableName, Item: { ...orderKey(order.id), kind: 'ORDER', order, ...expiry }, ...absent } },
         { Put: { TableName, Item: { ...paymentAttemptKey(order.id, attempt.id), kind: 'PAYMENT_ATTEMPT', attempt, ...expiry }, ...absent } },
         putReceipt(key, receipt, order.expiresAt),
+        ...(settlement ? [
+          sellHeldStock(TableName, settlement.stock, settlement.tickets.length),
+          ...settlement.tickets.map(ticket => ({ Put: { TableName, Item: {
+            ...prototypeTicketKey(ticket.id), kind: 'PROTOTYPE_TICKET', tenantId: order.tenantId, ticket, ...expiry,
+          }, ...absent } })),
+        ] : []),
       ]);
     },
   };

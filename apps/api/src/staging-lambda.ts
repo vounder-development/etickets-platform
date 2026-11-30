@@ -75,7 +75,7 @@ export function stagingHandler({ origin, guestSessions, catalog, admission, rese
       if (publicResult) return publicResult;
 
       const path = url.pathname;
-      const sessionPath = method === 'GET' && path === '/v1/session';
+      const sessionPath = method === 'GET' && (path === '/v1/session' || path === '/v1/checkout/session');
       const eventId = queuePath.exec(path)?.[1];
       const reservationId = reservationPath.exec(path)?.[1];
       const queue = eventId && (method === 'GET' || method === 'POST');

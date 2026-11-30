@@ -457,7 +457,7 @@ export function ticketElement(board, tag, props, _scope, children) {
     if (text === "Deconectează-te" || text === "Ieși din cont") props.onClick = async (e) => {
       e.preventDefault();
       try {
-        const { redirectUrl } = await mutate("/auth/logout", {}, { signal: board.abort.signal });
+        const { redirectUrl } = await mutate("/auth/logout", {}, { signal: board.abort.signal, account: true });
         window.location.assign(redirectUrl ?? "/");
       }
       catch (error) { report(board, error); }

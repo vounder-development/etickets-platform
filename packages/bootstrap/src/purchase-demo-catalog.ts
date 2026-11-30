@@ -5,6 +5,7 @@ import { routes } from '../../contracts/src/http.ts';
 import { isPublishable, type EventDetails, type Offer } from '../../core/src/catalog/domain/event.ts';
 
 const sourceEvents = [...beachPlease, ...nibiru];
+export const purchaseDemoTenantId = 'eps-purchase-demo';
 const generalDescription = 'Acces la eveniment.';
 const fallback = [{ offerId: 'general', name: 'Acces general', description: generalDescription }];
 const accessTypes = new Map<string, Offer['accessType']>([
@@ -32,7 +33,7 @@ export function purchaseDemoEvents(): EventDetails[] {
     const { reason: _reason, ...fields } = routes.draft.body.parse({
       ...metadata, offers, saleState: 'OPEN', reason: 'Catalog pentru simulatorul local de cumpărare',
     });
-    const event: EventDetails = { ...fields, tenantId: 'eps-purchase-demo' };
+    const event: EventDetails = { ...fields, tenantId: purchaseDemoTenantId };
     if (!isPublishable(event)) throw new Error(`Invalid purchase demo event ${event.eventId}`);
     return event;
   });

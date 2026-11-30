@@ -1,5 +1,7 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { ticketProgress, ticketView, type Ticket } from '../../fulfillment/domain/ticket.ts';
+import type { OfferStockKey, ReservationStock } from './persistent-reservations.ts';
 import { totalMinor, type Buyer, type Reservation, type Selection } from '../domain/models.ts';
 import { TicketingError, conflict, invalid, normalizedEmail, normalizedName, notFound, type Actor } from '../domain/ticketing.ts';
 
@@ -24,19 +26,17 @@ export type PersistentOrder = Readonly<{
   amountMinor: number;
   currency: 'RON';
   attemptId: string;
-  status: 'PAYMENT_STARTING';
   createdAt: number;
   expiresAt: number;
-}>;
+}> & (Readonly<{ status: 'PAYMENT_STARTING' }> | Readonly<{ status: 'TICKETS_READY'; ticketIds: readonly string[] }>);
 
 export type PersistentPaymentAttempt = Readonly<{
   id: string;
   orderId: string;
   amountMinor: number;
   currency: 'RON';
-  status: 'PAYMENT_STARTING';
   createdAt: number;
-}>;
+}> & (Readonly<{ status: 'PAYMENT_STARTING' }> | Readonly<{ status: 'CAPTURED'; method: 'PROTOTYPE'; capturedAt: number }>);
 
 export type CreateOrder = Readonly<{
   now: number;
@@ -45,9 +45,15 @@ export type CreateOrder = Readonly<{
   attempt: PersistentPaymentAttempt;
   key: OrderRequestKey;
   receipt: OrderReceipt;
+  settlement?: Readonly<{ stock: ReservationStock; tickets: readonly Ticket[] }>;
 }>;
 
 export interface PersistentOrderStore {
+  prototype?: Readonly<{
+    tenantId: string;
+    readStock(key: OfferStockKey): Promise<ReservationStock | undefined>;
+    readTicket(id: string): Promise<Ticket | undefined>;
+  }>;
   readReservation(id: string): Promise<Reservation | undefined>;
   readOrder(id: string): Promise<PersistentOrder | undefined>;
   readReceipt(key: OrderRequestKey): Promise<OrderReceipt | undefined>;
@@ -62,24 +68,53 @@ const expired = () => conflict('RESERVATION_EXPIRED', 'Rezervarea a expirat.');
 const changed = () => conflict('RESERVATION_CHANGED', 'Rezervarea a fost modificată. Verifică din nou sumarul.');
 
 function orderView(order: PersistentOrder, now: number) {
-  const elapsed = order.expiresAt <= now;
+  const ready = order.status === 'TICKETS_READY';
   return {
     orderId: order.id, orderReference: order.reference, eventId: order.eventId, eventTitle: order.eventTitle,
-    status: elapsed ? 'EXPIRED' as const : order.status,
-    paymentStatus: 'NOT_STARTED' as const, nextAction: 'NONE' as const,
+    status: !ready && order.expiresAt <= now ? 'EXPIRED' as const : order.status,
+    paymentStatus: ready ? 'CAPTURED' as const : 'NOT_STARTED' as const,
+    nextAction: ready ? 'VIEW_TICKETS' as const : 'NONE' as const,
     totalMinor: order.amountMinor, currency: order.currency, quantity: order.selection.quantity, accessType: order.accessType,
     createdAt: new Date(order.createdAt).toISOString(),
   };
 }
 
 export function createPersistentOrders(store: PersistentOrderStore, {
-  clock, id, retryDelay: wait = retryDelay,
-}: { clock: () => number; id: () => string; retryDelay?: typeof retryDelay }) {
-  async function getOrder(actor: Actor, orderId: string) {
+  clock, id, prototypeTenantId, retryDelay: wait = retryDelay,
+}: { clock: () => number; id: () => string; prototypeTenantId?: string; retryDelay?: typeof retryDelay }) {
+  const prototype = store.prototype;
+  if (prototypeTenantId !== prototype?.tenantId) throw new Error('Prototype order tenant and store do not match');
+
+  async function ownedOrder(actor: Actor, orderId: string) {
     if (!idPattern.test(orderId)) throw notFound();
     const order = await store.readOrder(orderId);
-    if (!order || (order.sessionId !== actor.sessionId && (!actor.customerId || order.customerId !== actor.customerId))) throw notFound();
-    return orderView(order, clock());
+    if (!order || (prototype ? order.tenantId !== prototype.tenantId : order.status === 'TICKETS_READY')) throw notFound();
+    if (order.sessionId !== actor.sessionId && (prototype || !actor.customerId || order.customerId !== actor.customerId)) throw notFound();
+    return order;
+  }
+
+  async function getOrder(actor: Actor, orderId: string) {
+    return orderView(await ownedOrder(actor, orderId), clock());
+  }
+
+  async function getOrderTickets(actor: Actor, orderId: string) {
+    if (!prototype) throw notFound();
+    const order = await ownedOrder(actor, orderId);
+    if (order.status !== 'TICKETS_READY') return [];
+    return Promise.all(order.ticketIds.map(async ticketId => {
+      const ticket = await prototype.readTicket(ticketId);
+      if (!ticket || ticket.orderId !== orderId) throw new Error('Order ticket link is invalid');
+      return { ...ticketProgress(ticket), orderId };
+    }));
+  }
+
+  async function getTicket(actor: Actor, ticketId: string) {
+    if (!prototype || !idPattern.test(ticketId)) throw notFound();
+    const ticket = await prototype.readTicket(ticketId);
+    if (!ticket) throw notFound();
+    const order = await ownedOrder(actor, ticket.orderId);
+    if (order.status !== 'TICKETS_READY' || !order.ticketIds.includes(ticket.id)) throw notFound();
+    return { ...ticketView(ticket), orderId: order.id };
   }
 
   async function startOrder(actor: Actor, input: StartOrderInput, idempotencyKey: string) {
@@ -108,7 +143,7 @@ export function createPersistentOrders(store: PersistentOrderStore, {
       if (previous) return previous;
       try {
         const reservation = await store.readReservation(input.reservationId);
-        if (!reservation || reservation.sessionId !== sessionId) throw notFound();
+        if (!reservation || reservation.sessionId !== sessionId || (prototype && reservation.tenantId !== prototype.tenantId)) throw notFound();
         if (reservation.orderId) {
           const existing = await store.readOrder(reservation.orderId);
           if (!existing && reservation.state === 'RELEASED') throw expired();
@@ -129,18 +164,39 @@ export function createPersistentOrders(store: PersistentOrderStore, {
             throw invalid('Suma comenzii nu este validă pentru plată.');
           }
           const orderId = id();
+          let settlement: CreateOrder['settlement'];
+          if (prototype) {
+            const { eventId, eventTitle, tenantId, selection: { offerId, offerVersion, quantity }, accessType } = reservation;
+            if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 8) throw invalid('Cantitatea rezervată nu este validă.');
+            const stock = await prototype.readStock({ eventId, offerId, offerVersion });
+            if (!stock || stock.tenantId !== tenantId) throw new Error('Reserved prototype stock is unavailable');
+            if (stock.held < quantity) {
+              if (tryNumber < maxAttempts - 1) await wait(tryNumber);
+              continue;
+            }
+            const tickets: Ticket[] = Array.from({ length: quantity }, (_, index) => ({
+              id: id(), orderId, index, eventId, eventTitle, accessType,
+              policy: { assignmentRequired: false, onlineCheckInRequired: false }, version: 1, holderVersion: 1,
+              checkedInOnline: false, voided: false, credential: `EPS-PROTOTYPE-${randomBytes(32).toString('base64url')}`,
+            }));
+            settlement = { stock, tickets };
+          }
+          const commitTime = clock();
+          if (reservation.cutoffAt <= commitTime || reservation.expiresAt <= commitTime) throw expired();
           const attempt: PersistentPaymentAttempt = {
-            id: id(), orderId, status: 'PAYMENT_STARTING', amountMinor, currency: 'RON', createdAt: now,
+            id: id(), orderId, amountMinor, currency: 'RON', createdAt: now,
+            ...(settlement ? { status: 'CAPTURED', method: 'PROTOTYPE', capturedAt: commitTime } : { status: 'PAYMENT_STARTING' }),
           };
           const order: PersistentOrder = {
             id: orderId, reference: `EPS-${orderId.replaceAll('-', '').toUpperCase()}`, reservationId: reservation.id,
             reservationVersion: reservation.version, tenantId: reservation.tenantId, eventId: reservation.eventId,
-            eventTitle: reservation.eventTitle, sessionId, ...(customerId ? { customerId } : {}), buyer,
+            eventTitle: reservation.eventTitle, sessionId, ...(!prototype && customerId ? { customerId } : {}), buyer,
             selection: reservation.selection, accessType: reservation.accessType, unitPriceMinor: reservation.unitPriceMinor,
-            amountMinor, currency: 'RON', status: 'PAYMENT_STARTING', attemptId: attempt.id, createdAt: now,
+            amountMinor, currency: 'RON', attemptId: attempt.id, createdAt: now,
             expiresAt: Math.min(reservation.expiresAt, reservation.cutoffAt),
+            ...(settlement ? { status: 'TICKETS_READY', ticketIds: settlement.tickets.map(ticket => ticket.id) } : { status: 'PAYMENT_STARTING' }),
           };
-          if (await store.createOrder({ now, reservation, order, attempt, key, receipt: { fingerprint, orderId } })) {
+          if (await store.createOrder({ now: commitTime, reservation, order, attempt, key, receipt: { fingerprint, orderId }, settlement })) {
             return orderView(order, clock());
           }
         }
@@ -157,5 +213,5 @@ export function createPersistentOrders(store: PersistentOrderStore, {
     throw conflict('ORDER_BUSY', 'Comanda nu a putut fi salvată momentan. Încearcă din nou.', true);
   }
 
-  return { startOrder, getOrder };
+  return { startOrder, getOrder, getOrderTickets, getTicket };
 }

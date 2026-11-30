@@ -1,0 +1,209 @@
+variable "prototype_package_path" {
+  type = string
+
+  validation {
+    condition     = fileexists(var.prototype_package_path)
+    error_message = "Build the prototype Lambda package with make build-api before planning."
+  }
+}
+
+variable "checkout_prototype" {
+  type    = bool
+  default = false
+}
+
+locals {
+  prototype_name       = "eps-prod-prototype"
+  prototype_order_keys = ["ORDER#*", "ORDER_RECEIPT#*", "TICKET#*"]
+  prototype_writes = {
+    ConditionCheckItem = ["HOLD#*"]
+    PutItem            = concat(["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*"], local.prototype_order_keys)
+    UpdateItem         = ["PERMIT#*", "HOLD#*", "INVENTORY#*"]
+  }
+  prototype_indexes = {
+    (module.prototype_persistence.waiting_index_name)  = ["WAIT#*"]
+    (module.prototype_persistence.hold_due_index_name) = [for shard in range(8) : "HOLD#${shard}"]
+  }
+}
+
+module "prototype_persistence" {
+  source = "../../modules/persistence"
+
+  table_name            = "eps-prototype-catalog"
+  commerce_table_name   = "eps-prototype-commerce"
+  accounts_table_name   = "eps-prototype-accounts"
+  waiting_index_enabled = true
+}
+
+resource "aws_cloudwatch_log_group" "prototype" {
+  name              = "/aws/lambda/${local.prototype_name}"
+  retention_in_days = 14
+}
+
+resource "aws_iam_role" "prototype" {
+  name = local.prototype_name
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "prototype" {
+  name = "UsePrototypeData"
+  role = aws_iam_role.prototype.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat([{
+      Effect   = "Allow"
+      Action   = ["dynamodb:GetItem", "dynamodb:BatchGetItem", "dynamodb:Query"]
+      Resource = module.prototype_persistence.catalog_table_arn
+      Condition = {
+        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["PUBLISHED#*", "PUBLIC_ALIAS#*", "PUBLIC#*"] }
+        Null                      = { "dynamodb:LeadingKeys" = "false" }
+      }
+      }, {
+      Effect   = "Allow"
+      Action   = "dynamodb:ConditionCheckItem"
+      Resource = module.prototype_persistence.catalog_table_arn
+      Condition = {
+        "ForAllValues:StringLike"  = { "dynamodb:LeadingKeys" = ["PUBLISHED#*"] }
+        "ForAnyValue:StringEquals" = { "dynamodb:EnclosingOperation" = ["TransactWriteItems"] }
+        Null                       = { "dynamodb:LeadingKeys" = "false" }
+      }
+      }, {
+      Effect   = "Allow"
+      Action   = "dynamodb:GetItem"
+      Resource = module.prototype_persistence.commerce_table_arn
+      Condition = {
+        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = concat(["INVENTORY#*", "HOLD#*", "HOLD_RECEIPT#*", "PERMIT#*"], local.prototype_order_keys) }
+        Null                      = { "dynamodb:LeadingKeys" = "false" }
+      }
+      }, {
+      Effect   = "Allow"
+      Action   = "dynamodb:BatchGetItem"
+      Resource = module.prototype_persistence.commerce_table_arn
+      Condition = {
+        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["INVENTORY#*"] }
+        Null                      = { "dynamodb:LeadingKeys" = "false" }
+      }
+      }, {
+      Effect   = "Allow"
+      Action   = ["dynamodb:GetItem", "dynamodb:PutItem"]
+      Resource = module.prototype_persistence.accounts_table_arn
+      Condition = {
+        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["GUEST#*"] }
+        Null                      = { "dynamodb:LeadingKeys" = "false" }
+      }
+      }, {
+      Effect   = "Allow"
+      Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+      Resource = "${aws_cloudwatch_log_group.prototype.arn}:*"
+      }], [
+      for action, keys in local.prototype_writes : {
+        Effect   = "Allow"
+        Action   = "dynamodb:${action}"
+        Resource = module.prototype_persistence.commerce_table_arn
+        Condition = {
+          "ForAllValues:StringLike"  = { "dynamodb:LeadingKeys" = keys }
+          "ForAnyValue:StringEquals" = { "dynamodb:EnclosingOperation" = ["TransactWriteItems"] }
+          Null                       = { "dynamodb:LeadingKeys" = "false" }
+        }
+      }
+      ], [
+      for index, keys in local.prototype_indexes : {
+        Effect   = "Allow"
+        Action   = "dynamodb:Query"
+        Resource = "${module.prototype_persistence.commerce_table_arn}/index/${index}"
+        Condition = {
+          "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = keys }
+          Null                      = { "dynamodb:LeadingKeys" = "false" }
+        }
+      }
+    ])
+  })
+}
+
+resource "aws_lambda_function" "prototype" {
+  function_name                  = local.prototype_name
+  filename                       = var.prototype_package_path
+  code_sha256                    = filebase64sha256(var.prototype_package_path)
+  handler                        = "index.handler"
+  runtime                        = "nodejs24.x"
+  architectures                  = ["arm64"]
+  role                           = aws_iam_role.prototype.arn
+  memory_size                    = 512
+  timeout                        = 30
+  reserved_concurrent_executions = 10
+  publish                        = true
+
+  environment {
+    variables = {
+      EPS_PROFILE      = "aws-prototype"
+      PROTOTYPE_ORIGIN = local.account_origin
+      CATALOG_TABLE    = module.prototype_persistence.catalog_table_name
+      COMMERCE_TABLE   = module.prototype_persistence.commerce_table_name
+      ACCOUNTS_TABLE   = module.prototype_persistence.accounts_table_name
+      WAITING_INDEX    = module.prototype_persistence.waiting_index_name
+      HOLD_DUE_INDEX   = module.prototype_persistence.hold_due_index_name
+    }
+  }
+
+  logging_config {
+    log_format = "JSON"
+    log_group  = aws_cloudwatch_log_group.prototype.name
+  }
+
+  depends_on = [aws_iam_role_policy.prototype]
+}
+
+resource "aws_lambda_alias" "prototype" {
+  name             = "live"
+  function_name    = aws_lambda_function.prototype.function_name
+  function_version = aws_lambda_function.prototype.version
+}
+
+resource "aws_lambda_function_url" "prototype" {
+  function_name      = aws_lambda_function.prototype.function_name
+  qualifier          = aws_lambda_alias.prototype.name
+  authorization_type = "AWS_IAM"
+}
+
+resource "aws_lambda_permission" "prototype_cloudfront_url" {
+  statement_id           = "CloudFrontInvokeURL"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.prototype.function_name
+  qualifier              = aws_lambda_alias.prototype.name
+  principal              = "cloudfront.amazonaws.com"
+  source_arn             = module.edge.distribution_arn
+  function_url_auth_type = "AWS_IAM"
+}
+
+resource "aws_lambda_permission" "prototype_cloudfront_invoke" {
+  statement_id             = "CloudFrontInvokeViaURL"
+  action                   = "lambda:InvokeFunction"
+  function_name            = aws_lambda_function.prototype.function_name
+  qualifier                = aws_lambda_alias.prototype.name
+  principal                = "cloudfront.amazonaws.com"
+  source_arn               = module.edge.distribution_arn
+  invoked_via_function_url = true
+}
+
+output "checkout_prototype" {
+  value = var.checkout_prototype
+}
+
+output "prototype_catalog_table_name" {
+  value = module.prototype_persistence.catalog_table_name
+}
+
+output "prototype_commerce_table_name" {
+  value = module.prototype_persistence.commerce_table_name
+}
+
+output "prototype_function_url" {
+  value = aws_lambda_function_url.prototype.function_url
+}

@@ -70,7 +70,7 @@ export function createDynamoAdmissionStore({ catalogTableName, commerceTableName
         return match && match[2] === sessionId && Number.isSafeInteger(Number(match[1])) ? [{ sessionId, joinedAt: Number(match[1]) }] : [];
       });
     },
-    writeEntry({ entry, previous, revision, tenantId, now, tickWindow }: AdmissionWrite) {
+    writeEntry({ entry, previous, previousHoldState, revision, tenantId, now, tickWindow }: AdmissionWrite) {
       const { eventId, saleId, sessionId } = entry;
       const Item = { ...permitKey(eventId, saleId, sessionId), ...entry, ...(entry.kind === 'QUEUE_ENTRY' ? {
         waitingShard: waitingShard(eventId, saleId), waitingSort: waitingSort(entry),
@@ -86,14 +86,14 @@ export function createDynamoAdmissionStore({ catalogTableName, commerceTableName
         { Put: { TableName: commerceTableName, Item, ...previousGuard(previous, now) } },
         ...(released ? [{ ConditionCheck: {
           TableName: commerceTableName, Key: holdKey(released),
-          ConditionExpression: '#kind = :kind AND #hold.#state = :released AND #hold.#id = :id AND #hold.#tenant = :tenant'
+          ConditionExpression: '#kind = :kind AND #hold.#state = :state AND #hold.#id = :id AND #hold.#tenant = :tenant'
             + ' AND #hold.#event = :event AND #hold.#sale = :sale AND #hold.#session = :session',
           ExpressionAttributeNames: {
             '#kind': 'kind', '#hold': 'reservation', '#state': 'state', '#id': 'id', '#tenant': 'tenantId',
             '#event': 'eventId', '#sale': 'saleId', '#session': 'sessionId',
           },
           ExpressionAttributeValues: {
-            ':kind': 'HOLD', ':released': 'RELEASED', ':id': released, ':tenant': tenantId,
+            ':kind': 'HOLD', ':state': previousHoldState ?? 'RELEASED', ':id': released, ':tenant': tenantId,
             ':event': eventId, ':sale': saleId, ':session': sessionId,
           },
         } }] : []),

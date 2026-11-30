@@ -61,6 +61,7 @@ export async function request<T>(
 
 type Session = ApiResult<"session">;
 let activeSession: Promise<Session> | undefined;
+let activeCheckoutSession: Promise<Session> | undefined;
 
 export function session(): Promise<Session> {
   activeSession ??= request<Session>("/session").catch((error: unknown) => {
@@ -70,6 +71,14 @@ export function session(): Promise<Session> {
   return activeSession;
 }
 
+function checkoutSession(): Promise<Session> {
+  activeCheckoutSession ??= request<Session>("/checkout/session").catch((error: unknown) => {
+    activeCheckoutSession = undefined;
+    throw error;
+  });
+  return activeCheckoutSession;
+}
+
 export async function mutate<T>(
   path: string,
   body: unknown,
@@ -77,9 +86,10 @@ export async function mutate<T>(
     signal?: AbortSignal;
     method?: "POST" | "PATCH" | "DELETE";
     key?: string;
+    account?: boolean;
   } = {},
 ): Promise<T> {
-  const { csrfToken } = await session();
+  const { csrfToken } = await (options.account ? session() : checkoutSession());
   return request<T>(path, options.signal, {
     method: options.method ?? "POST",
     headers: {

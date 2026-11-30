@@ -49,7 +49,17 @@ make deploy
 
 `make bootstrap` creează backendul Terraform cu versionare S3 și criptare KMS, apoi îi migrează starea. `make deploy` verifică SSO, construiește frontendul și pachetul Lambda, aplică planul și verifică accesul HTTPS și refuzul accesului direct la origini.
 
-CloudFront folosește hostname-ul său implicit în acest increment. Rutele publice `/v1/events`, `/v1/events/{eventId}` și `/v1/discovery/recommendations` folosesc o funcție Lambda read-only, cu acces semnat de CloudFront și citire a catalogului și a disponibilității din DynamoDB.
+CloudFront folosește hostname-ul său implicit în acest increment. Checkoutul prototipului este activ implicit după publicarea catalogului dedicat. Funcția Lambda folosește tabele DynamoDB separate pentru oferte, stoc, comenzi și sesiuni de vizitator. Confirmarea internă a plății, transferul stocului și emiterea biletelor sunt atomice. Paginile și sesiunile Cognito folosesc în continuare serviciul de conturi.
+
+La configurarea inițială, creează infrastructura cu programul informativ încă activ, publică catalogul de cumpărare, apoi activează checkoutul.
+
+```sh
+EPS_PROTOTYPE_CHECKOUT=0 make deploy
+make publish-prototype-catalog
+make deploy
+```
+
+`EPS_PROTOTYPE_CHECKOUT=0 make deploy` revine la programul informativ pe același domeniu. Checkoutul prototipului folosește tarife de 1 leu, sesiuni de vizitator și bilete generate fără procesator extern de plată. Comenzile sunt accesibile din sesiunea în care s-au creat.
 
 ## Program oficial în catalog
 

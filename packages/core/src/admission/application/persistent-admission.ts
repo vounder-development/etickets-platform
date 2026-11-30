@@ -10,6 +10,7 @@ export type WaitingCandidate = Readonly<{ sessionId: string; joinedAt: number }>
 export type AdmissionWrite = Readonly<{
   entry: AdmissionEntry;
   previous?: AdmissionEntry;
+  previousHoldState?: 'SOLD';
   revision: number;
   tenantId: string;
   now: number;
@@ -43,8 +44,8 @@ function permitStatus(permit: IssuedPermit, now: number) {
 }
 
 export function createPersistentAdmission(store: AdmissionStore, {
-  clock, id, permitMs = 180_000,
-}: { clock: () => number; id: () => string; permitMs?: number }) {
+  clock, id, permitMs = 180_000, allowRepeatOrders = false,
+}: { clock: () => number; id: () => string; permitMs?: number; allowRepeatOrders?: boolean }) {
   if (!Number.isSafeInteger(permitMs) || permitMs <= 0) throw new Error('A positive permit duration is required');
 
   async function saleFor(eventId: string) {
@@ -75,12 +76,13 @@ export function createPersistentAdmission(store: AdmissionStore, {
     return { ...scope, kind: 'PERMIT', permitId: id(), expiresAt: now + permitMs };
   }
 
-  async function canRejoin(permit: IssuedPermit, tenantId: string) {
-    if (permit.consumedAt === undefined) return permit.reservationId === undefined && permit.expiresAt <= clock();
-    if (!permit.reservationId || !idPattern.test(permit.reservationId)) return false;
+  async function rejoinAfter(permit: IssuedPermit, tenantId: string) {
+    if (permit.consumedAt === undefined) return permit.reservationId === undefined && permit.expiresAt <= clock() ? 'EXPIRED' : undefined;
+    if (!permit.reservationId || !idPattern.test(permit.reservationId)) return undefined;
     const hold = await store.readReservation(permit.reservationId);
-    return hold?.state === 'RELEASED' && hold.id === permit.reservationId && hold.tenantId === tenantId
-      && hold.sessionId === permit.sessionId && hold.eventId === permit.eventId && hold.saleId === permit.saleId;
+    if (hold?.id !== permit.reservationId || hold.tenantId !== tenantId || hold.sessionId !== permit.sessionId
+      || hold.eventId !== permit.eventId || hold.saleId !== permit.saleId) return undefined;
+    if (hold.state === 'RELEASED' || (allowRepeatOrders && hold.state === 'SOLD')) return hold.state;
   }
 
   return {
@@ -91,7 +93,8 @@ export function createPersistentAdmission(store: AdmissionStore, {
         if (closed) return closed;
         const scope = scopeFor(sale, sessionId);
         const previous = await store.readEntry(scope);
-        if (previous?.kind === 'PERMIT' && !await canRejoin(previous, sale.tenantId)) {
+        const rejoin = previous?.kind === 'PERMIT' ? await rejoinAfter(previous, sale.tenantId) : undefined;
+        if (previous?.kind === 'PERMIT' && !rejoin) {
           return permitStatus(previous, clock());
         }
         if ((await inventory(sale)).soldOut) return queueStatus(sale.saleId, 'SOLD_OUT');
@@ -99,7 +102,8 @@ export function createPersistentAdmission(store: AdmissionStore, {
         if (sale.state === 'QUEUED' && previous?.kind === 'QUEUE_ENTRY') return queueStatus(sale.saleId, 'WAITING');
         const entry: AdmissionEntry = sale.state === 'OPEN' ? issue(scope, now)
           : { ...scope, kind: 'QUEUE_ENTRY', joinedAt: now, entryId: id() };
-        if (await store.writeEntry({ entry, previous, revision, tenantId: sale.tenantId, now })) {
+        if (await store.writeEntry({ entry, previous, revision, tenantId: sale.tenantId, now,
+          ...(rejoin === 'SOLD' ? { previousHoldState: rejoin } : {}) })) {
           return entry.kind === 'PERMIT' ? permitStatus(entry, now) : queueStatus(sale.saleId, 'WAITING');
         }
       }

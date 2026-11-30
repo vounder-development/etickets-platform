@@ -6,6 +6,15 @@ variable "account_origin_hostname" {
   type = string
 }
 
+variable "checkout_prototype" {
+  type    = bool
+  default = false
+}
+
+variable "prototype_origin_hostname" {
+  type = string
+}
+
 resource "aws_cloudfront_origin_access_control" "api" {
   name                              = "${var.name}-api"
   origin_access_control_origin_type = "lambda"
@@ -52,6 +61,28 @@ resource "aws_cloudfront_origin_request_policy" "account" {
     cookie_behavior = "whitelist"
     cookies {
       items = ["__Host-eps_login", "__Host-eps_session"]
+    }
+  }
+
+  query_strings_config {
+    query_string_behavior = "all"
+  }
+}
+
+resource "aws_cloudfront_origin_request_policy" "prototype" {
+  name = "${var.name}-prototype"
+
+  headers_config {
+    header_behavior = "allExcept"
+    headers {
+      items = ["Host"]
+    }
+  }
+
+  cookies_config {
+    cookie_behavior = "whitelist"
+    cookies {
+      items = ["__Host-eps_prototype"]
     }
   }
 

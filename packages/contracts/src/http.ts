@@ -114,6 +114,7 @@ export const routes = {
   event: { method: 'GET', path: '/events/{eventId}', response: publicEventDetail },
   recommend: { method: 'POST', path: '/discovery/recommendations', body: preferences, response: recommendations },
   session: { method: 'GET', path: '/session', session: true, response: z.object({ csrfToken: z.string() }) },
+  checkoutSession: { method: 'GET', path: '/checkout/session', response: z.object({ csrfToken: z.string() }) },
   queue: { method: 'GET', path: '/events/{eventId}/queue', session: true, response: queue },
   joinQueue: { method: 'POST', path: '/events/{eventId}/queue', action: true, body: empty, response: queue },
   reserve: { method: 'POST', path: '/reservations', action: true, status: 201, body: reserve, response: reservation },

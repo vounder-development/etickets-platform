@@ -500,6 +500,35 @@ a.eps-programme-link {
   margin-inline: auto;
 }
 
+.eps-mobile-add-to-cart {
+  gap: 6px;
+  padding-inline: 12px;
+  font: 700 14px/1.15 Geist, system-ui, sans-serif;
+  text-align: center;
+  text-decoration: none;
+}
+
+.eps-mobile-add-to-cart svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 359px) {
+  .eps-mobile-event-purchase > [role="group"] button {
+    width: 32px !important;
+  }
+
+  .eps-mobile-add-to-cart {
+    padding-inline: 9px;
+    font-size: 13px;
+  }
+
+  .eps-mobile-add-to-cart svg {
+    display: none;
+  }
+}
+
 .eps-ticket-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));

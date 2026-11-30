@@ -6,7 +6,7 @@ import { createDynamoCatalog } from '../../packages/adapters/dynamo/src/catalog.
 import { createDynamoAdmissionStore } from '../../packages/adapters/dynamo/src/admission.ts';
 import { createDynamoHoldExpiryStore } from '../../packages/adapters/dynamo/src/hold-expiry.ts';
 import { inventoryKey } from '../../packages/adapters/dynamo/src/inventory.ts';
-import { createDynamoOrderStore, orderKey, paymentAttemptKey } from '../../packages/adapters/dynamo/src/orders.ts';
+import { createDynamoOrderStore, orderKey, paymentAttemptKey, prototypeTicketKey } from '../../packages/adapters/dynamo/src/orders.ts';
 import { createDynamoReservationStore, holdKey, permitKey } from '../../packages/adapters/dynamo/src/reservations.ts';
 import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
 import type { EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
@@ -98,6 +98,9 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
   const admission = (store = makeAdmissionStore()) => createPersistentAdmission(store, { clock, id: randomUUID, permitMs: 3_000 });
   const makeOrderStore = () => createDynamoOrderStore({ commerceTableName, client, retentionSeconds: 86_400 });
   const orders = (store = makeOrderStore()) => createPersistentOrders(store, { clock, id: randomUUID });
+  const prototypeTenantId = 'eps-purchase-demo';
+  const makePrototypeStore = () => createDynamoOrderStore({ commerceTableName, client, retentionSeconds: 86_400, prototypeTenantId });
+  const prototypeOrders = (store = makePrototypeStore()) => createPersistentOrders(store, { clock, id: randomUUID, prototypeTenantId });
 
   async function publish(event: EventDetails) {
     await catalog.saveDraft(event, operation(`draft-${event.eventId}`));
@@ -125,10 +128,10 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     return read(permitKey(event.eventId, event.saleId, sessionId));
   }
 
-  async function assertStock(event: EventDetails, offerIndex: number, available: number, held: number) {
+  async function assertStock(event: EventDetails, offerIndex: number, available: number, held: number, sold = 0) {
     const { offerId, version, capacity } = event.offers[offerIndex];
     const row = await read(inventoryKey(event.eventId, offerId, version));
-    assert.deepEqual([row.capacity, row.available, row.held, row.sold], [capacity, available, held, 0]);
+    assert.deepEqual([row.capacity, row.available, row.held, row.sold], [capacity, available, held, sold]);
   }
 
   await t.test('concurrent expiry workers release a hold exactly once at its deadline', async () => {
@@ -496,5 +499,93 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
       }))).Item, undefined);
       assert.equal((await store.readReservation(hold.reservationId))?.orderId, undefined);
     }
+  });
+
+  await t.test('prototype checkout atomically sells a hold once and issues session-private tickets', async () => {
+    const event = { ...fixture('prototype-capture', [3, 1]), tenantId: prototypeTenantId };
+    await publish(event);
+    const actor = { sessionId: 'prototype-capture-session', customerId: 'ignored-customer' };
+    await grant(event, actor.sessionId);
+    const selected = await ledger().reserve(actor.sessionId, { eventId: event.eventId, ...selection(event, 0, 2) }, 'prototype-selection');
+    const input = { reservationId: selected.reservationId, reservationVersion: selected.version,
+      buyer: { email: 'ana@example.test', firstName: 'Ana', lastName: 'Popescu' } };
+    const foreignTenant = 'other-prototype-tenant';
+    const otherPrototype = createPersistentOrders(createDynamoOrderStore({ commerceTableName, client, prototypeTenantId: foreignTenant }), {
+      clock, id: randomUUID, prototypeTenantId: foreignTenant,
+    });
+    await assert.rejects(otherPrototype.startOrder(actor, input, 'other-prototype-pay'), { code: 'NOT_FOUND' });
+    await assertStock(event, 0, 1, 2);
+    const [summary, sameReceipt, sameOrder] = await Promise.all(['prototype-pay', 'prototype-pay', 'prototype-parallel'].map(key =>
+      prototypeOrders().startOrder(actor, input, key)));
+    assert.deepEqual(sameReceipt, summary);
+    assert.deepEqual(sameOrder, summary);
+    assert.equal(summary.status, 'TICKETS_READY');
+    assert.equal(summary.paymentStatus, 'CAPTURED');
+    assert.equal(summary.nextAction, 'VIEW_TICKETS');
+    assert.equal(summary.totalMinor, selected.totalMinor);
+    assert.equal('paymentRedirectUrl' in summary, false);
+    await assertStock(event, 0, 1, 0, 2);
+    await assertStock(event, 1, 1, 0);
+    const orderRow = await read(orderKey(summary.orderId));
+    assert.equal(orderRow.order.customerId, undefined);
+    const { attempt } = await read(paymentAttemptKey(summary.orderId, orderRow.order.attemptId));
+    assert.equal(attempt.status, 'CAPTURED');
+    assert.equal(attempt.method, 'PROTOTYPE');
+    const hold = await read(holdKey(selected.reservationId));
+    assert.equal(hold.reservation.state, 'SOLD');
+    assert.equal(hold.reservation.orderId, summary.orderId);
+    assert.equal(hold.holdShard, undefined);
+    assert.equal(hold.holdDueAt, undefined);
+    const tickets = await prototypeOrders().getOrderTickets(actor, summary.orderId);
+    assert.equal(tickets.length, 2);
+    assert.equal(new Set(tickets.map(ticket => ticket.ticketId)).size, 2);
+    const unauthorized = { ...actor, sessionId: 'other-prototype-session' };
+    await assert.rejects(prototypeOrders().getOrder(unauthorized, summary.orderId), { code: 'NOT_FOUND' });
+    await assert.rejects(prototypeOrders().getOrderTickets(unauthorized, summary.orderId), { code: 'NOT_FOUND' });
+    await assert.rejects(orders().getOrder(actor, summary.orderId), { code: 'NOT_FOUND' });
+    for (const ticket of tickets) {
+      assert.equal(ticket.orderId, summary.orderId);
+      assert.equal(ticket.admissionStatus, 'READY');
+      assert.equal('qrCredential' in ticket, false);
+      assert.equal(ticket.ticketId.includes(summary.orderId), false);
+      const detail = await prototypeOrders().getTicket(actor, ticket.ticketId);
+      assert.match(detail.qrCredential ?? '', /^EPS-PROTOTYPE-[A-Za-z0-9_-]{43}$/u);
+      assert.equal((await read(prototypeTicketKey(ticket.ticketId))).ttlAt, orderRow.ttlAt);
+      await assert.rejects(prototypeOrders().getTicket(unauthorized, ticket.ticketId), { code: 'NOT_FOUND' });
+    }
+    now = Date.parse(selected.expiresAt);
+    assert.equal(await worker().releaseExpired(selected.reservationId), false);
+    assert.deepEqual(await prototypeOrders().getOrder(actor, summary.orderId), summary);
+    assert.deepEqual(await prototypeOrders().startOrder(actor, input, 'prototype-pay'), summary);
+    assert.deepEqual(await prototypeOrders().getOrderTickets(actor, summary.orderId), tickets);
+  });
+
+  await t.test('prototype capture aborts without tickets or a receipt when expiry releases the hold first', async () => {
+    const event = { ...fixture('prototype-expiry-race', [2, 0]), tenantId: prototypeTenantId };
+    await publish(event);
+    const actor = { sessionId: 'prototype-expired-session' };
+    await grant(event, actor.sessionId);
+    const hold = await ledger().reserve(actor.sessionId, { eventId: event.eventId, ...selection(event, 0, 2) }, 'expiring-prototype');
+    const store = makePrototypeStore();
+    const key = 'prototype-stale-payment';
+    const racing = prototypeOrders({ ...store, async createOrder(write) {
+      assert.ok(write.settlement);
+      now = Date.parse(hold.expiresAt);
+      assert.equal(await worker().releaseExpired(hold.reservationId), true);
+      assert.equal(await store.createOrder(write), false);
+      assert.equal(await store.readOrder(write.order.id), undefined);
+      const { Item } = await client.send(new GetCommand({
+        TableName: commerceTableName, Key: paymentAttemptKey(write.order.id, write.attempt.id), ConsistentRead: true,
+      }));
+      assert.equal(Item, undefined);
+      for (const ticket of write.settlement.tickets) assert.equal(await store.prototype?.readTicket(ticket.id), undefined);
+      return false;
+    } });
+    await assert.rejects(racing.startOrder(actor, {
+      reservationId: hold.reservationId, reservationVersion: hold.version,
+      buyer: { email: 'ana@example.test', firstName: 'Ana', lastName: 'Popescu' },
+    }, key), { code: 'RESERVATION_EXPIRED' });
+    assert.equal(await store.readReceipt({ sessionId: actor.sessionId, idempotencyKey: key }), undefined);
+    await assertStock(event, 0, 2, 0);
   });
 });

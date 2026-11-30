@@ -70,13 +70,12 @@ export async function readReservationStock(client: DynamoDBDocumentClient, table
   return { ...key, tenantId, capacity, available, held, sold };
 }
 
-export function stockUpdate(tableName: string, stock: ReservationStock, delta: number): Write {
+function updateStock(tableName: string, stock: ReservationStock, next: ReservationStock): Write {
   const { tenantId, eventId, offerId, offerVersion, capacity, available, held, sold } = stock;
-  const next = { ...stock, available: available - delta, held: held + delta };
   if (!validStock(stock) || !validStock(next)) throw new Error('Invalid reservation stock transition');
   return { Update: {
     TableName: tableName, Key: stockKey(stock),
-    UpdateExpression: 'SET #available = :nextAvailable, #held = :nextHeld',
+    UpdateExpression: 'SET #available = :nextAvailable, #held = :nextHeld, #sold = :nextSold',
     ConditionExpression: '#kind = :kind AND #tenantId = :tenantId AND #eventId = :eventId AND #offerId = :offerId'
       + ' AND #offerVersion = :offerVersion AND #capacity = :capacity AND #available = :available AND #held = :held AND #sold = :sold',
     ExpressionAttributeNames: {
@@ -86,9 +85,18 @@ export function stockUpdate(tableName: string, stock: ReservationStock, delta: n
     ExpressionAttributeValues: {
       ':kind': 'INVENTORY', ':tenantId': tenantId, ':eventId': eventId, ':offerId': offerId,
       ':offerVersion': offerVersion, ':capacity': capacity, ':available': available, ':held': held, ':sold': sold,
-      ':nextAvailable': next.available, ':nextHeld': next.held,
+      ':nextAvailable': next.available, ':nextHeld': next.held, ':nextSold': next.sold,
     },
   } };
+}
+
+export function stockUpdate(tableName: string, stock: ReservationStock, delta: number): Write {
+  return updateStock(tableName, stock, { ...stock, available: stock.available - delta, held: stock.held + delta });
+}
+
+export function sellHeldStock(tableName: string, stock: ReservationStock, quantity: number): Write {
+  if (!Number.isSafeInteger(quantity) || quantity < 1) throw new Error('Invalid fulfilled quantity');
+  return updateStock(tableName, stock, { ...stock, held: stock.held - quantity, sold: stock.sold + quantity });
 }
 
 export async function commitReservationWrite(client: DynamoDBDocumentClient, writes: Write[]): Promise<boolean> {

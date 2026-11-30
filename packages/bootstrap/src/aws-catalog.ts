@@ -23,7 +23,8 @@ const ticketOptions = new Map(announcedTicketOptions.flatMap(({ eventIds, option
 
 export function createProductionCatalog(repository: PublishedCatalog, clock = Date.now, inventory?: InventoryReader, {
   checkoutMode,
-}: { checkoutMode?: 'HOLD_ONLY' | 'ORDER_PREVIEW' } = {}) {
+  salesEnabled = false,
+}: { checkoutMode?: 'HOLD_ONLY' | 'ORDER_PREVIEW'; salesEnabled?: boolean } = {}) {
   async function project(events: readonly EventDetails[], now = clock()) {
     const eventsWithOffers = events.filter(event => event.offers.length);
     let availability: Availability | undefined;
@@ -41,7 +42,7 @@ export function createProductionCatalog(repository: PublishedCatalog, clock = Da
         if (typeof stock === 'number' && Number.isSafeInteger(stock) && stock >= 0) offer.availability = stock;
       }
       // Sales open only when the production purchase flow is available.
-      if (!checkoutMode && (view.saleState === 'OPEN' || view.saleState === 'QUEUED')) view.saleState = 'PAUSED';
+      if (!salesEnabled && !checkoutMode && (view.saleState === 'OPEN' || view.saleState === 'QUEUED')) view.saleState = 'PAUSED';
       return view;
     });
   }

@@ -3,13 +3,15 @@
 
 INFRA_BUILD := $(abspath .build/infra)
 export CATALOG_FILE CATALOG_KIND STAGING_ORIGIN STAGING_PAYMENT_MODE NETOPIA_SANDBOX_SECRET_ARN
+export EPS_PROTOTYPE_CHECKOUT
 
-.PHONY: help check-aws check-release bootstrap install-deps export-web build-web build-api infra-check plan deploy catalog-plan publish-catalog ticket-stock-plan publish-ticket-stock staging-plan deploy-staging staging-seed build-staging-web staging-serve purchase-demo
+.PHONY: help check-aws check-release bootstrap install-deps export-web build-web build-api infra-check plan deploy catalog-plan publish-catalog ticket-stock-plan publish-ticket-stock publish-prototype-catalog staging-plan deploy-staging staging-seed build-staging-web staging-serve purchase-demo
 help:
 	@printf '%s\n' 'make infra-check   Check Terraform formatting and modules locally' \
 	  'make bootstrap     Create or update the protected Terraform state backend' \
 	  'make plan          Build the site and API and save the production Terraform plan' \
 	  'make deploy        Apply the production plan and smoke-test the site and API' \
+	  'EPS_PROTOTYPE_CHECKOUT=0 make deploy  Keep the programme catalog while provisioning the prototype' \
 	  'make staging-plan  Build the API and plan the private AWS integration environment' \
 	  'make deploy-staging  Apply the private AWS integration environment' \
 	  'make staging-seed  Publish the synthetic staging fixtures' \
@@ -20,6 +22,7 @@ help:
 	  'make publish-catalog CATALOG_FILE=path.json   Publish validated catalog events' \
 	  'make ticket-stock-plan                      Preview production ticket category capacity' \
 	  'make publish-ticket-stock                   Set production ticket category capacity' \
+	  'make publish-prototype-catalog              Seed the isolated public checkout catalogue' \
 	  'CATALOG_KIND=priced                          Include EPS offers with their stock'
 
 check-aws:
@@ -78,6 +81,9 @@ ticket-stock-plan: install-deps
 
 publish-ticket-stock: check-release install-deps
 	@infra/scripts/production.sh publish-ticket-stock "$(INFRA_BUILD)"
+
+publish-prototype-catalog: check-release install-deps
+	@infra/scripts/production.sh publish-prototype-catalog "$(INFRA_BUILD)"
 
 staging-plan: check-aws build-api
 	@infra/scripts/production.sh staging-plan "$(INFRA_BUILD)"

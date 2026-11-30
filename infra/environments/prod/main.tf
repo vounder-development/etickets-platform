@@ -76,12 +76,14 @@ module "edge" {
     aws.edge = aws.edge
   }
 
-  name                    = "eps-prod"
-  bucket_name             = "eps-web-prod-${var.aws_account_id}-${var.aws_region}"
-  web_build_dir           = var.web_build_dir
-  public_domain           = var.public_domain
-  api_origin_hostname     = trimsuffix(trimprefix(module.compute.catalog_function_url, "https://"), "/")
-  account_origin_hostname = trimsuffix(trimprefix(module.compute.account_function_url, "https://"), "/")
+  name                      = "eps-prod"
+  bucket_name               = "eps-web-prod-${var.aws_account_id}-${var.aws_region}"
+  web_build_dir             = var.web_build_dir
+  public_domain             = var.public_domain
+  api_origin_hostname       = trimsuffix(trimprefix(module.compute.catalog_function_url, "https://"), "/")
+  account_origin_hostname   = trimsuffix(trimprefix(module.compute.account_function_url, "https://"), "/")
+  checkout_prototype        = var.checkout_prototype
+  prototype_origin_hostname = trimsuffix(trimprefix(aws_lambda_function_url.prototype.function_url, "https://"), "/")
 }
 
 output "site_url" {

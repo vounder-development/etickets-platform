@@ -121,6 +121,11 @@ case "$command" in
     ;;
   plan)
     umask 077
+    case "${EPS_PROTOTYPE_CHECKOUT:-1}" in
+      0) checkout_prototype=false ;;
+      1) checkout_prototype=true ;;
+      *) printf 'EPS_PROTOTYPE_CHECKOUT must be 0 or 1.\n' >&2; exit 1 ;;
+    esac
     init_environment_backend "$prod_dir"
     terraform -chdir="$prod_dir" validate
     terraform -chdir="$prod_dir" plan -input=false -lock-timeout=5m \
@@ -128,6 +133,8 @@ case "$command" in
       -var="web_build_dir=$build_dir/site" -var="api_package_path=$build_dir/api.zip" \
       -var="hold_expiry_package_path=$build_dir/hold-expiry.zip" \
       -var="account_package_path=$build_dir/account.zip" \
+      -var="prototype_package_path=$build_dir/prototype.zip" \
+      -var="checkout_prototype=$checkout_prototype" \
       -out="$build_dir/prod.tfplan"
     ;;
   apply)
@@ -136,6 +143,7 @@ case "$command" in
     origin_url=$(terraform -chdir="$prod_dir" output -raw origin_url)
     api_origin_url=$(terraform -chdir="$prod_dir" output -raw catalog_function_url)
     account_origin_url=$(terraform -chdir="$prod_dir" output -raw account_function_url)
+    prototype_origin_url=$(terraform -chdir="$prod_dir" output -raw prototype_function_url)
     curl -fSs --max-time 15 --retry 4 --retry-all-errors -o /dev/null "$site_url/"
     curl -fSs --max-time 15 --retry 4 --retry-all-errors -o /dev/null "$site_url/evenimente/"
     missing_status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$site_url/__eps-missing-check__/")
@@ -144,9 +152,19 @@ case "$command" in
       printf 'Unexpected HTTP status in smoke test. Missing path: %s. Direct S3 origin: %s.\n' "$missing_status" "$origin_status" >&2
       exit 1
     fi
+    for catalog_origin in "$api_origin_url" "$prototype_origin_url"; do
+      api_origin_status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "${catalog_origin%/}/v1/events")
+      if [ "$api_origin_status" != 403 ]; then
+        printf 'Direct catalog or prototype Function URL returned %s.\n' "$api_origin_status" >&2
+        exit 1
+      fi
+    done
+    if [ "$(terraform -chdir="$prod_dir" output -raw checkout_prototype)" = true ]; then
+      api_origin_url=$prototype_origin_url
+    fi
     node infra/scripts/smoke-catalog.mjs "$site_url" "$api_origin_url"
     node infra/scripts/smoke-account.mjs "$site_url" "$account_origin_url"
-    printf 'Verified %s and its private S3, catalog and account origins.\n' "$site_url"
+    printf 'Verified %s and its private S3, catalog, prototype and account origins.\n' "$site_url"
     ;;
   catalog-plan|publish-catalog)
     mode=plan
@@ -168,6 +186,13 @@ case "$command" in
         ;;
     esac
     node apps/api/scripts/publish-catalog.ts "$@"
+    ;;
+  publish-prototype-catalog)
+    init_environment_backend "$prod_dir"
+    table=$(terraform -chdir="$prod_dir" output -raw prototype_catalog_table_name)
+    inventory_table=$(terraform -chdir="$prod_dir" output -raw prototype_commerce_table_name)
+    actor=$(aws_call sts get-caller-identity --query Arn --output text)
+    node apps/api/scripts/publish-prototype-catalog.ts "$table" "$inventory_table" "$actor"
     ;;
   ticket-stock-plan|publish-ticket-stock)
     init_environment_backend "$prod_dir"

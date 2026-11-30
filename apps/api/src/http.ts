@@ -66,7 +66,7 @@ export function createApi(platform: LocalPlatform, origin: string) {
       const getQuery = <K extends RouteId>() => (query?.data as Query<K>);
 
       let current = sessions.read(request);
-      if (!current && (id === 'session' || id === 'login')) {
+      if (!current && (id === 'session' || id === 'checkoutSession' || id === 'login')) {
         const created = sessions.newSession();
         current = created.session;
         headers.set('Set-Cookie', created.cookie);
@@ -115,7 +115,8 @@ export function createApi(platform: LocalPlatform, origin: string) {
       const rotate = () => headers.set('Set-Cookie', sessions.rotate(session()));
       let result: unknown;
       switch (id) {
-        case 'session': result = { csrfToken: session().csrfToken }; break;
+        case 'session':
+        case 'checkoutSession': result = { csrfToken: session().csrfToken }; break;
         case 'joinQueue': {
           limit(`join:${session().sessionId}`, 40, 60_000);
           result = ticketing.joinQueue(session().sessionId, eventById().eventId);
