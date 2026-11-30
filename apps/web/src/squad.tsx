@@ -195,50 +195,90 @@ function GroupTickets({ group, run, pending }: { group: Group; run: Run; pending
 
 function DemoTickets({ group, run, pending, refresh }: { group: Group; run: Run; pending: boolean; refresh: () => void }) {
   const tickets = group.demo!.tickets;
-  const availableMembers = group.members.filter(member => !tickets.some(ticket => ticket.memberId === member.id));
-  return panel("Bilete demonstrative", <ul className="eps-squad-tickets">{tickets.map((ticket, index) => <li key={ticket.id}>
-    <div className="eps-squad-ticket-stub"><span>Bilet {String(index + 1).padStart(2, "0")}</span><strong>{ticket.name}</strong></div>
-    <div className="eps-squad-ticket-holder">{ticket.memberId ? fullName(group.members.find(member => member.id === ticket.memberId)) : "Disponibil pentru distribuire"}</div>
-    {!ticket.memberId && <form onSubmit={async event => {
-      event.preventDefault();
-      const { memberId } = Object.fromEntries(new FormData(event.currentTarget));
-      if (await run(detailPath(group.id, `/demo-tickets/${ticket.id}`), { memberId }, "PATCH")) refresh();
-    }}>
-      <label>Distribuie către<select name="memberId" defaultValue="" required>
-        <option value="" disabled>Alege un membru</option>
-        {availableMembers.map(member => <option key={member.id} value={member.id}>{fullName(member)}</option>)}
-      </select></label>
-      <button className="eps-squad-button" disabled={pending}>Distribuie biletul demo</button>
-    </form>}
-  </li>)}</ul>);
+  const assigned = tickets.filter(ticket => ticket.memberId);
+  const available = tickets.filter(ticket => !ticket.memberId);
+  const members = group.members.filter(member => !assigned.some(ticket => ticket.memberId === member.id));
+  const [pickedTicket, setTicket] = useState<string>();
+  const [pickedMember, setMember] = useState<string>();
+  const [message, setMessage] = useState("");
+  const ticket = available.find(item => item.id === pickedTicket) ?? available[0];
+  const member = members.find(item => item.id === pickedMember);
+  return <div className="eps-squad-grid">
+    {panel("Biletele Squad-ului", <>
+      <div className="eps-squad-distribution">
+        <strong>{assigned.length} / {tickets.length}</strong><span>Bilete demo distribuite</span>
+        <progress value={assigned.length} max={tickets.length || 1} aria-label="Bilete distribuite" />
+      </div>
+      <ul className="eps-squad-list eps-squad-people">{assigned.map(item => {
+        const holder = group.members.find(person => person.id === item.memberId);
+        return <li key={item.id}>{holder && <Avatar member={holder} />}<div><strong>{fullName(holder)}</strong>
+          <span>{item.name} · Distribuit</span></div></li>;
+      })}</ul>
+    </>)}
+    {panel("Distribuie biletele", ticket ? <>
+      <div className="eps-squad-actions" aria-label="Bilete disponibile">
+        {available.map(item => <button key={item.id} type="button" className="eps-squad-pill" aria-pressed={ticket.id === item.id}
+          onClick={() => { setTicket(item.id); setMember(undefined); setMessage(""); }}>
+          Bilet {String(tickets.indexOf(item) + 1).padStart(2, "0")}
+        </button>)}
+      </div>
+      <p className="eps-squad-muted">{ticket.name} · Alege persoana care primește biletul.</p>
+      <div className="eps-squad-choice-grid" aria-label="Membri fără bilet">
+        {members.map(person => <button key={person.id} type="button" className="eps-squad-member-choice"
+          aria-pressed={member?.id === person.id} onClick={() => setMember(person.id)}>
+          <Avatar member={person} /><span>{fullName(person)}</span>
+        </button>)}
+      </div>
+      <button type="button" className="eps-squad-button" disabled={!member || pending} onClick={async () => {
+        if (member && await run(detailPath(group.id, `/demo-tickets/${ticket.id}`), { memberId: member.id }, "PATCH")) {
+          setMessage(`Biletul a fost distribuit către ${fullName(member)}.`);
+          setMember(undefined);
+          refresh();
+        }
+      }}>Distribuie biletul</button>
+    </> : <p>Toți membrii au primit biletul demo.</p>)}
+    <p className="eps-squad-section-status" role="status">{message}</p>
+  </div>;
 }
 
 function Wristband({ demo, run, pending, refresh }: { demo: NonNullable<Group["demo"]>; run: Run; pending: boolean; refresh: () => void }) {
   const { reference, balanceMinor, poolMinor } = demo.wristband;
+  const [action, setAction] = useState<"topUp" | "contribute">("topUp");
+  const [amount, setAmount] = useState("");
+  const [message, setMessage] = useState("");
+  const contribution = action === "contribute";
+  const amountMinor = Math.round(Number(amount) * 100);
+  const maxAmount = contribution ? Math.min(balanceMinor, 100000) : 100000;
   return <div className="eps-squad-grid">
     <section className="eps-squad-band" aria-labelledby="eps-squad-band-title">
       <header><h2 id="eps-squad-band-title">Brățara mea</h2><span>{reference}</span></header>
       <dl className="eps-squad-wallet">
-      <div><dt>Sold disponibil</dt><dd>{money(balanceMinor)}</dd></div>
-      <div><dt>Fondul Squad</dt><dd>{money(poolMinor)}</dd></div>
+        <div><dt>Sold personal</dt><dd>{money(balanceMinor)}</dd></div>
+        <div><dt>Fondul Squad</dt><dd>{money(poolMinor)}</dd></div>
       </dl>
       <p>Solduri demo</p>
     </section>
-    {panel("Alimentare și transfer", <form onSubmit={async event => {
+    {panel("Mișcă banii", <form onSubmit={async event => {
       event.preventDefault();
-      const form = event.currentTarget;
-      const fields = new FormData(form);
-      const amountMinor = Math.round(Number(fields.get("amount")) * 100);
-      if (await run("/squads/demo", { action: fields.get("action"), amountMinor }, "PATCH")) {
-        form.reset();
+      if (await run("/squads/demo", { action, amountMinor }, "PATCH")) {
+        setMessage(contribution ? `${money(amountMinor)} au intrat în fondul Squad.` : `Brățara a fost alimentată cu ${money(amountMinor)}.`);
+        setAmount("");
         refresh();
       }
     }}>
-      <div className="eps-squad-fields">
-        <label>Operațiune<select name="action"><option value="topUp">Alimentează brățara</option><option value="contribute">Transferă în fondul Squad</option></select></label>
-        <label>Sumă în lei<input name="amount" type="number" step="0.01" min="0.01" max="1000" required inputMode="decimal" /></label>
+      <div className="eps-squad-mode" aria-label="Tipul operațiunii">
+        <button type="button" className="eps-squad-pill" aria-pressed={!contribution} onClick={() => { setAction("topUp"); setAmount(""); setMessage(""); }}>Alimentează</button>
+        <button type="button" className="eps-squad-pill" aria-pressed={contribution} onClick={() => { setAction("contribute"); setAmount(""); setMessage(""); }}>Mută în fond</button>
       </div>
-      <button className="eps-squad-button" disabled={pending}>Simulează operațiunea</button>
+      <p className="eps-squad-muted">{contribution ? "Suma pleacă de pe brățara ta și intră în fondul grupului." : "Adaugă bani demo pe brățară."}</p>
+      <div className="eps-squad-actions" aria-label="Sume rapide">{[25, 50, 100].filter(value => value * 100 <= maxAmount).map(value =>
+        <button key={value} type="button" className="eps-squad-pill" aria-pressed={Number(amount) === value} onClick={() => setAmount(String(value))}>{value} lei</button>)}</div>
+      <label>Sumă în lei<input name="amount" type="number" step="0.01" min="0.01" max={maxAmount / 100} required inputMode="decimal"
+        value={amount} onChange={event => setAmount(event.target.value)} /></label>
+      <button className="eps-squad-button" disabled={pending || amountMinor < 1 || amountMinor > maxAmount}>
+        {contribution ? "Transferă în fond" : "Alimentează brățara"}
+      </button>
+      {message && <p role="status">{message}</p>}
     </form>)}
   </div>;
 }
@@ -267,13 +307,75 @@ function GroupDetails({ group, run, refresh, pending }: { group: Group; run: Run
   const [copied, setCopied] = useState(false);
   const [pin, setPin] = useState<{ latitude: number; longitude: number }>();
   const [pinMessage, setPinMessage] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
   const meeting = group.meeting;
   const waits = group.gateWaits.filter(wait => wait.reportedAt > Date.now() - gateDuration);
-  return <div className="eps-squad-grid">
+  const assigned = new Set(group.demo?.tickets.map(ticket => ticket.memberId));
+  return <div className="eps-squad-group-layout">
+    <div className="eps-squad-group-meeting">
+    {panel("Punct de întâlnire", <>
+      {meeting && <div className="eps-squad-meeting eps-squad-meeting-card">
+        <strong>{meeting.place}</strong>
+        <time dateTime={meeting.at}>{eventDate(group.event?.timeZone ?? "Europe/Bucharest", "date").format(new Date(meeting.at))}</time>
+        {Date.parse(meeting.at) - Date.now() > 0 && Date.parse(meeting.at) - Date.now() <= 5 * 60_000 &&
+          <p role="status">Întâlnirea începe în mai puțin de cinci minute.</p>}
+        <div className="eps-squad-actions">
+          <button type="button" className="eps-squad-button" onClick={() => {
+            if (meeting.latitude !== undefined && meeting.longitude !== undefined) setPin({ latitude: meeting.latitude, longitude: meeting.longitude });
+            else setPin(undefined);
+            setPinMessage(""); setSaved(false); setEditing(!editing);
+          }}>{editing ? "Închide editarea" : "Schimbă întâlnirea"}</button>
+          {Date.parse(meeting.at) > Date.now() && <button type="button" className="eps-squad-link" onClick={() => addCalendar(group, meeting)}>Adaugă alarma în calendar</button>}
+          {meeting.latitude !== undefined && meeting.longitude !== undefined &&
+            <a className="eps-squad-link" href={`https://www.openstreetmap.org/?mlat=${meeting.latitude}&mlon=${meeting.longitude}#map=18/${meeting.latitude}/${meeting.longitude}`}>Deschide harta</a>}
+        </div>
+      </div>}
+      {(editing || !meeting) && <form onSubmit={async event => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        const at = new Date(String(fields.get("at")));
+        if (!Number.isFinite(at.getTime())) return;
+        const body = { place: String(fields.get("place")), at: at.toISOString(), ...pin } satisfies ApiBody<"squadMeeting">;
+        if (await run(detailPath(group.id, "/meeting"), body, "PATCH")) {
+          setSaved(true); setEditing(false); refresh();
+        }
+      }}>
+        {group.event?.archive && <p className="eps-squad-muted">Setează o dată viitoare ca să testezi alarma de grup.</p>}
+        <div className="eps-squad-fields">
+          <label>Locul întâlnirii<input name="place" maxLength={250} defaultValue={meeting?.place} required /></label>
+          <label>Data și ora locală<input name="at" type="datetime-local" required /></label>
+        </div>
+        <div className="eps-squad-actions">
+          <button className="eps-squad-link" type="button" onClick={() => {
+            if (!navigator.geolocation) { setPinMessage("Telefonul nu poate accesa locația."); return; }
+            navigator.geolocation.getCurrentPosition(({ coords }) => {
+              setPin({ latitude: Number(coords.latitude.toFixed(5)), longitude: Number(coords.longitude.toFixed(5)) });
+              setPinMessage("Locația va fi partajată cu grupul când salvezi.");
+            }, () => setPinMessage("Locația nu a putut fi obținută."), { timeout: 8000 });
+          }}>Folosește locația mea</button>
+          {pin && <button type="button" className="eps-squad-link" onClick={() => { setPin(undefined); setPinMessage(""); }}>Elimină reperul de pe hartă</button>}
+          <button className="eps-squad-button" disabled={pending}>Salvează întâlnirea</button>
+        </div>
+        {pinMessage && <p role="status">{pinMessage}</p>}
+      </form>}
+      {saved && <p role="status">Întâlnirea a fost actualizată pentru grup.</p>}
+    </>)}
+    </div>
+    {group.event && <div className="eps-squad-group-gates">
+    {panel(group.demo ? "Cozi la intrare · demo" : "Cozi la intrare", waits.length > 0
+      ? <ul className="eps-squad-list">{waits.map((wait, index) => <li key={wait.gate} className={index === 0 ? "eps-squad-gate-fastest" : undefined}>
+          <div><strong>{wait.gate}</strong><span>{index === 0 ? "Cea mai mică estimare · " : ""}actualizată la {eventDate(group.event!.timeZone).format(new Date(wait.reportedAt))}</span></div>
+          <strong>{wait.minutes} min</strong>
+        </li>)}</ul>
+      : <p>Operatorii nu au publicat estimări în ultimele zece minute.</p>)}
+    </div>}
+    <div className="eps-squad-group-people">
     {panel("Membrii grupului", <>
       <ul className="eps-squad-list eps-squad-people">{group.members.map(member => <li key={member.id}>
         <Avatar member={member} /><div><strong>{fullName(member)}</strong>{member.id === group.ownerId ? <span>Organizatorul grupului</span>
           : group.demo && <span>Prieten fictiv</span>}</div>
+          {group.demo && <span className="eps-squad-counter">{assigned.has(member.id) ? "Are bilet" : "Așteaptă biletul"}</span>}
       </li>)}</ul>
       {!group.demo && group.ownerId === group.viewerId && <button className="eps-squad-button" disabled={pending} onClick={async () => {
         const result = await run<ApiResult<"inviteSquad">>(detailPath(group.id, "/invitations"), {});
@@ -290,61 +392,27 @@ function GroupDetails({ group, run, refresh, pending }: { group: Group; run: Run
       </div>}
       {invitation && <p className="eps-squad-muted">Linkul este valabil șapte zile. Un link nou îl înlocuiește.</p>}
     </>)}
-    {panel("Punct de întâlnire", <>
-      {meeting && <div className="eps-squad-meeting">
-        <strong>{meeting.place}</strong>
-        <time dateTime={meeting.at}>{eventDate(group.event?.timeZone ?? "Europe/Bucharest", "date").format(new Date(meeting.at))}</time>
-        {Date.parse(meeting.at) - Date.now() > 0 && Date.parse(meeting.at) - Date.now() <= 5 * 60_000 &&
-          <p role="status">Întâlnirea începe în mai puțin de cinci minute.</p>}
-        <div className="eps-squad-actions">
-          {Date.parse(meeting.at) > Date.now() && <button type="button" className="eps-squad-link" onClick={() => addCalendar(group, meeting)}>Adaugă alarma în calendar</button>}
-          {meeting.latitude !== undefined && meeting.longitude !== undefined &&
-            <a className="eps-squad-link" href={`https://www.openstreetmap.org/?mlat=${meeting.latitude}&mlon=${meeting.longitude}#map=18/${meeting.latitude}/${meeting.longitude}`}>Deschide harta</a>}
-        </div>
-      </div>}
-      <form onSubmit={async event => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
-        const at = new Date(String(fields.get("at")));
-        if (!Number.isFinite(at.getTime())) return;
-        const body = { place: String(fields.get("place")), at: at.toISOString(), ...pin } satisfies ApiBody<"squadMeeting">;
-        if (await run(detailPath(group.id, "/meeting"), body, "PATCH")) refresh();
-      }}>
-        {group.event?.archive && <p className="eps-squad-muted">Setează o dată viitoare ca să testezi alarma de grup.</p>}
-        <div className="eps-squad-fields">
-          <label>Locul întâlnirii<input name="place" maxLength={250} required /></label>
-          <label>Data și ora locală<input name="at" type="datetime-local" required /></label>
-        </div>
-        <div className="eps-squad-actions">
-          <button className="eps-squad-link" type="button" onClick={() => {
-            if (!navigator.geolocation) { setPinMessage("Telefonul nu poate accesa locația."); return; }
-            navigator.geolocation.getCurrentPosition(({ coords }) => {
-              setPin({ latitude: Number(coords.latitude.toFixed(5)), longitude: Number(coords.longitude.toFixed(5)) });
-              setPinMessage("Locația va fi partajată cu grupul când salvezi.");
-            }, () => setPinMessage("Locația nu a putut fi obținută."), { timeout: 8000 });
-          }}>Folosește locația mea</button>
-          {pin && <button type="button" className="eps-squad-link" onClick={() => { setPin(undefined); setPinMessage(""); }}>Elimină reperul de pe hartă</button>}
-          <button className="eps-squad-button" disabled={pending}>Salvează întâlnirea</button>
-        </div>
-        {pinMessage && <p role="status">{pinMessage}</p>}
-      </form>
-    </>)}
-    {group.event && panel(group.demo ? "Cozi la intrare · demo" : "Cozi la intrare", waits.length > 0
-      ? <ul className="eps-squad-list">{waits.map((wait, index) => <li key={wait.gate}>
-          <div><strong>{wait.gate}</strong><span>{index === 0 ? "Cea mai mică estimare · " : ""}actualizată la {eventDate(group.event!.timeZone).format(new Date(wait.reportedAt))}</span></div>
-          <strong>{wait.minutes} min</strong>
-        </li>)}</ul>
-      : <p>Operatorii nu au publicat estimări în ultimele zece minute.</p>)}
+    </div>
   </div>;
 }
 
 function Expenses({ group, run, pending, refresh }: { group: Group; run: Run; pending: boolean; refresh: () => void }) {
+  const [amount, setAmount] = useState("");
+  const [participants, setParticipants] = useState(() => group.members.map(member => member.id));
+  const [saved, setSaved] = useState(false);
+  const own = group.members.find(member => member.id === group.viewerId)?.netMinor ?? 0;
+  const amountMinor = Math.round(Number(amount) * 100);
+  const share = participants.length ? Math.floor(amountMinor / participants.length) : 0;
+  const uneven = Boolean(participants.length && amountMinor % participants.length);
   return <div className="eps-squad-grid">
     {panel("Decontul grupului", <>
+      <div className="eps-squad-settlement"><span>{own > 0 ? "Ai de primit" : own < 0 ? "Ai de plătit" : "Decontul tău este echilibrat"}</span><strong>{money(Math.abs(own))}</strong></div>
       <ul className="eps-squad-list">{group.members.map(member => <li key={member.id}>
         <strong>{fullName(member)}</strong><span>{member.netMinor > 0 ? "De primit" : member.netMinor < 0 ? "De plătit" : "Echilibrat"} · {money(Math.abs(member.netMinor))}</span>
       </li>)}</ul>
-      <ul className="eps-squad-list">{group.expenses.map(expense => <li key={expense.id}>
+      <h3>Cheltuieli recente</h3>
+      {!group.expenses.length && <p className="eps-squad-muted">Cheltuielile salvate apar aici.</p>}
+      <ul className="eps-squad-list">{[...group.expenses].reverse().map(expense => <li key={expense.id}>
         <div><strong>{expense.description}</strong><span>{expense.funding === "pool" ? "Fondul Squad"
           : fullName(group.members.find(member => member.id === expense.memberId))} · {expense.shares.length} persoane</span></div>
         <strong>{money(expense.amountMinor)}</strong>
@@ -359,24 +427,31 @@ function Expenses({ group, run, pending, refresh }: { group: Group; run: Run; pe
       event.preventDefault();
       const form = event.currentTarget;
       const fields = new FormData(form);
-      const participants = fields.getAll("participant").map(String);
-      const amountMinor = Math.round(Number(fields.get("amount")) * 100);
       if (await run(detailPath(group.id, "/expenses"), { description: String(fields.get("description")), participants, amountMinor,
         ...(group.demo && { funding: fields.get("funding") }) })) {
         form.reset();
+        setAmount("");
+        setParticipants(group.members.map(member => member.id));
+        setSaved(true);
         refresh();
       }
     }}>
       <p className="eps-squad-muted">{group.demo ? "Brățara debitează soldul și calculează decontul. Fondul comun acoperă direct partea fiecăruia."
         : "Introdu suma pe care ai plătit-o. Split-ul calculează cât are fiecare de decontat."}</p>
       <div className="eps-squad-fields"><label>Detalii<input name="description" maxLength={250} required /></label>
-        <label>Sumă în lei<input name="amount" type="number" step="0.01" min="0.01" max="100000" required inputMode="decimal" /></label></div>
+        <label>Sumă în lei<input name="amount" type="number" step="0.01" min="0.01" max="100000" required inputMode="decimal"
+          value={amount} onChange={event => { setSaved(false); setAmount(event.target.value); }} /></label></div>
       {group.demo && <label>Plătește din<select name="funding"><option value="wristband">Brățară · {money(group.demo.wristband.balanceMinor)}</option>
         <option value="pool">Fondul Squad · {money(group.demo.wristband.poolMinor)}</option></select></label>}
       <fieldset><legend>Cine împarte cheltuiala?</legend>
-        {group.members.map(member => <label key={member.id} className="eps-squad-check"><input type="checkbox" name="participant" value={member.id} defaultChecked />{fullName(member)}</label>)}
+        {group.members.map(member => <label key={member.id} className="eps-squad-check"><input type="checkbox" checked={participants.includes(member.id)}
+          onChange={event => setParticipants(event.target.checked ? [...participants, member.id] : participants.filter(value => value !== member.id))} />{fullName(member)}</label>)}
       </fieldset>
-      <button className="eps-squad-button" disabled={pending}>Salvează și împarte suma</button>
+      {amountMinor > 0 && participants.length > 0 && <p className="eps-squad-split-preview" aria-live="polite">
+        {uneven ? `Între ${money(share)} și ${money(share + 1)}` : money(share)} de persoană · {participants.length} {participants.length === 1 ? "membru" : "membri"}
+      </p>}
+      <button className="eps-squad-button" disabled={pending || !participants.length || amountMinor < 1}>Salvează și împarte suma</button>
+      {saved && <p role="status">Cheltuiala și împărțirea au fost salvate.</p>}
     </form>)}
   </div>;
 }
@@ -394,7 +469,7 @@ function SquadOverview({ group, show }: { group: Group; show: (tab: SquadTab, en
         <h2 id="eps-squad-brief-title">Planul grupului</h2>
         <p className="eps-squad-muted">{group.myPicks.length
           ? `Ai votat ${group.myPicks.length} ${group.myPicks.length === 1 ? "artist" : "artiști"}. Poți actualiza selecția oricând.`
-          : "Votează artiștii pe care vrei să îi vezi, ca alegerile tale să intre în plan."}</p>
+          : "Votează artiștii pe care vrei să îi vezi sau alege un set direct din grilă."}</p>
       </div>
       <div className="eps-squad-actions">
         <button type="button" className={group.myPicks.length ? "eps-squad-link" : "eps-squad-button"}
@@ -502,8 +577,11 @@ function GroupWorkspace({ group, run, refresh, pending }: { group: Group; run: R
       className="eps-squad-pill" onClick={() => select(key)}>{archive && key === "wristband" ? "Bani" : tabs[key]}</button>)}</nav>
     <div className="eps-squad-content" ref={content} tabIndex={-1}>
     {tab === "overview" && archive && <SquadOverview group={group} show={select} />}
-    {tab === "program" && (archive ? <ArchiveProgramme group={group} entry={archiveEntry} onChange={(entry, focus) => select("program", entry, focus ?? false)} pending={pending} save={async picks => {
-      if (!await run(detailPath(group.id, "/votes"), { picks }, "PATCH")) return false;
+    {tab === "program" && (archive ? <ArchiveProgramme group={group} entry={archiveEntry} onChange={(entry, focus) => select("program", entry, focus ?? false)} pending={pending} changeVote={async input => {
+      if (!await run(detailPath(group.id, "/votes"), input, "PATCH")) return false;
+      return refresh();
+    }} chooseSet={async input => {
+      if (!await run(detailPath(group.id, "/route"), input, "PATCH")) { await refresh(); return false; }
       return refresh();
     }} /> : <Programme group={group} run={run} refresh={refresh} pending={pending} />)}
     {tab === "tickets" && (group.demo ? <DemoTickets group={group} run={run} pending={pending} refresh={refresh} />

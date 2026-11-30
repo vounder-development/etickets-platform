@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { PublicEventDetail } from '../../catalog/domain/event.ts';
 import { conflict, invalid, normalizedEmail, normalizedName, notFound, TicketingError } from '../../commerce/domain/ticketing.ts';
-import { bestTimeline, estimatedSetMinutes, programme, stageTransferMinutes, type SquadSet } from './programme.ts';
+import { bestTimeline, compatibleSets, estimatedSetMinutes, programme, stageTransferMinutes, type SquadSet } from './programme.ts';
 
 export type SquadActor = { customerId: string; verifiedEmail: string };
 type Person = { firstName: string; lastName: string };
@@ -20,7 +20,7 @@ export type Squad = {
   id: string; name: string; ownerId: string; revision: number; createdAt: number; creationHash: string;
   members: Member[]; eventId?: string; inviteSecret: string;
   invite?: { requestHash: string; expiresAt: number };
-  votes: Vote[]; schedule?: SquadSet[]; meeting?: Meeting; expenses: Expense[];
+  votes: Vote[]; schedule?: SquadSet[]; fixedSetIds?: string[]; meeting?: Meeting; expenses: Expense[];
   demo?: DemoSquad;
 };
 
@@ -144,7 +144,7 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
         if (squad.eventId === to) return squad;
         if (squad.eventId !== from) throw conflict('SQUAD_EVENT_SET', 'Evenimentul demo a fost schimbat.');
         const validPicks = programme(event).names;
-        return { ...squad, eventId: to, name: `${event.name} · Squad demo`,
+        return { ...squad, eventId: to, fixedSetIds: [], name: `${event.name} · Squad demo`,
           votes: [...demoVotes(event, squad.members.filter(member => member.id !== actor.customerId)),
             ...squad.votes.filter(vote => vote.memberId === actor.customerId)
               .map(vote => ({ ...vote, picks: vote.picks.filter(pick => validPicks.has(pick)) }))],
@@ -246,14 +246,46 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
         return { ...squad, eventId };
       });
     },
-    async vote(actor: SquadActor, id: string, picks: string[]) {
+    async vote(actor: SquadActor, id: string, input: string[] | { artistId: string; voted: boolean }) {
       await change(actor, id, async squad => {
         const event = await currentEvent(squad);
         if (!event) throw conflict('EVENT_REQUIRED', 'Alege mai întâi evenimentul.');
         const { names } = programme(event);
-        if (picks.some(pick => !names.has(pick))) throw invalid('Programul s-a schimbat. Verifică artiștii disponibili.');
+        const previous = squad.votes.find(vote => vote.memberId === actor.customerId)?.picks ?? [];
+        const picks = new Set(Array.isArray(input) ? input : previous);
+        if (!Array.isArray(input)) {
+          if (!names.has(input.artistId) && input.voted) throw invalid('Artistul nu mai apare în program.');
+          if (input.voted) picks.add(input.artistId);
+          else picks.delete(input.artistId);
+        }
+        if (picks.size > 60) throw invalid('Poți vota maximum 60 de artiști.');
+        if (Array.isArray(input) && [...picks].some(pick => !names.has(pick))) {
+          throw invalid('Programul s-a schimbat. Verifică artiștii disponibili.');
+        }
+        if (previous.length === picks.size && previous.every(pick => picks.has(pick))) return squad;
         return { ...squad, votes: [...squad.votes.filter(vote => vote.memberId !== actor.customerId),
-          { memberId: actor.customerId, picks: [...new Set(picks)] }] };
+          { memberId: actor.customerId, picks: [...picks] }] };
+      });
+    },
+    async chooseRouteSet(actor: SquadActor, id: string, input: { setId: string; fixed: boolean; replace?: string[] }) {
+      await change(actor, id, async squad => {
+        ownerOnly(squad, actor);
+        const previous = squad.fixedSetIds ?? [];
+        if (!input.fixed) return previous.includes(input.setId)
+          ? { ...squad, fixedSetIds: previous.filter(setId => setId !== input.setId) } : squad;
+        if (previous.includes(input.setId)) return squad;
+        const event = await currentEvent(squad);
+        if (!event) throw conflict('EVENT_REQUIRED', 'Alege mai întâi evenimentul.');
+        const sets = programme(event, squad.schedule).performances;
+        const chosen = sets.find(set => set.id === input.setId && !set.unannounced);
+        if (!chosen) throw notFound();
+        const fixed = sets.filter(set => previous.includes(set.id));
+        const replaced = fixed.filter(set => !compatibleSets(chosen, set)).map(set => set.id);
+        const expected = new Set(input.replace ?? []);
+        if (replaced.length !== expected.size || !replaced.every(setId => expected.has(setId))) {
+          throw conflict('SQUAD_ROUTE_CHANGED', 'Alegerile din traseu s-au schimbat. Verifică din nou ce seturi vor fi înlocuite.');
+        }
+        return { ...squad, fixedSetIds: [...fixed.map(set => set.id).filter(setId => !expected.has(setId)), chosen.id] };
       });
     },
     async setTime(actor: SquadActor, id: string, artistId: string, slot?: Omit<SquadSet, 'artistId'>) {
@@ -314,7 +346,8 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
         id: set.id, artist: set.artist, stage: set.stage, votes: set.votes, artistId: set.unannounced ? undefined : set.artistId,
         startsAt: new Date(set.start).toISOString(), endsAt: new Date(set.end).toISOString(),
       });
-      const timeline = bestTimeline(slots).map(datedSlot);
+      const fixed = new Set(squad.fixedSetIds);
+      const timeline = bestTimeline(slots, fixed).map(datedSlot);
       const net = new Map(squad.members.map(member => [member.id, 0]));
       for (const expense of squad.expenses) {
         if (expense.funding === 'pool') continue;
@@ -334,6 +367,7 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
         ...(event?.archive ? { timetable: slots.map(datedSlot) } : {}),
         members: squad.members.map(({ id, firstName, lastName }) => ({ id, firstName, lastName, netMinor: net.get(id) ?? 0 })),
         artists, myPicks: squad.votes.find(vote => vote.memberId === actor.customerId)?.picks ?? [], timeline,
+        fixedSetIds: timeline.filter(set => fixed.has(set.id)).map(set => set.id),
         estimatedSetMinutes, stageTransferMinutes, meeting: squad.meeting, expenses: squad.expenses, gateWaits,
         scheduleSource: event?.schedule.length ? 'OFFICIAL' as const : squad.schedule?.length ? 'SQUAD' as const : 'PENDING' as const,
         customSchedule: event?.schedule.length ? [] : squad.schedule ?? [],

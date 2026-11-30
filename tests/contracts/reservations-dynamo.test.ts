@@ -1146,7 +1146,39 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal(headliner?.startsAt, '2025-07-12T21:00:00.000Z');
     assert.equal(headliner?.endsAt, '2025-07-12T22:30:00.000Z');
     assert.ok(moved.timetable?.some(set => !set.artistId));
-    assert.ok(moved.timeline.some(set => set.artist === '21 SAVAGE'));
+    const savage = moved.timeline.find(set => set.artist === '21 SAVAGE')!;
+    const rava = moved.timetable!.find(set => set.artist === 'RAVA' && set.startsAt === '2025-07-11T20:30:00.000Z')!;
+    const before = moved.timetable!.find(set => set.artist === 'EXPOSURE (DJ)' && set.startsAt === '2025-07-11T21:15:00.000Z')!;
+    await assert.rejects(archiveService.chooseRouteSet(stranger, id, { setId: rava.id, fixed: true }), { code: 'NOT_FOUND' });
+    await Promise.all([
+      archiveService.vote(owner, id, { artistId: savage.artistId!, voted: true }),
+      archiveService.vote(owner, id, { artistId: before.artistId!, voted: true }),
+    ]);
+    assert.deepEqual(new Set((await archiveService.detail(owner, id)).myPicks), new Set([savage.artistId, before.artistId]));
+    await archiveService.chooseRouteSet(owner, id, { setId: rava.id, fixed: true });
+    await archiveService.chooseRouteSet(owner, id, { setId: rava.id, fixed: true });
+    const recalculated = await archiveService.detail(owner, id);
+    assert.deepEqual(recalculated.fixedSetIds, [rava.id]);
+    assert.ok(recalculated.timeline.some(set => set.id === rava.id));
+    assert.ok(!recalculated.timeline.some(set => set.id === savage.id));
+    for (const [index, set] of recalculated.timeline.entries()) {
+      const previous = recalculated.timeline[index - 1];
+      if (previous) assert.ok(Date.parse(set.startsAt) >= Date.parse(previous.endsAt) +
+        (previous.stage === set.stage ? 0 : recalculated.stageTransferMinutes * 60_000));
+    }
+    await assert.rejects(archiveService.chooseRouteSet(owner, id, { setId: savage.id, fixed: true }), { code: 'SQUAD_ROUTE_CHANGED' });
+    await archiveService.chooseRouteSet(owner, id, { setId: savage.id, fixed: true, replace: [rava.id] });
+    assert.deepEqual((await archiveService.detail(owner, id)).fixedSetIds, [savage.id]);
+    const cercel = moved.timetable!.find(set => set.artist === 'CERCEL & LUCAWTS')!;
+    const namour = moved.timetable!.find(set => set.artist === "N'AMOUR B2B NA-NO")!;
+    assert.equal(Date.parse(namour.startsAt) - Date.parse(cercel.endsAt), 5 * 60_000);
+    await archiveService.chooseRouteSet(owner, id, { setId: cercel.id, fixed: true });
+    await assert.rejects(archiveService.chooseRouteSet(owner, id, { setId: namour.id, fixed: true }), { code: 'SQUAD_ROUTE_CHANGED' });
+    await archiveService.chooseRouteSet(owner, id, { setId: namour.id, fixed: true, replace: [cercel.id] });
+    assert.deepEqual((await archiveService.detail(owner, id)).fixedSetIds, [namour.id, savage.id]);
+    await archiveService.chooseRouteSet(owner, id, { setId: savage.id, fixed: false });
+    await archiveService.vote(owner, id, { artistId: before.artistId!, voted: false });
+    assert.deepEqual((await archiveService.detail(owner, id)).myPicks, [savage.artistId]);
   });
 
   await t.test('ambiguous start is never resent and a verified late capture records one refund intent', async () => {

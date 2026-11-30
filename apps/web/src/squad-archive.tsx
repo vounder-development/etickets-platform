@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { ApiResult } from "./api";
+import { useMemo, useState } from "react";
+import type { ApiBody, ApiResult } from "./api";
 import { StageTimetable } from "./squad-timetable";
 
 type Group = ApiResult<"squad">;
@@ -43,9 +43,10 @@ function alternativeReason(slot: Slot, plan: Slot[], transferMinutes: number) {
   if (walk) return `Rămân sub ${transferMinutes} min de mers între acest set și ${walk.set.artist}.`;
 }
 
-export function ArchiveProgramme({ group, entry, onChange, pending, save }: {
+export function ArchiveProgramme({ group, entry, onChange, pending, changeVote, chooseSet }: {
   group: Group; entry: ArchiveEntry; onChange: (entry: ArchiveEntry, focus?: boolean) => void; pending: boolean;
-  save: (picks: string[]) => Promise<boolean>;
+  changeVote: (input: { artistId: string; voted: boolean }) => Promise<boolean>;
+  chooseSet: (input: ApiBody<"squadRouteChoice">) => Promise<boolean>;
 }) {
   const { timetable, event, timeline, myPicks, stageTransferMinutes } = group;
   const timeZone = event?.timeZone ?? "Europe/Bucharest";
@@ -59,27 +60,22 @@ export function ArchiveProgramme({ group, entry, onChange, pending, save }: {
     return { slots, plan: prepare(timeline), days: [...new Set(slots.map(slot => slot.festivalDay))], time: calendar.time, date: calendar.date };
   }, [timetable, timeline, timeZone]);
 
-  const [stage, setStage] = useState("");
   const [search, setSearch] = useState("");
-  const [draft, setDraft] = useState<string[]>();
-  const [lastVote, setLastVote] = useState<{ day: string; slot: string }>();
   const [onlyMine, setOnlyMine] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [saving, setSaving] = useState(false);
-  const setlist = useRef<HTMLUListElement>(null);
+  const [changing, setChanging] = useState<string>();
   const searchTerm = fold(search.trim());
-  const picks = draft ?? myPicks;
   const activeDay = entry.day && days.includes(entry.day) ? entry.day : days[0];
   const daySlots = slots.filter(slot => slot.festivalDay === activeDay);
   const dayPlan = plan.filter(slot => slot.festivalDay === activeDay);
   const allDays = Boolean(searchTerm || onlyMine);
-  useEffect(() => {
-    if (setlist.current) setlist.current.scrollTop = 0;
-  }, [activeDay, stage, searchTerm, onlyMine]);
-
-  const filtered = slots.filter(slot =>
-    (allDays || slot.festivalDay === activeDay) && (!searchTerm || slot.query.includes(searchTerm)) &&
-    (!stage || stage === slot.stage) && (!onlyMine || Boolean(slot.artistId && picks.includes(slot.artistId))));
+  const artists = new Map<string, typeof slots[number]>();
+  for (const slot of allDays ? slots : daySlots) {
+    if (slot.artistId && !artists.has(slot.artistId) && (!searchTerm || slot.query.includes(searchTerm)) &&
+      (!onlyMine || myPicks.includes(slot.artistId))) artists.set(slot.artistId, slot);
+  }
+  const busy = pending || Boolean(changing);
+  const fixed = group.fixedSetIds ?? [];
   const alternatives = entry.view === "plan" ? slots
     .filter(slot => slot.festivalDay === activeDay && slot.votes > 0 && !dayPlan.some(set => set.artistId === slot.artistId))
     .sort((a, b) => b.votes - a.votes)
@@ -88,17 +84,35 @@ export function ArchiveProgramme({ group, entry, onChange, pending, save }: {
       return reason ? [{ slot, reason }] : [];
     }) : [];
 
-  function vote(id: string, day: string, slot: string) {
+  async function vote(artistId: string, artist: string) {
+    if (busy) return false;
+    const voted = !myPicks.includes(artistId);
+    setChanging(artistId);
     setFeedback("");
-    setLastVote({ day, slot });
-    setDraft(picks.includes(id) ? picks.filter(pick => pick !== id) : [...picks, id]);
+    try {
+      const confirmed = await changeVote({ artistId, voted });
+      setFeedback(confirmed ? (voted ? `Ai votat pentru ${artist}.` : `Ai retras votul pentru ${artist}.`)
+        : "Votul nu a putut fi confirmat. Încearcă din nou.");
+      return confirmed;
+    } finally { setChanging(undefined); }
   }
 
   const board = <StageTimetable slots={daySlots} plan={dayPlan} stages={stageOrder} day={activeDay} focusSlot={entry.slot}
     transferMinutes={stageTransferMinutes} time={time} date={date}
-    {...entry.view === "vote" && {
-      focusStage: stage, voting: { picks, disabled: pending || saving, change: (id: string, slot: string) => vote(id, activeDay, slot) },
-    }} />;
+    voting={{ picks: myPicks, disabled: busy, change: slot => vote(slot.artistId!, slot.artist) }}
+    route={{ fixed, editable: group.ownerId === group.viewerId, pending: Boolean(changing), change: async (slot, locked, replace) => {
+      if (busy) return false;
+      setChanging(slot.id);
+      setFeedback("");
+      try {
+        const confirmed = await chooseSet({ setId: slot.id, fixed: locked, replace });
+        if (confirmed) {
+          setFeedback(locked ? `${slot.artist} este în traseu. Restul programului a fost recalculat.` : `Traseul a fost recalculat din voturi și din alegerile păstrate.`);
+          onChange({ ...entry, view: "plan", slot: slot.id });
+        }
+        return confirmed;
+      } finally { setChanging(undefined); }
+    } }} />;
 
   return <>
     <div className="eps-squad-mode" aria-label="Plan și voturi">
@@ -107,7 +121,7 @@ export function ArchiveProgramme({ group, entry, onChange, pending, save }: {
     </div>
     <div className="eps-squad-days" aria-label="Ziua festivalului">
       {days.map(day => <button type="button" key={day} aria-pressed={day === activeDay && (entry.view === "plan" || !allDays)}
-        onClick={() => { setSearch(""); setOnlyMine(false); onChange({ ...entry, day, slot: undefined }); }}>
+        onClick={() => { setSearch(""); setOnlyMine(false); setFeedback(""); onChange({ ...entry, day, slot: undefined }); }}>
         <span>{weekday.format(dayDate(day))}</span><strong>{dayLabel.format(dayDate(day))}</strong>
       </button>)}
     </div>
@@ -117,11 +131,9 @@ export function ArchiveProgramme({ group, entry, onChange, pending, save }: {
     <div className="eps-squad-program">
       <section className="eps-squad-panel eps-squad-plan" aria-labelledby="squad-plan-title">
         <header className="eps-squad-card-heading">
-          <div><h2 id="squad-plan-title">Traseul zilei</h2><p>Seturile votate, în ordinea în care le puteți vedea.</p></div>
+          <div><h2 id="squad-plan-title">Traseul zilei</h2><p>Alegerile fixate au prioritate. Restul traseului urmează voturile și timpul de mers între scene.</p></div>
           {dayPlan.length > 0 && <span className="eps-squad-counter">{dayPlan.length} {dayPlan.length === 1 ? "set" : "seturi"}</span>}
         </header>
-        {draft && <p className="eps-squad-empty">Ai voturi nesalvate. <button className="eps-squad-text-button" type="button"
-          onClick={() => onChange({ ...entry, view: "vote" })}>Revino la vot</button></p>}
         {dayPlan.length ? <ol className="eps-squad-plan-list">
           {dayPlan.map((slot, index) => {
             const previous = dayPlan[index - 1];
@@ -132,7 +144,7 @@ export function ArchiveProgramme({ group, entry, onChange, pending, save }: {
                 <time dateTime={slot.startsAt}>{time(slot.startsAt)}–{time(slot.endsAt)}
                   {slot.afterMidnight && <small>pe {slot.afterMidnight}</small>}
                 </time>
-                <div><strong>{slot.artist}</strong><span>{slot.stage}</span></div>
+                <div><strong>{slot.artist}</strong><span>{slot.stage}{fixed.includes(slot.id) && " · Ales pentru Squad"}</span></div>
                 <span>{slot.votes} {slot.votes === 1 ? "vot" : "voturi"}</span>
               </div>
             </li>;
@@ -148,59 +160,40 @@ export function ArchiveProgramme({ group, entry, onChange, pending, save }: {
         <ul className="eps-squad-alternatives">{alternatives.map(({ slot, reason }) => <li key={slot.id}>
           <div><strong>{slot.artist}</strong><span>{slot.votes} {slot.votes === 1 ? "vot" : "voturi"}</span></div>
           <p>{time(slot.startsAt)}–{time(slot.endsAt)} · {slot.stage}</p><p>{reason}</p>
+          <button type="button" className="eps-squad-text-button" onClick={() => onChange({ ...entry, slot: slot.id }, true)}>Vezi în grilă</button>
         </li>)}</ul>
       </section>}
-    </div></> : <>
-    <section className="eps-squad-panel eps-squad-lineup" aria-labelledby="program-festival-title">
+    </div></> : <section className="eps-squad-panel eps-squad-lineup" aria-labelledby="program-festival-title">
       <header className="eps-squad-card-heading">
-        <div><h2 id="program-festival-title">Alege artiștii pe care vrei să îi vezi</h2>
-          <p>Deschide un set din grilă sau caută un artist. După salvare, voturile intră în planul grupului.</p></div>
+        <div><h2 id="program-festival-title">Votează artiștii</h2>
+          <p>Votul se salvează când apeși. Apasă din nou pentru a-l retrage.</p></div>
+        <span className="eps-squad-counter">{myPicks.length} {myPicks.length === 1 ? "vot" : "voturi"} de la tine</span>
       </header>
       <div className="eps-squad-search">
         <label><span className="eps-squad-sr-only">Caută artist în toate zilele</span><input type="search" value={search}
           onChange={event => setSearch(event.target.value)} placeholder="Caută artist în toate zilele" /></label>
-        <button type="button" className="eps-squad-pill" aria-pressed={onlyMine} onClick={() => { setOnlyMine(!onlyMine); setStage(""); }}>Voturile mele</button>
+        <button type="button" className="eps-squad-pill" aria-pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)}>Voturile mele</button>
       </div>
-      <div className="eps-squad-stage-list" aria-label="Scenă">
-        {["", ...stageOrder].map(name => <button type="button" key={name} data-stage={stageTone(name)}
-          className="eps-squad-pill" aria-pressed={stage === name} aria-label={name || "Toate scenele"} onClick={() => setStage(name)}>
-          {name.replace(" Stage", "") || "Toate"}
-        </button>)}
-      </div>
-      {allDays && <ul ref={setlist} className="eps-squad-setlist" aria-label="Seturi" tabIndex={0}>
-        {filtered.map(slot => {
-          const id = slot.artistId;
-          const selected = Boolean(id && picks.includes(id));
-          const votes = slot.votes + Number(selected) - Number(Boolean(id && myPicks.includes(id)));
-          return <li key={slot.id} data-stage={stageTone(slot.stage)}>
-            <div className="eps-squad-set-time"><time dateTime={slot.startsAt}>{time(slot.startsAt)}</time><span>{time(slot.endsAt)}</span></div>
-            <div className="eps-squad-set-artist"><strong>{id ? slot.artist : "Moment surpriză"}</strong>
-              <span>{slot.stage}{allDays ? ` · ziua de ${dayLabel.format(dayDate(slot.festivalDay))}` : ""}
-                {slot.afterMidnight ? ` · ora afișată pe ${slot.afterMidnight}` : ""}
-                {votes ? ` · ${votes} ${votes === 1 ? "vot" : "voturi"}` : ""}</span></div>
-            {id && <button className="eps-squad-vote" type="button" aria-pressed={selected}
-              aria-label={`Votează ${slot.artist}, ${slot.stage}, ${dayLabel.format(dayDate(slot.festivalDay))}, ${time(slot.startsAt)}`}
-              disabled={pending || saving || !selected && picks.length >= 60} onClick={() => vote(id, slot.festivalDay, slot.id)}>
-              <span aria-hidden="true">{selected ? "✓ Votat" : "+ Votează"}</span>
-            </button>}
+      <ul className="eps-squad-ballots" aria-label="Artiști">
+        {[...artists].map(([id, slot]) => {
+          const selected = myPicks.includes(id);
+          return <li key={id} data-stage={stageTone(slot.stage)}>
+            <div className="eps-squad-ballot-title"><strong>{slot.artist}</strong>
+              <span>{slot.stage}{allDays ? ` · ${dayLabel.format(dayDate(slot.festivalDay))}` : ""} · {time(slot.startsAt)}
+                {slot.votes ? ` · ${slot.votes} ${slot.votes === 1 ? "vot" : "voturi"}` : ""}</span></div>
+            <div className="eps-squad-ballot-actions">
+              <button type="button" className="eps-squad-text-button" aria-label={`Vezi ${slot.artist} în grilă`}
+                onClick={() => onChange({ view: "plan", day: slot.festivalDay, slot: slot.id }, true)}>În grilă</button>
+              <button className="eps-squad-vote" type="button" aria-pressed={selected}
+                aria-label={selected ? `Retrage votul pentru ${slot.artist}` : `Votează ${slot.artist}`}
+                disabled={busy || !selected && myPicks.length >= 60} onClick={() => void vote(id, slot.artist)}>
+                {changing === id ? "Se salvează…" : selected ? "✓ Votat" : "+ Votează"}
+              </button>
+            </div>
           </li>;
         })}
-      </ul>}
-      {allDays && !filtered.length && <p className="eps-squad-empty" role="status">Nu sunt seturi pentru filtrele alese.</p>}
-      <div className="eps-squad-selection">
-        <span aria-live="polite">{picks.length} {picks.length === 1 ? "artist selectat" : "artiști selectați"}</span>
-        <button className="eps-squad-button" type="button" disabled={!draft || pending || saving} onClick={async () => {
-          setSaving(true);
-          if (await save(picks)) {
-            setDraft(undefined);
-            setFeedback("Voturile au fost salvate. Vezi planul actualizat al grupului.");
-            onChange({ ...entry, ...lastVote, view: "plan" }, true);
-          } else setFeedback("Actualizarea nu a putut fi confirmată. Încearcă din nou.");
-          setSaving(false);
-        }}>{saving ? "Se salvează…" : "Salvează și vezi planul"}</button>
-      </div>
-    </section>
-    {!allDays && board}
-    </>}
+      </ul>
+      {!artists.size && <p className="eps-squad-empty" role="status">{onlyMine ? "Nu ai voturi pentru căutarea curentă." : "Nu am găsit artiști pentru această căutare."}</p>}
+    </section>}
   </>;
 }

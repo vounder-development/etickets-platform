@@ -3,7 +3,7 @@ import { conflict, invalid, notFound, type Actor } from '@eps/core/commerce/doma
 import type { createSquads, SquadActor } from '@eps/core/squads/application/squad';
 
 type Route = { operation: 'squads' | 'createSquad' | 'joinSquad' | 'squadDemo' | 'fundSquadDemo' } | {
-  operation: 'squad' | 'inviteSquad' | 'squadEvent' | 'squadVotes' | 'squadSchedule' | 'squadMeeting' | 'squadExpense' | 'squadTicket';
+  operation: 'squad' | 'inviteSquad' | 'squadEvent' | 'squadVotes' | 'squadRouteChoice' | 'squadSchedule' | 'squadMeeting' | 'squadExpense' | 'squadTicket';
   squadId: string; ticketId?: string;
 } | { operation: 'squadDemoTicket'; squadId: string; ticketId: string };
 type SquadAccount = Actor & SquadActor;
@@ -13,10 +13,11 @@ type SquadTicketDelivery = (actor: SquadAccount, ticketId: string, eventId: stri
 }, version: number, key: string) => Promise<{ invitationId: string }>;
 
 const id = '[A-Za-z0-9_-]{1,128}';
-const path = new RegExp(`^/v1/squads/(${id})(?:/(invitations|event|votes|schedule|meeting|expenses)|/tickets/(${id})/invitations|/demo-tickets/(${id}))?$`, 'u');
+const path = new RegExp(`^/v1/squads/(${id})(?:/(invitations|event|votes|route|schedule|meeting|expenses)|/tickets/(${id})/invitations|/demo-tickets/(${id}))?$`, 'u');
 const actions = new Map([
   ['POST invitations', 'inviteSquad'], ['PATCH event', 'squadEvent'], ['PATCH votes', 'squadVotes'],
   ['PATCH schedule', 'squadSchedule'], ['PATCH meeting', 'squadMeeting'], ['POST expenses', 'squadExpense'],
+  ['PATCH route', 'squadRouteChoice'],
 ] as const satisfies readonly [string, Route['operation']][]);
 
 export function matchSquad(method: string, pathname: string): Route | undefined {
@@ -68,8 +69,13 @@ export function createSquadHandler(squads: SquadService, distribute: SquadTicket
       case 'squadEvent':
         await squads.chooseEvent(actor, route.squadId, parse(payload, routes.squadEvent.body).eventId);
         return ok;
-      case 'squadVotes':
-        await squads.vote(actor, route.squadId, parse(payload, routes.squadVotes.body).picks);
+      case 'squadVotes': {
+        const input = parse(payload, routes.squadVotes.body);
+        await squads.vote(actor, route.squadId, 'picks' in input ? input.picks : input);
+        return ok;
+      }
+      case 'squadRouteChoice':
+        await squads.chooseRouteSet(actor, route.squadId, parse(payload, routes.squadRouteChoice.body));
         return ok;
       case 'squadSchedule': {
         const { artistId, slot } = parse(payload, routes.squadSchedule.body);

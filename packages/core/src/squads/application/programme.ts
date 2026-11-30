@@ -37,23 +37,34 @@ export function programme(event: PublicEventDetail, fallback: readonly SquadSet[
   return { names, performances };
 }
 
-type SetWithVotes = ReturnType<typeof programme>['performances'][number] & { votes: number };
+type Performance = ReturnType<typeof programme>['performances'][number];
+type SetWithVotes = Performance & { votes: number };
 
-export function bestTimeline(performances: readonly SetWithVotes[]) {
-  const chosen = performances.filter(set => set.votes > 0);
-  // Best path ending at each performance. Transfers depend on the pair of stages.
-  const paths: { score: number; sets: SetWithVotes[] }[] = [];
-  let winner = { score: 0, sets: [] as SetWithVotes[] };
+function canFollow(first: Performance, next: Performance) {
+  const transfer = first.stage === next.stage ? 0 : stageTransferMinutes * minute;
+  return first.end + transfer <= next.start;
+}
+
+export function compatibleSets(a: Performance, b: Performance) {
+  return canFollow(a, b) || canFollow(b, a);
+}
+
+export function bestTimeline(performances: readonly SetWithVotes[], fixed: ReadonlySet<string> = new Set()) {
+  const chosen = performances.filter(set => set.votes > 0 || fixed.has(set.id));
+  // Compare paths by fixed choices first, then by votes.
+  type Path = { fixed: number; votes: number; sets: SetWithVotes[] };
+  const better = (a: Path, b: Path) => a.fixed > b.fixed || a.fixed === b.fixed && a.votes > b.votes;
+  const empty: Path = { fixed: 0, votes: 0, sets: [] };
+  const paths: Path[] = [];
+  let winner = empty;
   for (const [index, set] of chosen.entries()) {
-    let best = { score: 0, sets: [] as SetWithVotes[] };
+    let best = empty;
     for (let previous = 0; previous < index; previous++) {
-      const earlier = chosen[previous];
-      const transfer = earlier.stage === set.stage ? 0 : stageTransferMinutes * minute;
-      if (earlier.end + transfer <= set.start && paths[previous].score > best.score) best = paths[previous];
+      if (canFollow(chosen[previous], set) && better(paths[previous], best)) best = paths[previous];
     }
-    const current = { score: best.score + set.votes, sets: [...best.sets, set] };
+    const current = { fixed: best.fixed + Number(fixed.has(set.id)), votes: best.votes + set.votes, sets: [...best.sets, set] };
     paths.push(current);
-    if (current.score > winner.score) winner = current;
+    if (better(current, winner)) winner = current;
   }
   return winner.sets;
 }
