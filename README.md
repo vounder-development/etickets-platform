@@ -41,7 +41,7 @@ make deploy
 
 `make bootstrap` creează backendul Terraform cu versionare S3 și criptare KMS, apoi îi migrează starea. `make deploy` verifică SSO, construiește frontendul și pachetul Lambda, aplică planul și verifică accesul HTTPS și refuzul accesului direct la origini.
 
-CloudFront folosește hostname-ul său implicit în acest increment. Rutele publice `/v1/events`, `/v1/events/{eventId}` și `/v1/discovery/recommendations` folosesc o funcție Lambda read-only, cu acces semnat de CloudFront și catalog persistent în DynamoDB. Publicarea din conturile organizatorilor și stocul de producție sunt etapele următoare.
+CloudFront folosește hostname-ul său implicit în acest increment. Rutele publice `/v1/events`, `/v1/events/{eventId}` și `/v1/discovery/recommendations` folosesc o funcție Lambda read-only, cu acces semnat de CloudFront și citire a catalogului și a disponibilității din DynamoDB.
 
 ## Program oficial în catalog
 
@@ -56,14 +56,25 @@ make publish-catalog CATALOG_FILE=catalog/nibiru-2027.json
 
 `catalog-plan` verifică manifestul și identitatea evenimentelor. `publish-catalog` folosește sesiunea SSO `vounder-prod`. Încărcarea primei imagini pentru o intrare deja publicată creează o revizie de catalog și păstrează versiunea anterioară.
 
+### Oferte EPS și stoc
+
+Pentru un manifest de oferte EPS, adaugă la datele evenimentului `tenantId`, motivul auditabil în `reason` și ofertele cu `capacity`, conform schemei de draft din OpenAPI. Publicarea salvează oferta și inițializează stocul aceleiași versiuni într-o singură tranzacție.
+
+```sh
+make catalog-plan CATALOG_KIND=priced CATALOG_FILE=path.json
+make publish-catalog CATALOG_KIND=priced CATALOG_FILE=path.json
+```
+
+Catalogul afișează disponibilitatea citită pentru versiunea publicată. Dacă stocul lipsește sau este indisponibil, disponibilitatea publică este zero. Deschiderea vânzărilor necesită integrarea rezervărilor și checkoutului de producție.
+
 ## Starea livrării
 
 | Componentă | Stadiu |
 | --- | --- |
 | Frontend, stoc, plată simulată, recuperare, invitații și bilete | Traseu local verificat |
 | CloudFront, WAF, S3 privat și backend de stare Terraform | Stack de producție pentru frontend |
-| Catalog AWS | DynamoDB cu PITR și Lambda read-only prin CloudFront, cu publicarea operatorilor de conectat |
+| Catalog AWS | Publicare cu SSO, stoc persistent pe versiune de ofertă și citire publică prin CloudFront |
 | API Gateway regional | Așteaptă un domeniu pentru origine și certificat ACM regional |
-| Stoc, Cognito, Valkey, SES, SQS și workeri | Integrarea în AWS rămâne deschisă |
+| Rezervări pe stoc, Cognito, Valkey, SES, SQS și workeri | Integrarea în AWS rămâne deschisă |
 | Plăți live | Necesită adaptorul NETOPIA, POS aprobat și validarea IPN și refund în sandbox |
 | Acceptarea de capacitate și recuperare | Necesită un staging dedicat și măsurători conform blueprintului |

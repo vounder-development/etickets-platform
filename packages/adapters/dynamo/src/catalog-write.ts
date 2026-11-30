@@ -7,10 +7,12 @@ import {
   aliasKey, catalogEvent, headKey, publicProjection, publishedAliasKey, publishedEvent, releaseKey, tenantKey,
   type CatalogHead, type Key, type Repeat,
 } from './catalog-items.ts';
+import { inventoryItem } from './inventory.ts';
 
 export type CatalogMutation = Readonly<{ actorId: string; reason: string; idempotencyKey: string }>;
 
-type CatalogFailure = 'NOT_FOUND' | 'EVENT_CONFLICT' | 'INVALID_EVENT' | 'INVALID_SALE_STATE' | 'IDEMPOTENCY_CONFLICT';
+type CatalogFailure = 'NOT_FOUND' | 'EVENT_CONFLICT' | 'INVALID_EVENT' | 'INVALID_SALE_STATE' | 'IDEMPOTENCY_CONFLICT'
+  | 'INVENTORY_NOT_CONFIGURED';
 
 export class DynamoCatalogError extends Error {
   readonly code: CatalogFailure;
@@ -28,12 +30,14 @@ type MutationPlan = { writes: Write[]; result: EventDetails; revision: number };
 type MutationOperation = 'SAVE_DRAFT' | 'PUBLISH' | 'PAUSE' | 'RESUME' | 'ADD_IMAGE';
 type WriterOptions = {
   tableName: string;
+  inventoryTableName?: string;
   client: DynamoDBDocumentClient;
   readHead: (eventId: string) => Promise<CatalogHead | undefined>;
   now: () => number;
 };
 
 const IDEMPOTENCY_SECONDS = 7 * 24 * 60 * 60;
+const MAX_PUBLISHED_OFFERS = 25;
 const officialHosts = new Set(['nibiru.net', 'www.nibiru.net', 'beach-please.ro', 'www.beach-please.ro']);
 const catalogImage = /^\/assets\/[\w-]+(?:\.[\w-]+)*\.webp$/u;
 
@@ -68,10 +72,22 @@ function currentRevision(item: CatalogHead): Pick<Put, 'ConditionExpression' | '
   };
 }
 
-export function createCatalogWriter({ tableName, client, readHead, now }: WriterOptions) {
-  const put = (item: Put['Item'], conditions: Partial<Put> = {}): Write => ({
-    Put: { TableName: tableName, Item: item, ...conditions },
+export function createCatalogWriter({ tableName, inventoryTableName, client, readHead, now }: WriterOptions) {
+  const put = (item: Put['Item'], conditions: Partial<Put> = {}, destination = tableName): Write => ({
+    Put: { TableName: destination, Item: item, ...conditions },
   });
+
+  function initializeStock(event: EventDetails): Write[] {
+    const { offers } = event;
+    if (offers.length > MAX_PUBLISHED_OFFERS || offers.some(offer =>
+      !Number.isSafeInteger(offer.capacity) || offer.capacity < 0 ||
+      !Number.isSafeInteger(offer.version) || offer.version <= 0)) {
+      throw new DynamoCatalogError('INVALID_EVENT');
+    }
+    if (!offers.length) return [];
+    if (!inventoryTableName) throw new DynamoCatalogError('INVENTORY_NOT_CONFIGURED');
+    return offers.map(offer => put(inventoryItem(event, offer), absent(), inventoryTableName));
+  }
 
   function reserveAlias(name: string, event: EventDetails): Write {
     return put({
@@ -207,6 +223,7 @@ export function createCatalogWriter({ tableName, client, readHead, now }: Writer
           throw new DynamoCatalogError('EVENT_CONFLICT');
         }
         if (!isPublishable(draft.event)) throw new DynamoCatalogError('INVALID_EVENT');
+        const stock = initializeStock(draft.event);
         const revision = draft.revision + 1;
         const head: CatalogHead = { ...draft, state: 'PUBLISHED', revision, publishedVersion: revision };
         const slug = draft.event.slug;
@@ -217,6 +234,7 @@ export function createCatalogWriter({ tableName, client, readHead, now }: Writer
             put(publishedEvent(head), absent()),
             ...(slug === eventId ? [] : [put({ ...publishedAliasKey(slug), kind: 'PUBLIC_ALIAS', eventId }, absent())]),
             ...publicProjection(draft.event).map(projection => put(projection, absent())),
+            ...stock,
           ],
           result: draft.event,
           revision,

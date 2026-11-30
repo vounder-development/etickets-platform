@@ -77,8 +77,9 @@ resource "aws_lambda_function" "catalog" {
 
   environment {
     variables = {
-      EPS_PROFILE   = "aws-prod"
-      CATALOG_TABLE = var.catalog_table_name
+      EPS_PROFILE    = "aws-prod"
+      CATALOG_TABLE  = var.catalog_table_name
+      COMMERCE_TABLE = var.commerce_table_name
     }
   }
 
@@ -87,7 +88,7 @@ resource "aws_lambda_function" "catalog" {
     log_group  = aws_cloudwatch_log_group.catalog.name
   }
 
-  depends_on = [aws_iam_role_policy.catalog]
+  depends_on = [aws_iam_role_policy.catalog, aws_iam_role_policy.catalog_inventory]
 }
 
 resource "aws_lambda_alias" "live" {

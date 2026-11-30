@@ -1,4 +1,5 @@
 import { createDynamoCatalogReader } from '@eps/dynamo/catalog-reader';
+import { createDynamoInventoryReader } from '@eps/dynamo/inventory';
 import { createProductionCatalog } from '../../../packages/bootstrap/src/aws-catalog.ts';
 import { missingResource, respondWithCatalog } from './public-catalog.ts';
 import type { PublicCatalog } from './public-catalog.ts';
@@ -55,10 +56,13 @@ let deployed: ReturnType<typeof catalogHandler> | undefined;
 export function handler(event: RestEvent | FunctionUrlEvent) {
   if (!deployed) {
     const tableName = process.env.CATALOG_TABLE;
-    if (process.env.EPS_PROFILE !== 'aws-prod' || !tableName) {
-      throw new Error('The production catalog requires EPS_PROFILE=aws-prod and CATALOG_TABLE.');
+    const commerceTable = process.env.COMMERCE_TABLE;
+    if (process.env.EPS_PROFILE !== 'aws-prod' || !tableName?.trim() || !commerceTable?.trim()) {
+      throw new Error('The production catalog requires EPS_PROFILE=aws-prod, CATALOG_TABLE, and COMMERCE_TABLE.');
     }
-    deployed = catalogHandler(createProductionCatalog(createDynamoCatalogReader({ tableName })));
+    deployed = catalogHandler(createProductionCatalog(
+      createDynamoCatalogReader({ tableName }), Date.now, createDynamoInventoryReader({ tableName: commerceTable }),
+    ));
   }
   return deployed(event);
 }

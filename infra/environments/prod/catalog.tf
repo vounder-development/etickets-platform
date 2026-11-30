@@ -10,16 +10,19 @@ variable "api_package_path" {
 module "persistence" {
   source = "../../modules/persistence"
 
-  table_name = "eps-prod-catalog"
+  table_name          = "eps-prod-catalog"
+  commerce_table_name = "eps-prod-commerce"
 }
 
 module "compute" {
   source = "../../modules/compute"
 
-  name               = "eps-prod-catalog"
-  catalog_table_name = module.persistence.catalog_table_name
-  catalog_table_arn  = module.persistence.catalog_table_arn
-  package_path       = var.api_package_path
+  name                = "eps-prod-catalog"
+  catalog_table_name  = module.persistence.catalog_table_name
+  catalog_table_arn   = module.persistence.catalog_table_arn
+  commerce_table_name = module.persistence.commerce_table_name
+  commerce_table_arn  = module.persistence.commerce_table_arn
+  package_path        = var.api_package_path
 }
 
 resource "aws_lambda_permission" "cloudfront_url" {
@@ -44,6 +47,10 @@ resource "aws_lambda_permission" "cloudfront_invoke" {
 
 output "catalog_table_name" {
   value = module.persistence.catalog_table_name
+}
+
+output "commerce_table_name" {
+  value = module.persistence.commerce_table_name
 }
 
 output "catalog_function_url" {

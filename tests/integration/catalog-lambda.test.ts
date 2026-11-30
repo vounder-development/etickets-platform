@@ -3,17 +3,17 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { catalogHandler } from '../../apps/api/src/catalog-lambda.ts';
 import { createLocalCatalog, eventFacets, listEvents, type EventQuery } from '../../packages/core/src/catalog/application/catalog.ts';
-import { isPublishable, type EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
+import { isPublishable, type EventDetails, type PublicEvent } from '../../packages/core/src/catalog/domain/event.ts';
 import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
 import { createProductionCatalog } from '../../packages/bootstrap/src/aws-catalog.ts';
 
-function setup() {
+function setup(inventory?: Parameters<typeof createProductionCatalog>[2]) {
   const memory = createLocalCatalog(demoEvents);
   const service = createProductionCatalog({
     async listPublished(query = {}) { return listEvents(memory, query); },
     async getFacets(type?: EventQuery['type']) { return eventFacets(memory.listPublished(), type); },
     async findPublished(id) { return memory.findPublished(id); }
-  });
+  }, undefined, inventory);
   return catalogHandler(service);
 }
 
@@ -40,8 +40,56 @@ test('Lambda catalog accepts and validates same-origin public queries in both in
   assert.equal((await handler({ httpMethod: 'POST', path: '/v1/admin/events', body: '{}' })).statusCode, 404);
 });
 
-test('Sheii accepts a base64 Function URL body and excludes sales without production stock', async () => {
-  const handler = setup();
+test('catalog batches the public offer stock and checks the published offer version', async () => {
+  const [event] = demoEvents;
+  const [first, second] = event.offers;
+  const batches: string[][] = [];
+  const lookups: [string, string, number][] = [];
+  const handler = setup({
+    async getAvailability(events) {
+      batches.push(events.map(({ eventId }) => eventId));
+      return (eventId, offerId, version) => {
+        lookups.push([eventId, offerId, version]);
+        if (eventId === event.eventId && offerId === first.offerId && version === first.version) return 18;
+        if (eventId === event.eventId && offerId === second.offerId && version === second.version + 1) return 21;
+      };
+    }
+  });
+
+  const page = await handler({ httpMethod: 'GET', path: '/v1/events' });
+  const detail = await handler({ httpMethod: 'GET', path: `/v1/events/${event.slug}` });
+  assert.equal(page.statusCode, 200);
+  assert.equal(detail.statusCode, 200);
+  const { items } = JSON.parse(page.body) as { items: PublicEvent[] };
+  const published = JSON.parse(detail.body) as PublicEvent;
+  assert.deepEqual(batches, [items.filter(item => item.offers.length).map(item => item.eventId), [event.eventId]]);
+  assert.ok(lookups.some(([eventId, offerId, version]) => eventId === event.eventId && offerId === second.offerId && version === second.version));
+  assert.deepEqual(published, items.find(item => item.eventId === event.eventId));
+  assert.equal(published.saleState, 'PAUSED');
+  assert.equal(published.offers[0].availability, 18);
+  assert.ok(published.offers.slice(1).every(offer => offer.availability === 0));
+});
+
+test('catalog keeps the programme accessible with zero projected stock if inventory fails', async () => {
+  const handler = setup({
+    async getAvailability() { throw new Error('Inventory unavailable'); }
+  });
+  const response = await handler({ httpMethod: 'GET', path: '/v1/events/tideline' });
+  assert.equal(response.statusCode, 200);
+  const event = JSON.parse(response.body) as PublicEvent;
+  assert.equal(event.saleState, 'PAUSED');
+  assert.ok(event.offers.length);
+  assert.ok(event.offers.every(offer => offer.availability === 0));
+});
+
+test('Sheii accepts a base64 Function URL body and excludes sales even when stock is available', async () => {
+  const batches: string[][] = [];
+  const handler = setup({
+    async getAvailability(events) {
+      batches.push(events.map(({ eventId }) => eventId));
+      return () => 99;
+    }
+  });
   const event = {
     version: '2.0' as const, rawPath: '/v1/discovery/recommendations', rawQueryString: '',
     requestContext: { http: { method: 'POST' } },
@@ -54,6 +102,8 @@ test('Sheii accepts a base64 Function URL body and excludes sales without produc
   const result = await handler(event);
   assert.equal(result.statusCode, 200);
   assert.deepEqual(JSON.parse(result.body), []);
+  assert.equal(batches.length, 1);
+  assert.ok(batches[0].includes('tideline'));
   const invalid = await handler({ ...event, body: 'eA==' });
   assert.equal(invalid.statusCode, 400);
 });
@@ -75,13 +125,22 @@ test('official programme entries publish without inventing an EPS offer', async 
   assert.equal(isPublishable({ ...event, saleState: 'OPEN' }), false);
   assert.equal(isPublishable({ ...event, offers: demoEvents[0].offers }), false);
 
+  let inventoryReads = 0;
   const handler = catalogHandler(createProductionCatalog({
     async listPublished() { return { items: [event] }; },
     async getFacets(type?: EventQuery['type']) { return eventFacets([event], type); },
     async findPublished() { return event; }
+  }, undefined, {
+    async getAvailability() {
+      inventoryReads++;
+      return () => 0;
+    }
   }));
   const result = await handler({ httpMethod: 'GET', path: '/v1/events/official-2027' });
+  const list = await handler({ httpMethod: 'GET', path: '/v1/events' });
   assert.equal(result.statusCode, 200);
+  assert.equal(list.statusCode, 200);
+  assert.equal(inventoryReads, 0);
   const detail = JSON.parse(result.body);
   assert.equal(detail.officialUrl, undefined);
   assert.equal(detail.programmeOnly, true);

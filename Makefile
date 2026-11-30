@@ -2,7 +2,7 @@
 .NOTPARALLEL:
 
 INFRA_BUILD := $(abspath .build/infra)
-export CATALOG_FILE
+export CATALOG_FILE CATALOG_KIND
 
 .PHONY: help check-aws check-release bootstrap install-deps build-web build-api infra-check plan deploy catalog-plan publish-catalog
 help:
@@ -10,8 +10,9 @@ help:
 	  'make bootstrap     Create or update the protected Terraform state backend' \
 	  'make plan          Build the site and API and save the production Terraform plan' \
 	  'make deploy        Apply the production plan and smoke-test the site and API' \
-	  'make catalog-plan CATALOG_FILE=path.json      Check and preview official event publication' \
-	  'make publish-catalog CATALOG_FILE=path.json   Publish validated official events'
+	  'make catalog-plan CATALOG_FILE=path.json      Validate and preview catalog publication' \
+	  'make publish-catalog CATALOG_FILE=path.json   Publish validated catalog events' \
+	  'CATALOG_KIND=priced                          Include EPS offers with their stock'
 
 check-aws:
 	@infra/scripts/production.sh check "$(INFRA_BUILD)"

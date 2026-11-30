@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createDynamoCatalog, DynamoCatalogError } from '../../packages/adapters/dynamo/src/catalog.ts';
 import { createDynamoCatalogReader, type DynamoCatalogOptions } from '../../packages/adapters/dynamo/src/catalog-read.ts';
+import { inventoryItem, inventoryKey } from '../../packages/adapters/dynamo/src/inventory.ts';
 import type { EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
 
 function fixture(overrides: Partial<EventDetails> = {}): EventDetails {
@@ -138,6 +139,31 @@ test('a draft commits its identity, tenant index, audit and replay record withou
   assert.equal(writes, 1);
 });
 
+test('priced publication requires an inventory target and valid stock for at most 25 offers', async () => {
+  let draft = fixture();
+  const client = clientMock(({ constructor, input }) => {
+    assert.equal(constructor.name, 'GetCommand');
+    const { pk, sk } = input.Key as { pk: string; sk: string };
+    if (pk !== `EVENT#${draft.eventId}`) return {};
+    return { Item: { pk, sk, kind: 'EVENT', tenantId: draft.tenantId, state: 'DRAFT', revision: 1, event: draft } };
+  });
+  const stockless = createDynamoCatalog({ tableName: 'catalog', client });
+  const publish = (catalog: typeof stockless) => catalog.publishDraft(draft.tenantId, draft.eventId, mutation('initial-publish'));
+  await assert.rejects(publish(stockless), failure('INVENTORY_NOT_CONFIGURED'));
+
+  const catalog = createDynamoCatalog({ tableName: 'catalog', inventoryTableName: 'stock', client });
+  const offer = draft.offers[0]!;
+  for (const invalid of [
+    { capacity: -1 }, { capacity: 0.5 }, { capacity: Number.MAX_SAFE_INTEGER + 1 },
+    { version: 0 }, { version: 1.5 }, { version: Number.MAX_SAFE_INTEGER + 1 },
+  ]) {
+    draft = fixture({ offers: [{ ...offer, ...invalid }] });
+    await assert.rejects(publish(catalog), failure('INVALID_EVENT'));
+  }
+  draft = fixture({ offers: Array.from({ length: 26 }, (_, i) => ({ ...offer, offerId: `offer-${i}` })) });
+  await assert.rejects(publish(catalog), failure('INVALID_EVENT'));
+});
+
 test('a published image revision checks expected snapshots and writes only head, release, public head and receipts', async () => {
   const sample = informativeFixture();
   const image = '/assets/festival-poster.webp';
@@ -196,29 +222,32 @@ test('DynamoDB Local enforces catalog transactions and public/tenant query contr
   'EPS_DYNAMODB_TEST_ENDPOINT must be a loopback HTTP origin');
   const require = createRequire(new URL('../../packages/adapters/dynamo/package.json', import.meta.url));
   const { CreateTableCommand, DeleteTableCommand, DynamoDBClient, waitUntilTableExists } = require('@aws-sdk/client-dynamodb');
-  const { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } = require('@aws-sdk/lib-dynamodb');
+  const { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } = require('@aws-sdk/lib-dynamodb');
   const service = new DynamoDBClient({
     endpoint: url.origin, region: 'eu-central-1',
     credentials: { accessKeyId: 'catalogtest', secretAccessKey: 'catalog-test-local-only' },
   });
   const tableName = `eps-catalog-contract-${randomUUID()}`;
-  let tableCreated = false;
+  const inventoryTableName = `${tableName}-inventory`;
+  const createdTables: string[] = [];
   t.after(async () => {
     try {
-      if (tableCreated) await service.send(new DeleteTableCommand({ TableName: tableName }));
+      await Promise.all(createdTables.map(TableName => service.send(new DeleteTableCommand({ TableName }))));
     } finally {
       service.destroy();
     }
   });
-  await service.send(new CreateTableCommand({
-    TableName: tableName, BillingMode: 'PAY_PER_REQUEST',
-    KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }, { AttributeName: 'sk', KeyType: 'RANGE' }],
-    AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }, { AttributeName: 'sk', AttributeType: 'S' }],
-  }));
-  tableCreated = true;
-  await waitUntilTableExists({ client: service, maxWaitTime: 10, minDelay: 1 }, { TableName: tableName });
+  for (const TableName of [tableName, inventoryTableName]) {
+    await service.send(new CreateTableCommand({
+      TableName, BillingMode: 'PAY_PER_REQUEST',
+      KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }, { AttributeName: 'sk', KeyType: 'RANGE' }],
+      AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }, { AttributeName: 'sk', AttributeType: 'S' }],
+    }));
+    createdTables.push(TableName);
+    await waitUntilTableExists({ client: service, maxWaitTime: 10, minDelay: 1 }, { TableName });
+  }
   const client = DynamoDBDocumentClient.from(service, { marshallOptions: { removeUndefinedValues: true } });
-  const catalog = createDynamoCatalog({ tableName, client });
+  const catalog = createDynamoCatalog({ tableName, inventoryTableName, client });
   const reader = createDynamoCatalogReader({ tableName, client });
   const published = fixture();
   const oldSlug = 'old-livada';
@@ -276,9 +305,10 @@ test('DynamoDB Local enforces catalog transactions and public/tenant query contr
   assert.deepEqual(entries.map(entry => entry.operation).sort(), ['PAUSE', 'PUBLISH', 'RESUME', 'SAVE_DRAFT', 'SAVE_DRAFT']);
   assert.ok(entries.every(entry => entry.actorId === 'operator'));
 
+  const stockless = createDynamoCatalog({ tableName, client });
   const informative = informativeFixture();
-  await catalog.saveDraft(informative, mutation('informative-draft'));
-  await catalog.publishDraft(informative.tenantId, informative.eventId, mutation('informative-publish'));
+  await stockless.saveDraft(informative, mutation('informative-draft'));
+  await stockless.publishDraft(informative.tenantId, informative.eventId, mutation('informative-publish'));
   const expected = { event: informative, revision: 2 };
   const image = '/assets/festival-poster.webp';
   const publicKey = { pk: `PUBLISHED#${informative.eventId}`, sk: 'CURRENT' };
@@ -301,4 +331,49 @@ test('DynamoDB Local enforces catalog transactions and public/tenant query contr
     ExpressionAttributeValues: { ':pk': `EVENT#${informative.eventId}`, ':release': 'RELEASE#' },
   }));
   assert.deepEqual(releaseKeys.Items?.map((row: { event: EventDetails }) => row.event), [informative, updated]);
+
+  const general = published.offers[0]!;
+  const soldOut = { ...general, offerId: 'sold-out', version: 2, capacity: 0 };
+  const sale = fixture({ eventId: 'inventory-event', slug: 'inventory-slug', tenantId: 'inventory-tenant', offers: [general, soldOut] });
+  const getStock = async (offer: typeof general) => (await client.send(new GetCommand({
+    TableName: inventoryTableName, Key: inventoryKey(sale.eventId, offer.offerId, offer.version), ConsistentRead: true,
+  }))).Item;
+  const soldOutStock = inventoryItem(sale, soldOut);
+  await catalog.saveDraft(sale, mutation('stock-draft'));
+  await client.send(new PutCommand({ TableName: inventoryTableName, Item: soldOutStock }));
+  const publishSale = () => catalog.publishDraft(sale.tenantId, sale.eventId, mutation('stock-publish'));
+  await assert.rejects(publishSale(), failure('EVENT_CONFLICT'));
+  assert.equal(await getStock(general), undefined);
+  assert.deepEqual(await getStock(soldOut), soldOutStock);
+  assert.equal((await catalog.inspectEvent(sale.eventId))?.state, 'DRAFT');
+  assert.equal(await reader.findPublished(sale.slug), undefined);
+  assert.equal((await client.send(new GetCommand({
+    TableName: tableName, Key: { pk: `EVENT#${sale.eventId}`, sk: 'RELEASE#0000000002' }, ConsistentRead: true,
+  }))).Item, undefined);
+  const saleAudit = async () => (await client.send(new QueryCommand({
+    TableName: tableName, ConsistentRead: true, KeyConditionExpression: 'pk = :pk',
+    ExpressionAttributeValues: { ':pk': `AUDIT#${sale.tenantId}` },
+  }))).Items.map((row: { operation: string }) => row.operation).sort();
+  assert.deepEqual(await saleAudit(), ['SAVE_DRAFT']);
+
+  await client.send(new DeleteCommand({
+    TableName: inventoryTableName, Key: inventoryKey(sale.eventId, soldOut.offerId, soldOut.version),
+  }));
+  assert.deepEqual(await publishSale(), sale);
+  assert.deepEqual(await reader.findPublished(sale.slug), sale);
+  const generalStock = {
+    pk: 'INVENTORY#inventory-event', sk: 'OFFER#pass#1', kind: 'INVENTORY',
+    eventId: sale.eventId, tenantId: sale.tenantId, offerId: general.offerId, offerVersion: 1,
+    capacity: 20, available: 20, held: 0, sold: 0,
+  };
+  assert.deepEqual(await getStock(general), generalStock);
+  assert.deepEqual(await getStock(soldOut), soldOutStock);
+
+  const heldStock = { ...generalStock, available: generalStock.available - 1, held: 1 };
+  await client.send(new PutCommand({ TableName: inventoryTableName, Item: heldStock }));
+  assert.deepEqual(await publishSale(), sale);
+  await catalog.changeSaleState(sale.tenantId, sale.eventId, 'PAUSED', mutation('stock-pause'));
+  assert.deepEqual(await getStock(general), heldStock);
+  assert.deepEqual(await getStock(soldOut), soldOutStock);
+  assert.deepEqual(await saleAudit(), ['PAUSE', 'PUBLISH', 'SAVE_DRAFT']);
 });

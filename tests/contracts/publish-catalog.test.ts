@@ -134,3 +134,23 @@ test('a published blank image can be revised without changing event data and the
     /Conflicte în catalog \(1\)/);
   assert.deepEqual(writes, ['image:published']);
 });
+
+test('priced manifests explicitly require offers and retain the operator publication reason', async () => {
+  const priced = {
+    ...event('priced', { officialUrl: undefined, image: '/assets/poster.webp', saleState: 'SCHEDULED', offers: [{
+      offerId: 'general', name: 'Acces general', accessType: 'STANDARD', version: 1,
+      unitPriceMinor: 14900, capacity: 250, maxQuantity: 4, description: 'Acces la eveniment.',
+    }] }),
+    reason: 'Publicare preț și inventar',
+  };
+  const { catalog, writes, requests } = fakePublisher();
+  await assert.rejects(publishCatalog([priced], { catalog, ...context, mode: 'apply' }), /Import invalid/);
+  await assert.rejects(publishCatalog([event('informative')], { catalog, ...context, mode: 'apply', kind: 'priced' }), /Import invalid/);
+  const options = { catalog, ...context, kind: 'priced' as const };
+  const counts = { CREATE: 1, RESUME: 0, SKIP: 0, ADD_IMAGE: 0 };
+  assert.deepEqual(await publishCatalog([priced], { ...options, mode: 'plan' }), counts);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(await publishCatalog([priced], { ...options, mode: 'apply' }), counts);
+  assert.deepEqual(writes, ['draft:priced', 'publish:priced']);
+  assert.ok(requests.every(request => request.reason === priced.reason));
+});

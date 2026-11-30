@@ -10,23 +10,44 @@ interface PublishedCatalog {
   findPublished(id: string): Promise<EventDetails | undefined>;
 }
 
-export function createProductionCatalog(repository: PublishedCatalog, clock = Date.now) {
-  function projection(event: EventDetails) {
-    const view = publicEvent(event, () => 0, clock());
-    // Commerce has no production stock writer yet. Keep the published event useful for discovery.
-    if (view.saleState === 'OPEN' || view.saleState === 'QUEUED') return { ...view, saleState: 'PAUSED' as const };
-    return view;
+type Availability = (eventId: string, offerId: string, offerVersion: number) => number | undefined;
+
+interface InventoryReader {
+  getAvailability(events: readonly EventDetails[]): Promise<Availability>;
+}
+
+export function createProductionCatalog(repository: PublishedCatalog, clock = Date.now, inventory?: InventoryReader) {
+  async function project(events: readonly EventDetails[], now = clock()) {
+    const eventsWithOffers = events.filter(event => event.offers.length);
+    let availability: Availability | undefined;
+    if (inventory && eventsWithOffers.length) {
+      try {
+        availability = await inventory.getAvailability(eventsWithOffers);
+      } catch (error) {
+        console.error(JSON.stringify({ event: 'catalog.inventory_error', type: error instanceof Error ? error.name : 'unknown' }));
+      }
+    }
+    return events.map(event => {
+      const view = publicEvent(event, () => 0, now);
+      for (const offer of view.offers) {
+        const stock = availability?.(event.eventId, offer.offerId, offer.version);
+        if (typeof stock === 'number' && Number.isSafeInteger(stock) && stock >= 0) offer.availability = stock;
+      }
+      // Checkout still needs a production stock writer before sales can open.
+      if (view.saleState === 'OPEN' || view.saleState === 'QUEUED') view.saleState = 'PAUSED';
+      return view;
+    });
   }
 
   return {
     getFacets: (type?: EventQuery['type']) => repository.getFacets(type),
     async listEvents(query: EventQuery) {
       const page = await repository.listPublished(query);
-      return { ...page, items: page.items.map(projection) };
+      return { ...page, items: await project(page.items) };
     },
     async getEvent(id: string) {
       const event = await repository.findPublished(id);
-      return event ? projection(event) : undefined;
+      return event ? (await project([event]))[0] : undefined;
     },
     async recommend(preferences: Preferences) {
       const now = clock();
@@ -40,7 +61,7 @@ export function createProductionCatalog(repository: PublishedCatalog, clock = Da
           cursor = page.nextCursor;
         } while (cursor);
       }
-      const candidates = Array.from(events.values(), projection);
+      const candidates = await project(Array.from(events.values()), now);
       return [...recommend(candidates, preferences), ...recommendProgramme(candidates, preferences.genres, now)];
     }
   };

@@ -2,7 +2,7 @@
   "name": "@eps/dynamo",
   "private": true,
   "type": "module",
-  "exports": { "./catalog": "./src/catalog.ts", "./catalog-reader": "./src/catalog-read.ts" },
+  "exports": { "./catalog": "./src/catalog.ts", "./catalog-reader": "./src/catalog-read.ts", "./inventory": "./src/inventory.ts" },
   "scripts": { "typecheck": "tsc -p tsconfig.json" },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "3.1179.0",

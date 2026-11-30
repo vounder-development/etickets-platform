@@ -137,7 +137,19 @@ case "$command" in
     fi
     table=$(terraform -chdir="$prod_dir" output -raw catalog_table_name)
     actor=$(aws_call sts get-caller-identity --query Arn --output text)
-    node apps/api/scripts/publish-catalog.ts --mode "$mode" --input "$3" --table "$table" --actor "$actor"
+    set -- --mode "$mode" --input "$3" --table "$table" --actor "$actor"
+    case "${CATALOG_KIND:-programme}" in
+      programme) ;;
+      priced)
+        inventory_table=$(terraform -chdir="$prod_dir" output -raw commerce_table_name)
+        set -- "$@" --kind priced --inventory-table "$inventory_table"
+        ;;
+      *)
+        printf 'CATALOG_KIND trebuie să fie programme sau priced.\n' >&2
+        exit 1
+        ;;
+    esac
+    node apps/api/scripts/publish-catalog.ts "$@"
     ;;
   *)
     printf 'Unknown deployment action: %s.\n' "$command" >&2
