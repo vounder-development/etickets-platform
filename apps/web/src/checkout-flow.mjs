@@ -1,7 +1,8 @@
 import { Children, createElement as h } from "react";
 import { ApiError, idempotencyKey, mutate, request, resourceLink } from "./api";
 import { commerceApi } from "./api-client";
-import { accessLabels, eventDates, eventPlace, formatEventDate, saleIsActive } from "./catalog-view";
+import { accessLabels, formatEventDate, saleIsActive } from "./catalog-view";
+import { CheckoutSummary } from "./checkout-summary.mjs";
 import { eventHref, eventPath, money, orderHref, plainText, report, value } from "./view-data.mjs";
 
 const queueClosed = {
@@ -100,27 +101,54 @@ async function enterQueue(board, query) {
   let attempt = previous?.signature === signature ? previous : storeAttempt("epsQueueAttempt", {
     signature, joinKey: idempotencyKey(), holdKey: idempotencyKey(),
   });
+  let rejoined = false;
 
   async function run(step) {
     try {
       await step();
     } catch (error) {
       if (signal.aborted) return;
+      if (!rejoined && error instanceof ApiError && ["WAITING_ROOM_REQUIRED", "PERMIT_EXPIRED", "RESERVATION_EXPIRED"].includes(error.code)) {
+        rejoined = true;
+        board.updateResources({ existingCheckout: undefined });
+        await run(join);
+        return;
+      }
       const retry = !(error instanceof ApiError) || error.status >= 500 || error.status === 429 ||
-        ["RESERVATION_BUSY", "INVENTORY_UNAVAILABLE"].includes(error.code);
+        ["ADMISSION_BUSY", "RESERVATION_BUSY", "INVENTORY_UNAVAILABLE"].includes(error.code);
       if (retry) {
         board.updateResources({ reconnect: true });
         schedule(board, () => void run(step), 3000);
-      } else {
-        if (attempt.reserveStarted) attempt = storeAttempt("epsQueueAttempt", { ...attempt, reserveStarted: false });
-        report(board, error, true);
-      }
+      } else report(board, error, true);
     }
   }
 
   async function reserve() {
     const response = await commerceApi.reserve(selected, { signal, key: attempt.holdKey });
-    if (!signal.aborted) window.location.replace(resourceLink("/checkout/", { id: response.reservationId, slug: attempt.eventSlug ?? eventId }));
+    openCheckout(response.reservationId);
+  }
+
+  function checkoutLink(id) {
+    return resourceLink("/checkout/", { id, slug: attempt.eventSlug ?? eventId });
+  }
+
+  function openCheckout(id) {
+    if (!signal.aborted) window.location.replace(checkoutLink(id));
+  }
+
+  async function resumeReservation(id) {
+    const current = await commerceApi.reservation(id, signal);
+    if (signal.aborted) return;
+    board.updateResources({ existingCheckout: checkoutLink(id) });
+    if (!current.orderId && !(isHeldOffer(current, { offerId, version: selected.offerVersion }) && current.quantity === selected.quantity)) {
+      const replacement = { offerId, offerVersion: selected.offerVersion, quantity: selected.quantity, version: current.version };
+      const replacementSignature = JSON.stringify([id, replacement]);
+      if (attempt.replacement?.signature !== replacementSignature) {
+        attempt = storeAttempt("epsQueueAttempt", { ...attempt, replacement: { signature: replacementSignature, key: idempotencyKey() } });
+      }
+      await commerceApi.replace(id, replacement, { signal, key: attempt.replacement.key });
+    }
+    openCheckout(id);
   }
 
   async function admit(status) {
@@ -131,14 +159,20 @@ async function enterQueue(board, query) {
     }
     board.updateResources({ queue: status, reconnect: false, queueUpdatedAt: new Date().toISOString() });
     if (status.state === "ADMITTED") {
-      attempt = storeAttempt("epsQueueAttempt", { ...attempt, reserveStarted: true });
+      if (resourceId.test(status.reservationId ?? "")) {
+        await run(() => resumeReservation(status.reservationId));
+        return;
+      }
+      if (attempt.permitExpiresAt !== status.permitExpiresAt) {
+        attempt = storeAttempt("epsQueueAttempt", { ...attempt, permitExpiresAt: status.permitExpiresAt, holdKey: idempotencyKey() });
+      }
       await run(reserve);
       return;
     }
     schedule(board, () => void run(async () => admit(await request(endpoint, signal))), status.nextPollMs);
   }
 
-  await run(attempt.reserveStarted ? reserve : async () => {
+  async function join() {
     const event = await request(eventPath(eventId), signal);
     if (signal.aborted) return;
     if (event.eventId !== eventId) {
@@ -155,13 +189,10 @@ async function enterQueue(board, query) {
       board.updateResources({ block: true, error: "Oferta s-a schimbat. Verifică din nou prețul și disponibilitatea." });
       return;
     }
-    if (selected.quantity > offer.availability) {
-      board.updateResources({ block: true, error: "Momentan nu mai sunt suficiente bilete pentru această ofertă." });
-      return;
-    }
     attempt = storeAttempt("epsQueueAttempt", { ...attempt, eventSlug: event.slug });
     await admit(await mutate(endpoint, {}, { signal, key: attempt.joinKey }));
-  });
+  }
+  await run(join);
 }
 
 function timeLeft(reservation) {
@@ -387,6 +418,9 @@ export function checkoutStatus(board) {
   if (route === "queue" || route === "checkout") {
     const { href, label: action } = bookingBack(board.resources);
     const back = { href, action };
+    if (error && block && route === "queue" && board.resources.existingCheckout) {
+      return { block: true, error, message: error, href: board.resources.existingCheckout, action: "Deschide rezervarea existentă" };
+    }
     if (error && block) return { block: true, error, message: error, ...back };
     if (route === "queue" && !queue) return { block: true, message: reconnect ? "Reîncercăm conexiunea…" : "Verificăm accesul la vânzare…", ...back };
     if (route === "checkout" && !reservation) return { block: true, message: "Încărcăm rezervarea…", ...back };
@@ -513,10 +547,6 @@ export function checkoutElement(board, tag, props, _scope, children) {
     }
   }
   if (route === "checkout" && reservation && event) {
-    const heldOffer = event.offers.find((offer) => isHeldOffer(reservation, offer));
-    const offerName = heldOffer?.name ?? accessLabels[reservation.accessType] ?? reservation.accessType;
-    const alternatives = event.offers.some((offer) => !isHeldOffer(reservation, offer) && quantityLimit(reservation, offer) >= reservation.quantity);
-    const canChange = saleIsActive(event) && !pending && remainingSeconds > 0;
     const holdOnly = reservation.checkoutMode === "HOLD_ONLY";
     const preview = isOrderPreview(reservation);
     const sandbox = isSandboxCheckout(reservation);
@@ -546,7 +576,10 @@ export function checkoutElement(board, tag, props, _scope, children) {
     if (preview && tag === "span" && text.startsWith("Accept termenii EPS")) {
       return { props, children: ["Confirm înregistrarea comenzii de test."] };
     }
-    if (tag === "form") props.onSubmit = (e) => { e.preventDefault(); void submitCheckout(board); };
+    if (tag === "form") {
+      props.id = "checkout-buyer";
+      props.onSubmit = (e) => { e.preventDefault(); void submitCheckout(board); };
+    }
     if (tag === "input" && ["fn", "ln", "em"].includes(props.id)) {
       props.defaultValue = "";
       props.required = true;
@@ -561,37 +594,21 @@ export function checkoutElement(board, tag, props, _scope, children) {
       props.required = true;
     }
     if (props.href === "/payment-verification/") {
-      return { tag: "button", props: { ...props, href: undefined, type: "button", disabled: pending || !remainingSeconds,
-        style: { ...props.style, border: 0, fontFamily: "inherit", cursor: "pointer" },
-        onClick: () => submitCheckout(board) }, children: preview ? ["Creează comanda de test"] : children };
+      return { tag: "button", props: { ...props, href: undefined, type: "submit", form: "checkout-buyer",
+        disabled: pending || !remainingSeconds, style: { ...props.style, border: 0, fontFamily: "inherit" } },
+      children: preview ? ["Creează comanda de test"] : children };
     }
     if (props.href === "/event/") props.href = bookingBack(board.resources).href;
-    if (tag === "select" && props.id === "cat") {
-      return {
-        props: { ...props, value: heldOffer?.offerId ?? "", disabled: !canChange || !alternatives,
-          onChange: (e) => { void replaceReservation(board, e.currentTarget.value); } },
-        children: [
-          !heldOffer && h("option", { key: "held", value: "", disabled: true }, `${offerName} · ${money(reservation.unitPriceMinor)}`),
-          ...event.offers.map((item) => h("option", {
-            key: item.offerId, value: item.offerId,
-            disabled: !isHeldOffer(reservation, item) && quantityLimit(reservation, item) < reservation.quantity,
-          }, `${item.name} · ${money(isHeldOffer(reservation, item) ? reservation.unitPriceMinor : item.unitPriceMinor)}`)),
-        ],
-      };
+    if (tag === "section" && props["aria-labelledby"] === "sum-t") {
+      const options = event.offers.map(offer => ({
+        offer, current: isHeldOffer(reservation, offer), limit: quantityLimit(reservation, offer),
+      }));
+      return { tag: CheckoutSummary, props: {
+        event, reservation, options, heldOffer: options.find(({ current }) => current)?.offer,
+        canChange: saleIsActive(event) && !pending && remainingSeconds > 0,
+        pending: Boolean(pending), change: (offerId, quantity) => { void replaceReservation(board, offerId, quantity); },
+      }, children: [] };
     }
-    if (props.id === "sum-t") return { props, children: [event.name] };
-    if (text === "9–12 iulie 2027 · Plaja Vadu") return { props, children: [`${eventDates(event)} · ${eventPlace(event)}`] };
-    if (text === "Golden Circle · 4 zile") return { props, children: [offerName] };
-    if (text === "4 bilete") {
-      if (!heldOffer) return { props, children: [ticketQuantity(reservation.quantity)] };
-      const max = Math.max(quantityLimit(reservation, heldOffer), reservation.quantity);
-      return { props, children: [h("select", {
-        value: reservation.quantity, disabled: !canChange || max === 1, "aria-label": "Cantitate",
-        onChange: (e) => { void replaceReservation(board, reservation.offerId, Number(e.currentTarget.value)); },
-        style: { color: "inherit", background: "#111217", border: "1px solid #3a3e4a", borderRadius: 6, padding: "4px 8px" },
-      }, Array.from({ length: max }, (_, index) => h("option", { key: index + 1, value: index + 1 }, ticketQuantity(index + 1))))] };
-    }
-    if (text === "din care taxă de emitere" || text === "4 × 9 lei") return null;
   }
   if (route.startsWith("payment-") && order) {
     const preview = isOrderPreview(order);

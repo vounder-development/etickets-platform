@@ -1006,7 +1006,7 @@ a.eps-programme-link {
   }
 
   :is(
-    [data-eps-desktop-layout="queue"], [data-eps-desktop-layout="checkout"],
+    [data-eps-desktop-layout="queue"],
     [data-eps-desktop-layout="payment-confirmed"], [data-eps-desktop-layout="gate-ticket"],
     [data-eps-desktop-layout="find-order"], [data-eps-desktop-layout="ticket-invitation"]
   ) > .eps-frame > main,
@@ -1038,33 +1038,10 @@ a.eps-programme-link {
   }
 
   [data-eps-desktop-layout="queue"] main > :is(div, p[role="status"]),
-  [data-eps-desktop-layout="checkout"] main > :is(h1, section[role="alert"]),
   [data-eps-desktop-layout="payment-confirmed"] main > :is(div:first-child, section[aria-label="E-mail"]),
   [data-eps-desktop-layout="order"] main > :is(div:first-child, section[aria-label="E-mailul comenzii"]),
   [data-eps-desktop-layout="find-order"] main > :is(h1, [role="group"]) {
     grid-column: 1 / -1;
-  }
-
-  [data-eps-desktop-layout="checkout"] main > form {
-    grid-column: 1;
-    grid-row: 2 / span 3;
-  }
-
-  [data-eps-desktop-layout="checkout"] main:has(> section[role="alert"]) > form {
-    grid-row: 3 / span 3;
-  }
-
-  [data-eps-desktop-layout="checkout"] main > :is(section[aria-labelledby="sum-t"], button, a, p) {
-    grid-column: 2;
-  }
-
-  [data-eps-desktop-layout="checkout"] main[data-eps-hold-only] {
-    grid-template-columns: minmax(0, 680px);
-    justify-content: center;
-  }
-
-  [data-eps-desktop-layout="checkout"] main[data-eps-hold-only] > :is(section[aria-labelledby="sum-t"], p) {
-    grid-column: 1;
   }
 
   [data-eps-desktop-layout="payment-verification"] > .eps-frame {

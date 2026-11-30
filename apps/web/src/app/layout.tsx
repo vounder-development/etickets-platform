@@ -6,6 +6,7 @@ import "./event-loading.css";
 import "./search-motion.css";
 import "./sheet.css";
 import "./catalog-filters.css";
+import "./checkout.css";
 
 export const metadata: Metadata = {
   title: "EPS",
