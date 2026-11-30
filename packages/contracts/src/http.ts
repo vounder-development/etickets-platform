@@ -62,7 +62,8 @@ const recommendations = z.array(z.union([
 ]));
 const queue = z.object({ state: z.enum(['WAITING', 'ADMITTED', 'SOLD_OUT', 'CLOSED', 'PAUSED', 'EXPIRED']), saleId: id,
   nextPollMs: z.number().int().positive(), positionEstimate: z.number().int().positive().optional(),
-  etaRange: z.object({ minSeconds: z.number(), maxSeconds: z.number() }).optional(), permitExpiresAt: instant.optional()
+  etaRange: z.object({ minSeconds: z.number(), maxSeconds: z.number() }).optional(), permitExpiresAt: instant.optional(),
+  reservationId: id.optional()
 });
 const offerSelection = z.strictObject({ offerId: id, offerVersion: version, quantity });
 const reserve = offerSelection.extend({ eventId: id });

@@ -8,6 +8,7 @@ export type QueueEntry = Readonly<{
   ordinal: number;
   permitExpiresAt?: number;
   consumed: boolean;
+  reservationId?: string;
 }>;
 
 export type QueueStatus = Readonly<{
@@ -16,4 +17,5 @@ export type QueueStatus = Readonly<{
   nextPollMs: number;
   positionEstimate?: number;
   permitExpiresAt?: string;
+  reservationId?: string;
 }>;

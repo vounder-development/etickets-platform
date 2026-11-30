@@ -947,6 +947,7 @@ export interface operations {
                         };
                         /** Format: date-time */
                         permitExpiresAt?: string;
+                        reservationId?: string;
                     };
                 };
             };
@@ -1002,6 +1003,7 @@ export interface operations {
                         };
                         /** Format: date-time */
                         permitExpiresAt?: string;
+                        reservationId?: string;
                     };
                 };
             };

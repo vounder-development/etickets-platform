@@ -31,9 +31,13 @@ export function queueStatus(runtime: TicketingRuntime, sale: Sale, sessionId: st
   if (sale.state === 'PAUSED') return { ...base, state: 'PAUSED', nextPollMs: 25_000 };
   if (sale.state === 'SOLD_OUT') return { ...base, state: 'SOLD_OUT' };
   if (entry?.permitExpiresAt !== undefined) {
+    const hold = entry.reservationId ? runtime.store.reservations.get(entry.reservationId) : undefined;
+    const reservationId = hold && (hold.state === 'ACTIVE' || hold.state === 'PAYMENT_PENDING') && hold.cutoffAt > runtime.now()
+      ? hold.id : undefined;
     return entry.permitExpiresAt <= runtime.now() && !entry.consumed
       ? { ...base, state: 'EXPIRED' }
-      : { ...base, state: 'ADMITTED', permitExpiresAt: new Date(entry.permitExpiresAt).toISOString() };
+      : { ...base, state: 'ADMITTED', permitExpiresAt: new Date(entry.permitExpiresAt).toISOString(),
+        ...(reservationId ? { reservationId } : {}) };
   }
   if (soldOut(runtime, sale)) return { ...base, state: 'SOLD_OUT' };
   if (!entry) throw conflict('WAITING_ROOM_REQUIRED', 'Intră în coada vânzării.', true);
@@ -118,7 +122,7 @@ export function createAdmission(runtime: TicketingRuntime) {
   };
 }
 
-export function consumePermit(runtime: TicketingRuntime, sale: Sale, sessionId: string, now: number) {
+export function consumePermit(runtime: TicketingRuntime, sale: Sale, sessionId: string, now: number, reservationId: string) {
   if (sale.state === 'PAUSED') throw conflict('WAITING_ROOM_REQUIRED', 'Vânzarea este în pauză.', true);
   if (sale.state === 'CLOSED') throw conflict('SALE_CLOSED', 'Vânzarea este închisă.');
   if (sale.state === 'SOLD_OUT') throw conflict('OUT_OF_STOCK', 'Stocul pentru acest eveniment s-a epuizat.');
@@ -130,5 +134,5 @@ export function consumePermit(runtime: TicketingRuntime, sale: Sale, sessionId: 
   if (entry.permitExpiresAt <= now) {
     throw conflict('PERMIT_EXPIRED', 'Timpul pentru rezervare a expirat.');
   }
-  runtime.store.queue.set(key, { ...entry, consumed: true });
+  runtime.store.queue.set(key, { ...entry, consumed: true, reservationId });
 }

@@ -1,5 +1,6 @@
 import type { QueueStatus } from '../domain/queue.ts';
 import { saleAt, type ReservationPermit, type ReservationStore } from '../../commerce/application/persistent-reservations.ts';
+import type { Reservation } from '../../commerce/domain/models.ts';
 import { conflict, invalid, notFound, type Sale } from '../../commerce/domain/ticketing.ts';
 
 type Scope = Readonly<{ eventId: string; saleId: string; sessionId: string }>;
@@ -38,9 +39,11 @@ function closedStatus(sale: Sale) {
   if (sale.state === 'CLOSED' || sale.state === 'PAUSED' || sale.state === 'SOLD_OUT') return queueStatus(sale.saleId, sale.state);
 }
 
-function permitStatus(permit: IssuedPermit, now: number) {
-  return permit.consumedAt === undefined && permit.expiresAt <= now
-    ? queueStatus(permit.saleId, 'EXPIRED') : queueStatus(permit.saleId, 'ADMITTED', permit.expiresAt);
+function permitStatus(permit: IssuedPermit, now: number, hold?: Reservation): QueueStatus {
+  if (permit.consumedAt === undefined && permit.expiresAt <= now) return queueStatus(permit.saleId, 'EXPIRED');
+  const admitted = queueStatus(permit.saleId, 'ADMITTED', permit.expiresAt);
+  if (hold?.state !== 'ACTIVE' && hold?.state !== 'PAYMENT_PENDING') return admitted;
+  return hold.cutoffAt > now ? { ...admitted, reservationId: hold.id } : queueStatus(permit.saleId, 'EXPIRED');
 }
 
 export function createPersistentAdmission(store: AdmissionStore, {
@@ -76,13 +79,12 @@ export function createPersistentAdmission(store: AdmissionStore, {
     return { ...scope, kind: 'PERMIT', permitId: id(), expiresAt: now + permitMs };
   }
 
-  async function rejoinAfter(permit: IssuedPermit, tenantId: string) {
-    if (permit.consumedAt === undefined) return permit.reservationId === undefined && permit.expiresAt <= clock() ? 'EXPIRED' : undefined;
-    if (!permit.reservationId || !idPattern.test(permit.reservationId)) return undefined;
+  async function holdFor(permit: IssuedPermit, tenantId: string) {
+    if (permit.consumedAt === undefined || !permit.reservationId || !idPattern.test(permit.reservationId)) return undefined;
     const hold = await store.readReservation(permit.reservationId);
     if (hold?.id !== permit.reservationId || hold.tenantId !== tenantId || hold.sessionId !== permit.sessionId
       || hold.eventId !== permit.eventId || hold.saleId !== permit.saleId) return undefined;
-    if (hold.state === 'RELEASED' || (allowRepeatOrders && hold.state === 'SOLD')) return hold.state;
+    return hold;
   }
 
   return {
@@ -93,9 +95,12 @@ export function createPersistentAdmission(store: AdmissionStore, {
         if (closed) return closed;
         const scope = scopeFor(sale, sessionId);
         const previous = await store.readEntry(scope);
-        const rejoin = previous?.kind === 'PERMIT' ? await rejoinAfter(previous, sale.tenantId) : undefined;
-        if (previous?.kind === 'PERMIT' && !rejoin) {
-          return permitStatus(previous, clock());
+        let previousHoldState: 'SOLD' | undefined;
+        if (previous?.kind === 'PERMIT') {
+          const hold = await holdFor(previous, sale.tenantId);
+          const unusedExpired = previous.consumedAt === undefined && previous.reservationId === undefined && previous.expiresAt <= clock();
+          if (allowRepeatOrders && hold?.state === 'SOLD') previousHoldState = 'SOLD';
+          if (!unusedExpired && hold?.state !== 'RELEASED' && !previousHoldState) return permitStatus(previous, clock(), hold);
         }
         if ((await inventory(sale)).soldOut) return queueStatus(sale.saleId, 'SOLD_OUT');
         const now = clock();
@@ -103,7 +108,7 @@ export function createPersistentAdmission(store: AdmissionStore, {
         const entry: AdmissionEntry = sale.state === 'OPEN' ? issue(scope, now)
           : { ...scope, kind: 'QUEUE_ENTRY', joinedAt: now, entryId: id() };
         if (await store.writeEntry({ entry, previous, revision, tenantId: sale.tenantId, now,
-          ...(rejoin === 'SOLD' ? { previousHoldState: rejoin } : {}) })) {
+          ...(previousHoldState ? { previousHoldState } : {}) })) {
           return entry.kind === 'PERMIT' ? permitStatus(entry, now) : queueStatus(sale.saleId, 'WAITING');
         }
       }
@@ -115,7 +120,10 @@ export function createPersistentAdmission(store: AdmissionStore, {
       const closed = closedStatus(sale);
       if (closed) return closed;
       const entry = await store.readEntry(scopeFor(sale, sessionId));
-      if (entry?.kind === 'PERMIT') return permitStatus(entry, clock());
+      if (entry?.kind === 'PERMIT') {
+        const hold = await holdFor(entry, sale.tenantId);
+        return permitStatus(entry, clock(), hold);
+      }
       if ((await inventory(sale)).soldOut) return queueStatus(sale.saleId, 'SOLD_OUT');
       if (entry) return queueStatus(sale.saleId, 'WAITING');
       throw conflict('WAITING_ROOM_REQUIRED', 'Intră în coada vânzării.', true);

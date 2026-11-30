@@ -288,12 +288,18 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     const hold = await ledger().reserve(buyer, { eventId: event.eventId, ...selection(event, 0, 1) }, 'admission-hold');
     assert.equal(hold.quantity, 1);
     now = renewed.expiresAt;
-    assert.equal((await admission().joinQueue(buyer, event.eventId)).state, 'ADMITTED');
+    const resumed = await admission().joinQueue(buyer, event.eventId);
+    assert.equal(resumed.state, 'ADMITTED');
+    assert.equal(resumed.reservationId, hold.reservationId);
+    assert.equal((await admission().getQueue(buyer, event.eventId)).reservationId, hold.reservationId);
+    await assert.rejects(admission().getQueue('other-buyer', event.eventId), { code: 'WAITING_ROOM_REQUIRED' });
     assert.equal((await permit(event, buyer)).permitId, renewed.permitId);
     assert.equal((await permit(event, buyer)).reservationId, hold.reservationId);
 
     now = Date.parse(hold.expiresAt);
-    assert.equal((await admission().joinQueue(buyer, event.eventId)).state, 'ADMITTED');
+    const expiredHold = await admission().joinQueue(buyer, event.eventId);
+    assert.equal(expiredHold.state, 'EXPIRED');
+    assert.equal(expiredHold.reservationId, undefined);
     assert.equal((await permit(event, buyer)).permitId, renewed.permitId);
     const store = makeAdmissionStore();
     const stale = admission({ ...store, async readReservation(id) {
@@ -382,7 +388,7 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal(await admission().tick(event.eventId), 1);
     const hold = await ledger().reserve(first, { eventId: event.eventId, ...selection(event, 0, 1) }, 'queued-first-hold');
     now = Date.parse(hold.expiresAt);
-    assert.equal((await admission().joinQueue(first, event.eventId)).state, 'ADMITTED');
+    assert.equal((await admission().joinQueue(first, event.eventId)).state, 'EXPIRED');
     assert.equal(await worker().releaseExpired(hold.reservationId), true);
     assert.equal((await admission().joinQueue(first, event.eventId)).state, 'WAITING');
     assert.equal(await makeStore().readPermit(event.eventId, event.saleId, first), undefined);
@@ -403,7 +409,9 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     now = Date.parse(hold.expiresAt);
     for (const change of [{ state: 'PAYMENT_PENDING' }, { state: 'SOLD' }, { state: 'RELEASED', sessionId: 'not-the-owner' }]) {
       await client.send(new PutCommand({ TableName: commerceTableName, Item: { ...original, reservation: { ...original.reservation, ...change } } }));
-      assert.equal((await admission().joinQueue(buyer, event.eventId)).state, 'ADMITTED');
+      const status = await admission().joinQueue(buyer, event.eventId);
+      assert.equal(status.state, change.state === 'PAYMENT_PENDING' ? 'EXPIRED' : 'ADMITTED');
+      assert.equal(status.reservationId, undefined);
       assert.deepEqual(await permit(event, buyer), linked);
     }
     await client.send(new PutCommand({ TableName: commerceTableName, Item: { ...linked, reservationId: undefined } }));

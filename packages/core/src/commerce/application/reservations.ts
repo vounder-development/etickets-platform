@@ -88,13 +88,14 @@ export function createReservations(runtime: TicketingRuntime) {
         const offer = selectedOffer(sale, input.offerId, input.offerVersion, input.quantity);
         const stock = getStock(runtime, sale.eventId, offer);
         const now = runtime.now();
-        consumePermit(runtime, sale, sessionId, now);
+        const reservationId = runtime.id();
+        consumePermit(runtime, sale, sessionId, now, reservationId);
         if (available(stock) < input.quantity) {
           throw conflict('OUT_OF_STOCK', 'Nu mai sunt suficiente locuri pentru această ofertă.', stock.held > 0);
         }
         const expiresAt = now + runtime.holdMs;
         const reservation: Reservation = {
-          id: runtime.id(),
+          id: reservationId,
           eventId: sale.eventId,
           tenantId: sale.tenantId,
           saleId: sale.saleId,
