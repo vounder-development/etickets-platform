@@ -19,8 +19,12 @@ async function getPage({ params }: PageParams) {
 }
 
 export async function generateMetadata(props: PageParams): Promise<Metadata> {
-  const { page } = await getPage(props);
-  return { title: page.title };
+  const { page, name } = await getPage(props);
+  return {
+    title: page.title,
+    // WebKit uses the document's policy to send the site's origin to the YouTube iframe.
+    ...(name === "event" ? { referrer: "strict-origin-when-cross-origin" } : {}),
+  };
 }
 
 export default async function Page(props: PageParams) {
