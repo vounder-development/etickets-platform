@@ -32,6 +32,7 @@ export function createApi(platform: LocalPlatform, origin: string) {
   const recent = new Map<string, { start: number; count: number }>();
   const catalogMutations = new Map<string, { payload: string; result: unknown }>();
   const profiles = new Map<string, ReturnType<typeof buyerProfile>>();
+  const accessIntents = new Map<string, { token: string; sessionId: string; purpose: string; expiresAt: number }>();
 
   function limit(key: string, max: number, window: number) {
     const now = platform.clock();
@@ -115,6 +116,11 @@ export function createApi(platform: LocalPlatform, origin: string) {
         return event;
       };
       const rotate = () => headers.set('Set-Cookie', sessions.rotate(session()));
+      const intentToken = (id: string, purpose: string) => {
+        const intent = accessIntents.get(id);
+        if (intent?.sessionId !== session().sessionId || intent.expiresAt <= platform.clock() || intent.purpose !== purpose) throw notFound();
+        return intent.token;
+      };
       let result: unknown;
       switch (id) {
         case 'session':
@@ -166,8 +172,21 @@ export function createApi(platform: LocalPlatform, origin: string) {
           break;
         }
         case 'claimOrder': {
-          result = ticketing.claimOrder(actor(), input<'claimOrder'>(), idempotency);
+          const claim = input<'claimOrder'>();
+          const token = claim.intent ? intentToken(claim.intent, 'ORDER_ACCESS') : claim.token;
+          if (claim.mode === 'VIEW' && !token) throw notFound();
+          result = ticketing.claimOrder(actor(), claim.mode === 'VIEW' ? { mode: 'VIEW', token: token! }
+            : { mode: 'ATTACH', token, orderId: claim.orderId }, idempotency);
           rotate();
+          break;
+        }
+        case 'prepareAccess': {
+          const { token, purpose } = input<'prepareAccess'>();
+          const now = platform.clock();
+          for (const [key, existing] of accessIntents) if (existing.expiresAt <= now) accessIntents.delete(key);
+          const intent = randomUUID();
+          accessIntents.set(intent, { token, purpose, sessionId: session().sessionId, expiresAt: now + 600_000 });
+          result = { intent };
           break;
         }
         case 'orderTickets': result = ticketing.getOrderTickets(actor(), params.orderId); break;
@@ -184,7 +203,8 @@ export function createApi(platform: LocalPlatform, origin: string) {
           break;
         }
         case 'claimInvite': {
-          result = ticketing.claimInvitation(actor(), input<'claimInvite'>().token, idempotency);
+          const claim = input<'claimInvite'>();
+          result = ticketing.claimInvitation(actor(), 'token' in claim ? claim.token : intentToken(claim.intent, 'TICKET_INVITATION'), idempotency);
           rotate();
           break;
         }
@@ -195,7 +215,8 @@ export function createApi(platform: LocalPlatform, origin: string) {
           break;
         }
         case 'claimTicket': {
-          result = ticketing.claimTicketAccess(actor(), input<'claimTicket'>().token, idempotency);
+          const claim = input<'claimTicket'>();
+          result = ticketing.claimTicketAccess(actor(), 'token' in claim ? claim.token : intentToken(claim.intent, 'TICKET_ACCESS'), idempotency);
           rotate();
           break;
         }

@@ -8,7 +8,7 @@ export interface GuestSessions {
   create(credentialHash: string, session: GuestSession): Promise<void>;
 }
 
-const guestKey = (credentialHash: string) => ({ pk: `GUEST#${credentialHash}`, sk: 'CURRENT' });
+export const guestKey = (credentialHash: string) => ({ pk: `GUEST#${credentialHash}`, sk: 'CURRENT' });
 
 export function createDynamoGuestSessions({ tableName, client = catalogClient() }: {
   tableName: string; client?: DynamoDBDocumentClient;

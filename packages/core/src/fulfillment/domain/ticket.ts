@@ -23,6 +23,7 @@ export type Ticket = Readonly<{
   attendee?: Attendee;
   holderEmail?: string;
   invitationId?: string;
+  pendingInvitation?: Readonly<{ id: string; email: string; createdAt: number; expiresAt: number }>;
   checkedInOnline: boolean;
   scannedAt?: number;
   voided: boolean;
@@ -67,17 +68,27 @@ export function ticketProgress(ticket: Ticket) {
   } as const;
 }
 
-export function ticketSummary(ticket: Ticket) {
+export function ticketSummary(ticket: Ticket, now = Date.now()) {
+  const invitation = ticket.pendingInvitation;
+  const pending = invitation && invitation.expiresAt > now ? invitation : undefined;
+  const visible = invitation && !pending ? { ...ticket, invitationId: undefined } : ticket;
   return {
-    ...ticketProgress(ticket),
+    ...ticketProgress(visible),
     attendeeEditable: isAttendeeEditable(ticket),
+    inviteAllowed: isAttendeeEditable(ticket) && !ticket.attendee && !ticket.holderEmail && !visible.invitationId,
+    ...(ticket.holderEmail ? { invitationClaimed: true as const } : {}),
+    ...(pending ? {
+      invitationId: pending.id,
+      invitationEmail: pending.email.replace(/^(.).*(@.*)$/u, '$1•••$2'),
+      invitationExpiresAt: new Date(pending.expiresAt).toISOString(),
+    } : {}),
     ...(ticket.policy.requiredFields?.length ? { requiredAttendeeFields: ticket.policy.requiredFields } : {}),
     ...(ticket.attendee ? { attendee: ticket.attendee } : {}),
   };
 }
 
-export function ticketView(ticket: Ticket) {
-  const summary = ticketSummary(ticket);
+export function ticketView(ticket: Ticket, now?: number) {
+  const summary = ticketSummary(ticket, now);
   return {
     ...summary,
     ...(summary.admissionStatus === 'READY' ? { qrCredential: ticket.credential } : {}),

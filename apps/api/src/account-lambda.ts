@@ -46,11 +46,12 @@ function cognitoPool(issuer: string) {
 }
 
 export function accountHandler(config: AccountConfig, store: AccountStore, {
-  clock = Date.now, request = fetch, verifyIdToken,
+  clock = Date.now, request = fetch, verifyIdToken, orderRecovery = false,
 }: {
   clock?: () => number;
   request?: typeof fetch;
   verifyIdToken?: (token: string) => Promise<Record<string, unknown>>;
+  orderRecovery?: boolean;
 } = {}) {
   const pool = cognitoPool(config.issuer);
   if (!httpsOrigin(config.origin) || !httpsOrigin(config.domain) || !/^[A-Za-z0-9]{1,128}$/u.test(config.clientId)) {
@@ -165,7 +166,8 @@ export function accountHandler(config: AccountConfig, store: AccountStore, {
       if (path === '/v1/session') return json({ csrfToken: csrf(credential) });
       if (path === '/v1/me') {
         const profile = await store.readProfile(current.customerId) ?? current.profile;
-        return json({ customerId: current.customerId, email: current.email, ...(profile ? { profile } : {}) });
+        return json({ customerId: current.customerId, email: current.email, ...(profile ? { profile } : {}),
+          ...(orderRecovery ? { orderRecoveryAvailable: true } : {}) });
       }
       if (accountRead) return json([]);
 
@@ -210,7 +212,7 @@ export function handler(event: FunctionEvent) {
     }
     deployed = accountHandler({
       origin: ACCOUNT_ORIGIN, issuer: COGNITO_ISSUER, clientId: COGNITO_CLIENT_ID, domain: COGNITO_DOMAIN,
-    }, createDynamoAccountStore({ tableName: ACCOUNTS_TABLE }));
+    }, createDynamoAccountStore({ tableName: ACCOUNTS_TABLE }), { orderRecovery: process.env.EPS_ORDER_RECOVERY === '1' });
   }
   return deployed(event);
 }

@@ -41,6 +41,7 @@ async function packageLambda(source, filename, assets = {}) {
 await packageLambda('catalog-lambda.ts', 'api.zip');
 await packageLambda('hold-expiry-lambda.ts', 'hold-expiry.zip');
 await packageLambda('account-lambda.ts', 'account.zip');
+await packageLambda('access-mail-lambda.ts', 'access-mail.zip');
 const ticketAssets = {
   'data/Helvetica.afm': join(dirname(require.resolve('pdfkit')), 'data', 'Helvetica.afm'),
 };

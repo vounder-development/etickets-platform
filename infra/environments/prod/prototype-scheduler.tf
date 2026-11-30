@@ -35,7 +35,7 @@ resource "aws_iam_role_policy" "prototype_scheduler" {
     Statement = [{
       Effect   = "Allow"
       Action   = "lambda:InvokeFunction"
-      Resource = aws_lambda_alias.prototype.arn
+      Resource = [aws_lambda_alias.prototype.arn, aws_lambda_function.access_mail.arn]
     }]
   })
 }

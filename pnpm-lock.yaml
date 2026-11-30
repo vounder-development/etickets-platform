@@ -20,10 +20,19 @@ importers:
 
   apps/api:
     dependencies:
+      '@aws-sdk/client-kms':
+        specifier: 3.1179.0
+        version: 3.1179.0
       '@aws-sdk/client-lambda':
         specifier: 3.1179.0
         version: 3.1179.0
       '@aws-sdk/client-secrets-manager':
+        specifier: 3.1179.0
+        version: 3.1179.0
+      '@aws-sdk/client-sesv2':
+        specifier: 3.1179.0
+        version: 3.1179.0
+      '@aws-sdk/client-sqs':
         specifier: 3.1179.0
         version: 3.1179.0
       '@aws-sdk/client-ssm':
@@ -121,12 +130,24 @@ packages:
     resolution: {integrity: sha512-yyuLJj13bfNTcMGQ4NlEoKUqG1UST6cjxZY4pU37cmIRdtJdOfo62ewu1U7t77B8vefcTGOtNjGG0e7vHUVIuw==}
     engines: {node: '>=20.0.0'}
 
+  '@aws-sdk/client-kms@3.1179.0':
+    resolution: {integrity: sha512-pHKZY/oCWvw7Skj7Bcx57N5uYxaXshkOghR8YnIhyAdueWaFsyzXY8EPIigyuhzL/n/18xO0miVFqGVN/d29eA==}
+    engines: {node: '>=20.0.0'}
+
   '@aws-sdk/client-lambda@3.1179.0':
     resolution: {integrity: sha512-qheF9Oo61bsFC/PfXYA57sbd5/r/tSryVgZyumqpJzlXFQALIr4he6zkDBFmgdgam+xL7egQZwweK8Y82DBxUw==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-secrets-manager@3.1179.0':
     resolution: {integrity: sha512-cTiffOMy2sEoSdx5FLJYhEaz/kHJ5RXM0KztxRl5TG0GXBt+6cbUgxzKlkub4H3cv9izsrreuDV6Io/mMixUqw==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/client-sesv2@3.1179.0':
+    resolution: {integrity: sha512-zyvyrKNJEQvm18IM0K+FpkeylKxLKF5ZUPAPnkERMmp+64vD2jktXZnwnGOV7gf15P47a6GC7vCVyR3XdTgk7A==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/client-sqs@3.1179.0':
+    resolution: {integrity: sha512-chfuUD5ViDyH1kKJcGS2pefPn+7zttOBzJLVlzMowE8sB0goMgqXczfC5OmCRp4L+hpcKzdP/dLSl3YPctEQvQ==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-ssm@3.1179.0':
@@ -185,6 +206,10 @@ packages:
 
   '@aws-sdk/middleware-endpoint-discovery@3.972.40':
     resolution: {integrity: sha512-9g7AAX6qmX1QT+35RHa39e3J2SywayBfnFZNlsvqn0qRP20GEmW5VmR1nms3+vUkc3ZP3wKhFOfEqDpeXP2pYQ==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/middleware-sdk-sqs@3.972.51':
+    resolution: {integrity: sha512-9mAPZHojvL3WtvM9XRreCbtusmCtYyclQmJ3drmDckFOWsadoE9tKetcwQQ6K1FFdDc7XBfcRioNwNVLzDasDw==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/nested-clients@3.998.5':
@@ -1088,6 +1113,17 @@ snapshots:
       '@smithy/types': 4.20.0
       tslib: 2.9.1
 
+  '@aws-sdk/client-kms@3.1179.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.2
+      '@aws-sdk/credential-provider-node': 3.972.99
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.41.1
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.20.0
+      tslib: 2.9.1
+
   '@aws-sdk/client-lambda@3.1179.0':
     dependencies:
       '@aws-sdk/core': 3.981.2
@@ -1103,6 +1139,30 @@ snapshots:
     dependencies:
       '@aws-sdk/core': 3.981.2
       '@aws-sdk/credential-provider-node': 3.972.99
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.41.1
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.20.0
+      tslib: 2.9.1
+
+  '@aws-sdk/client-sesv2@3.1179.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.2
+      '@aws-sdk/credential-provider-node': 3.972.99
+      '@aws-sdk/signature-v4-multi-region': 3.996.52
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.41.1
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.20.0
+      tslib: 2.9.1
+
+  '@aws-sdk/client-sqs@3.1179.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.2
+      '@aws-sdk/credential-provider-node': 3.972.99
+      '@aws-sdk/middleware-sdk-sqs': 3.972.51
       '@aws-sdk/types': 3.975.1
       '@smithy/core': 3.41.1
       '@smithy/fetch-http-handler': 5.8.1
@@ -1240,6 +1300,13 @@ snapshots:
   '@aws-sdk/middleware-endpoint-discovery@3.972.40':
     dependencies:
       '@aws-sdk/endpoint-cache': 3.972.11
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.41.1
+      '@smithy/types': 4.20.0
+      tslib: 2.9.1
+
+  '@aws-sdk/middleware-sdk-sqs@3.972.51':
+    dependencies:
       '@aws-sdk/types': 3.975.1
       '@smithy/core': 3.41.1
       '@smithy/types': 4.20.0

@@ -77,7 +77,8 @@ export function createSandboxPayments({ orders, store, gateway, clock, id, redir
     if (!idPattern.test(orderId)) throw notFound();
     const order = await store.readOrder(orderId);
     if (!order || order.paymentMode !== 'NETOPIA_SANDBOX' || order.status !== 'PAYMENT_STARTING') throw notFound();
-    if (order.sessionId !== actor.sessionId && (!actor.customerId || actor.verifiedEmail !== order.buyer.email)) throw notFound();
+    if (order.sessionId !== actor.sessionId && actor.orderGrant !== order.id &&
+      (!actor.customerId || actor.verifiedEmail !== order.buyer.email)) throw notFound();
     return order;
   }
 
@@ -167,7 +168,7 @@ export function createSandboxPayments({ orders, store, gateway, clock, id, redir
     const order = await ownedOrder(actor, orderId);
     let payment = await store.readPayment(order.attemptId);
     // A verified account can open a guest purchase once it has issued tickets.
-    if (order.sessionId !== actor.sessionId && !payment?.ticketIds?.length) throw notFound();
+    if (order.sessionId !== actor.sessionId && actor.orderGrant !== order.id && !payment?.ticketIds?.length) throw notFound();
     const now = clock();
     if (gateway.status && payment?.providerId && !observedTerminal.has(payment.state) && payment.nextStatusAt <= now) {
       const leased = { ...payment, nextStatusAt: now + (payment.state === 'AUTHORIZED' ? authorizedPollInterval : pollInterval) };
@@ -217,12 +218,12 @@ export function createSandboxPayments({ orders, store, gateway, clock, id, redir
   async function getOrderTickets(actor: Actor, orderId: string) {
     const order = await ownedOrder(actor, orderId);
     const payment = await store.readPayment(order.attemptId);
-    if (order.sessionId !== actor.sessionId && !payment?.ticketIds?.length) throw notFound();
+    if (order.sessionId !== actor.sessionId && actor.orderGrant !== order.id && !payment?.ticketIds?.length) throw notFound();
     if (payment?.state !== 'CAPTURED') return [];
     return Promise.all((payment.ticketIds ?? []).map(async ticketId => {
       const ticket = await store.readTicket(ticketId);
       if (!ticket || ticket.orderId !== orderId) throw new Error('Sandbox ticket correlation failed');
-      return { ...ticketSummary(ticket), orderId };
+      return { ...ticketSummary(ticket, clock()), orderId };
     }));
   }
 
@@ -230,6 +231,7 @@ export function createSandboxPayments({ orders, store, gateway, clock, id, redir
     if (!idPattern.test(ticketId)) throw notFound();
     const ticket = await store.readTicket(ticketId);
     if (!ticket) throw notFound();
+    if (actor.ticketGrant?.ticketId === ticketId && actor.ticketGrant.holderVersion === ticket.holderVersion && ticket.holderEmail) return ticket;
     const order = await ownedOrder(actor, ticket.orderId);
     const payment = await store.readPayment(order.attemptId);
     if (payment?.state !== 'CAPTURED' || !payment.ticketIds?.includes(ticketId)) throw notFound();
@@ -238,7 +240,7 @@ export function createSandboxPayments({ orders, store, gateway, clock, id, redir
 
   async function getTicket(actor: Actor, ticketId: string) {
     const ticket = await ownedTicket(actor, ticketId);
-    return { ...ticketView(ticket), orderId: ticket.orderId };
+    return { ...ticketView(ticket, clock()), ...(actor.ticketGrant?.ticketId === ticketId ? {} : { orderId: ticket.orderId }) };
   }
 
   return { startOrder, getOrder, observe, getOrderTickets, getTicket, ownedTicket };

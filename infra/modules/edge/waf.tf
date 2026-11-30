@@ -32,7 +32,11 @@ resource "aws_wafv2_web_acl" "site" {
   dynamic "rule" {
     for_each = merge(
       { "account-login-rate" = { priority = 20, path = "/v1/auth/login" } },
-      var.checkout_prototype ? { "prototype-session-rate" = { priority = 30, path = "/v1/checkout/session" } } : {},
+      var.checkout_prototype ? {
+        "prototype-session-rate" = { priority = 30, path = "/v1/checkout/session" }
+        "order-recovery-rate"    = { priority = 40, path = "/v1/session/order-links" }
+        "ticket-recovery-rate"   = { priority = 50, path = "/v1/session/ticket-links" }
+      } : {},
     )
 
     content {

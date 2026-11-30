@@ -25,7 +25,7 @@ function attendeeFields(ticket: Ticket, fields: Attendee['requiredFields']) {
 
 export function assignTicketAttendee(ticket: Ticket, input: AttendeeUpdate, credential: () => string, keepHolder = false): Ticket {
   changeableTicket(ticket, input.version);
-  const { invitationId: _invitationId, holderEmail, ...base } = ticket;
+  const { invitationId: _invitationId, pendingInvitation: _pendingInvitation, holderEmail, ...base } = ticket;
   return {
     ...base,
     version: ticket.version + 1,

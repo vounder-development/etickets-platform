@@ -134,6 +134,7 @@ case "$command" in
       -var="hold_expiry_package_path=$build_dir/hold-expiry.zip" \
       -var="account_package_path=$build_dir/account.zip" \
       -var="prototype_package_path=$build_dir/prototype.zip" \
+      -var="access_mail_package_path=$build_dir/access-mail.zip" \
       -var="checkout_prototype=$checkout_prototype" \
       -out="$build_dir/prod.tfplan"
     ;;
@@ -173,6 +174,7 @@ case "$command" in
         exit 1
       fi
       printf 'Verified the NETOPIA Sandbox IPN and browser return routes.\n'
+      node infra/scripts/smoke-access.mjs "$site_url"
     fi
     node infra/scripts/smoke-catalog.mjs "$site_url" "$api_origin_url"
     node infra/scripts/smoke-account.mjs "$site_url" "$account_origin_url"

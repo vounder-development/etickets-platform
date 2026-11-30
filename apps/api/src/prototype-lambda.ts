@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { routes } from '@eps/contracts/http';
 import { createPersistentAdmission } from '@eps/core/admission/application/persistent-admission';
 import { createPersistentOrders } from '@eps/core/commerce/application/persistent-orders';
+import { createPurchaseAccess } from '@eps/core/commerce/application/persistent-access';
 import type { createSandboxPayments } from '@eps/core/commerce/application/sandbox-payments';
 import { createHoldExpiry, createPersistentReservations } from '@eps/core/commerce/application/persistent-reservations';
 import { TicketingError, invalid, type Actor } from '@eps/core/commerce/domain/ticketing';
@@ -14,6 +15,7 @@ import { createDynamoHoldExpiryStore } from '@eps/dynamo/hold-expiry';
 import { createDynamoInventoryReader } from '@eps/dynamo/inventory';
 import { createDynamoOrderStore, listPrototypeBuyerOrderIds } from '@eps/dynamo/orders';
 import { createDynamoReservationStore } from '@eps/dynamo/reservations';
+import { createDynamoPurchaseAccess } from '@eps/dynamo/purchase-access';
 import { createDynamoTicketMutationStore } from '@eps/dynamo/tickets';
 import { createProductionCatalog } from '../../../packages/bootstrap/src/aws-catalog.ts';
 import { purchaseDemoTenantId } from '../../../packages/bootstrap/src/purchase-demo-catalog.ts';
@@ -41,6 +43,14 @@ const reservationPath = /^\/v1\/reservations\/([A-Za-z0-9_-]{1,128})$/u;
 const orderPath = /^\/v1\/orders\/([A-Za-z0-9_-]{1,128})(\/tickets)?$/u;
 const ticketPath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})(\/document)?$/u;
 const ticketActionPath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})\/(attendee|check-in)$/u;
+const invitePath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})\/invitations(?:\/([A-Za-z0-9_-]{1,128}))?$/u;
+const resendPath = /^\/v1\/orders\/([A-Za-z0-9_-]{1,128})\/notifications\/resend$/u;
+type AccessRoute = 'requestOrderLink' | 'claimOrder' | 'requestTicketLink' | 'claimTicket' | 'claimInvite' | 'prepareAccess';
+const accessRoutes = new Map<string, AccessRoute>([
+  ['/v1/session/order-links', 'requestOrderLink'], ['/v1/session/order-claims', 'claimOrder'],
+  ['/v1/session/ticket-links', 'requestTicketLink'], ['/v1/session/ticket-access-claims', 'claimTicket'],
+  ['/v1/session/ticket-invitation-claims', 'claimInvite'], ['/v1/session/access-intents', 'prepareAccess'],
+] as const);
 const csrf = (credential: string) => hash(`eps/prototype/csrf/v1:${credential}`);
 
 async function readPurchase<Sandbox, Legacy>(readSandbox: () => Promise<Sandbox> | undefined, readLegacy: () => Promise<Legacy>) {
@@ -53,6 +63,12 @@ async function readPurchase<Sandbox, Legacy>(readSandbox: () => Promise<Sandbox>
   return readLegacy();
 }
 
+function accessInput<T>(schema: { safeParse(payload: unknown): { success: true; data: T } | { success: false } }, payload: unknown) {
+  const input = schema.safeParse(payload);
+  if (!input.success) throw invalid('Datele cererii sunt invalide.');
+  return input.data;
+}
+
 async function parseBody(request: Request) {
   if (request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     throw new TicketingError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Cererea trebuie să conțină JSON.');
@@ -63,7 +79,7 @@ async function parseBody(request: Request) {
   catch { throw invalid('Cererea trebuie să conțină JSON valid.'); }
 }
 
-export function prototypeHandler({ origin, guestSessions, catalog, admission, reservations, orders, sandbox, callback, account, ticketActions, expiry, clock = Date.now }: {
+export function prototypeHandler({ origin, guestSessions, catalog, admission, reservations, orders, sandbox, callback, account, ticketActions, access, expiry, clock = Date.now }: {
   origin: string;
   guestSessions: GuestSessions;
   catalog: PublicCatalog;
@@ -71,6 +87,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
   reservations: ReturnType<typeof createPersistentReservations>;
   orders: Pick<ReturnType<typeof createPersistentOrders>, 'startOrder' | 'getOrder' | 'getOrderTickets' | 'getTicket'>;
   ticketActions?: ReturnType<typeof createPersistentTicketActions>;
+  access?: ReturnType<typeof createPurchaseAccess>;
   sandbox?: Pick<ReturnType<typeof createSandboxPayments>, 'startOrder' | 'getOrder' | 'getOrderTickets' | 'getTicket'>;
   callback?: ReturnType<typeof netopiaCallback>;
   account?: Pick<AccountStore, 'readSession'> & { listOrderIds(email: string): Promise<string[]> };
@@ -96,7 +113,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
     try {
       const method = event.requestContext.http.method;
       const path = event.rawPath;
-      if (!path.startsWith('/v1/') || !['GET', 'HEAD', 'POST', 'PATCH'].includes(method)) return missingResource(correlationId);
+      if (!path.startsWith('/v1/') || !['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'].includes(method)) return missingResource(correlationId);
       const url = new URL(path, site);
       if (url.origin !== origin || url.pathname !== path) return missingResource(correlationId);
       url.search = event.rawQueryString ?? '';
@@ -115,10 +132,14 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       const order = get ? orderPath.exec(path) : null;
       const ticket = get ? ticketPath.exec(path) : null;
       const action = ticketActions && (post || method === 'PATCH') ? ticketActionPath.exec(path) : null;
+      const invitation = access && (post || method === 'DELETE') ? invitePath.exec(path) : null;
+      const resend = access && post ? resendPath.exec(path) : null;
+      const accessRoute = access && post ? accessRoutes.get(path) : undefined;
       const accountList = account && get && (path === '/v1/me/orders' || path === '/v1/me/tickets');
       const reserve = post && path === '/v1/reservations';
       const startOrder = post && path === '/v1/orders';
-      if (!sessionPath && !eventId && !reservationId && !order && !ticket && !action && !reserve && !startOrder && !accountList) {
+      if (!sessionPath && !eventId && !reservationId && !order && !ticket && !action && !invitation && !resend && !accessRoute &&
+        !reserve && !startOrder && !accountList) {
         return missingResource(correlationId);
       }
       if (requestHeaders.get('Sec-Fetch-Site') === 'cross-site') throw new TicketingError(403, 'FORBIDDEN', 'Acțiunea nu este permisă.');
@@ -134,32 +155,55 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
         }
         return json({ csrfToken: csrf(credential) });
       }
-      const accountProof = account && (accountList || order || ticket || action) ? cookieProof(suppliedCookies, accountCookie) : undefined;
+      const accountProof = account && (accountList || order || ticket || action || invitation || resend || accessRoute)
+        ? cookieProof(suppliedCookies, accountCookie) : undefined;
       const accountSession = accountProof ? await account?.readSession(hash(accountProof), clock()) : undefined;
       const accountActor = accountSession && {
         sessionId: accountSession.sessionId, customerId: accountSession.customerId, verifiedEmail: accountSession.email,
       };
       if (account && accountList) {
         if (!accountActor) throw new TicketingError(401, 'SESSION_REQUIRED', 'Conectează-te pentru a continua.');
-        const orderIds = await account.listOrderIds(accountActor.verifiedEmail);
-        const purchases = await Promise.all(orderIds.map(async orderId => {
-          try { return await getPurchase(accountActor, orderId, path === '/v1/me/tickets'); }
+        const orderIds = new Set([...(await account.listOrderIds(accountActor.verifiedEmail)),
+          ...(access ? await access.accountOrders(accountActor) : [])]);
+        const purchases = await Promise.all([...orderIds].map(async orderId => {
+          try {
+            const buyer = await (access?.scopeOrder(accountActor, orderId) ?? accountActor);
+            return await getPurchase(buyer, orderId, path === '/v1/me/tickets');
+          }
           catch (error) {
             if (!(error instanceof TicketingError) || error.code !== 'NOT_FOUND') throw error;
             return [];
           }
         }));
-        return json(purchases.flat());
+        if (path !== '/v1/me/tickets' || !access) return json(purchases.flat());
+        const invited = await Promise.all((await access.accountTickets(accountActor)).map(async id => {
+          try {
+            const actor = await access.scopeTicket(accountActor, id);
+            if (!actor.ticketGrant) return [];
+            const { qrCredential: _qr, orderId: _orderId, ...summary } = await readPurchase(
+              () => sandbox?.getTicket(actor, id), () => orders.getTicket(actor, id));
+            return [summary];
+          } catch (error) {
+            if (!(error instanceof TicketingError) || error.code !== 'NOT_FOUND') throw error;
+            return [];
+          }
+        }));
+        return json([...purchases.flat(), ...invited.flat()]);
       }
       const actor = session ? { ...accountActor, sessionId: session.sessionId } : accountActor;
       if (!actor) throw new TicketingError(401, 'SESSION_REQUIRED', 'Reîncarcă pagina pentru a continua.');
       if (get) {
         if (eventId && session) return json(await admission.getQueue(session.sessionId, eventId));
         if (reservationId && session) return json({ ...await reservations.getReservation(session.sessionId, reservationId), ...reservationMode });
-        if (order) return json(await getPurchase(actor, order[1], Boolean(order[2])));
+        if (order) {
+          const visitor = await (access?.scopeOrder(actor, order[1]) ?? actor);
+          const result = await getPurchase(visitor, order[1], Boolean(order[2]));
+          return json(access && Array.isArray(result) ? result.map(ticket => ({ ...ticket, invitationsAvailable: true })) : result);
+        }
         if (ticket) {
           const ticketId = ticket[1];
-          const { qrCredential, ...details } = await readPurchase(() => sandbox?.getTicket(actor, ticketId), () => orders.getTicket(actor, ticketId));
+          const visitor = await (access?.scopeTicket(actor, ticketId) ?? actor);
+          const { qrCredential, ...details } = await readPurchase(() => sandbox?.getTicket(visitor, ticketId), () => orders.getTicket(visitor, ticketId));
           if (ticket[2]) {
             if (!qrCredential) throw new TicketingError(409, 'TICKET_NOT_READY', 'Biletul nu este pregătit pentru intrare.');
             headers.set('Content-Type', 'application/pdf');
@@ -176,18 +220,46 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       }
       const key = requestHeaders.get('Idempotency-Key') ?? '';
       if (!/^[A-Za-z0-9_.:-]{8,128}$/u.test(key)) throw invalid('Cheia de idempotență lipsește sau este invalidă.');
+      if (method === 'DELETE') {
+        if (access && invitation?.[2]) return json(await access.revoke(actor, invitation[1], invitation[2]));
+        return missingResource(correlationId);
+      }
       const payload = await parseBody(request);
+      if (access && accessRoute) {
+        if (accessRoute === 'requestOrderLink') return json(await access.requestOrder(accessInput(routes.requestOrderLink.body, payload)), 202);
+        if (accessRoute === 'requestTicketLink') return json(await access.requestTicket(accessInput(routes.requestTicketLink.body, payload)), 202);
+        if (accessRoute === 'prepareAccess') {
+          const input = accessInput(routes.prepareAccess.body, payload);
+          return json(await access.prepare(actor, input.purpose, input.token));
+        }
+        const newCredential = randomProof();
+        const rotation = { previousHash: hash(credential), nextHash: hash(newCredential), sessionId: session.sessionId,
+          expiresAt: clock() + sessionSeconds * 1000 };
+        const claim = accessRoute === 'claimOrder' ? await access.claimOrder(actor, accessInput(routes.claimOrder.body, payload), rotation)
+          : await access.claimTicket(actor, accessRoute === 'claimInvite' ? 'TICKET_INVITATION' : 'TICKET_ACCESS',
+            accessInput(routes[accessRoute].body, payload), rotation);
+        headers.append('Set-Cookie', cookie(sessionCookie, newCredential, sessionSeconds));
+        return json(claim);
+      }
+      if (access && invitation && !invitation[2]) {
+        return json(await access.invite(actor, invitation[1], accessInput(routes.invite.body, payload), key), 201);
+      }
+      if (access && resend) {
+        accessInput(routes.resend.body, payload);
+        return json(await access.resendOrder(actor, resend[1]), 202);
+      }
       if (action && ticketActions) {
         const [, ticketId, operation] = action;
+        const visitor = await (access?.scopeTicket(actor, ticketId) ?? actor);
         if (method === 'PATCH' && operation === 'attendee') {
           const input = routes.assign.body.safeParse(payload);
           if (!input.success) throw invalid('Datele participantului sunt invalide.');
-          return json(await ticketActions.assignAttendee(actor, ticketId, input.data, key));
+          return json(await ticketActions.assignAttendee(visitor, ticketId, input.data, key));
         }
         if (post && operation === 'check-in') {
           const input = routes.checkIn.body.safeParse(payload);
           if (!input.success) throw invalid('Datele de check-in sunt invalide.');
-          return json(await ticketActions.checkIn(actor, ticketId, input.data, key));
+          return json(await ticketActions.checkIn(visitor, ticketId, input.data, key));
         }
         return missingResource(correlationId);
       }
@@ -257,11 +329,15 @@ export function handler(event: Invocation) {
     const payments = PROTOTYPE_PAYMENT_MODE === 'NETOPIA_SANDBOX' ? createAwsSandboxCheckout({
       browserOrigin: PROTOTYPE_ORIGIN, callbackOrigin: NETOPIA_SANDBOX_CALLBACK_ORIGIN,
       secretArn: NETOPIA_SANDBOX_SECRET_ARN, signingKeyParameter: NETOPIA_SANDBOX_IPN_KEY_PARAMETER,
-      commerceTableName: COMMERCE_TABLE, tenantId: prototypeTenantId, retentionSeconds: sessionSeconds,
+      commerceTableName: COMMERCE_TABLE, tenantId: prototypeTenantId, retentionSeconds: sessionSeconds, notifyOnCapture: true,
     }) : undefined;
     const accountStore = createDynamoAccountStore({ tableName: CUSTOMER_ACCOUNTS_TABLE });
+    const expiry = createHoldExpiry(createDynamoHoldExpiryStore({ tableName: COMMERCE_TABLE, indexName: HOLD_DUE_INDEX }), { clock });
     const orders = createPersistentOrders(createDynamoOrderStore({ ...tables, prototypeTenantId, retentionSeconds: sessionSeconds }),
       { clock, id, prototypeTenantId });
+    const store = createDynamoPurchaseAccess({ ...tables, accountsTableName: ACCOUNTS_TABLE });
+    const ownTicket = (actor: Actor, ticketId: string) => readPurchase(
+      () => payments?.sandbox.ownedTicket(actor, ticketId), () => orders.ownedTicket(actor, ticketId));
     deployed = prototypeHandler({
       origin: PROTOTYPE_ORIGIN,
       ...payments,
@@ -270,17 +346,16 @@ export function handler(event: Invocation) {
       catalog: createProductionCatalog(createDynamoCatalogReader({ tableName: CATALOG_TABLE }), clock,
         createDynamoInventoryReader({ tableName: COMMERCE_TABLE }), { salesEnabled: true }),
       admission: createPersistentAdmission(createDynamoAdmissionStore({ ...tables, waitingIndexName: WAITING_INDEX }),
-        { clock, id, allowRepeatOrders: true }),
+        { clock, id, allowRepeatOrders: true, releaseExpiredHold: expiry.releaseExpired }),
       reservations: createPersistentReservations(createDynamoReservationStore(tables), { clock, id, holdMs: 600_000 }),
       orders,
-      ticketActions: createPersistentTicketActions(createDynamoTicketMutationStore(tables), {
-        clock,
-        ownedTicket: (actor, ticketId) => readPurchase(
-          () => payments?.sandbox.ownedTicket(actor, ticketId),
-          () => orders.ownedTicket(actor, ticketId),
-        ),
+      access: createPurchaseAccess(store, { clock, ownTicket,
+        ownOrder: (actor, orderId) => readPurchase(() => payments?.sandbox.getOrder(actor, orderId), () => orders.getOrder(actor, orderId)),
       }),
-      expiry: createHoldExpiry(createDynamoHoldExpiryStore({ tableName: COMMERCE_TABLE, indexName: HOLD_DUE_INDEX }), { clock }),
+      ticketActions: createPersistentTicketActions(createDynamoTicketMutationStore(tables), {
+        clock, ownedTicket: ownTicket,
+      }),
+      expiry,
     });
   }
   return deployed(event);

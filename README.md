@@ -97,6 +97,8 @@ Catalogul afișează disponibilitatea citită pentru versiunea publicată. Dacă
 
 În profilul local, autentificarea și recuperarea comenzii folosesc în continuare simulatorul. E-mailurile de verificare Cognito din producție folosesc expeditorul implicit al serviciului.
 
+În catalogul public, pagina „Găsește comanda” oferă recuperarea prin referință și e-mail. Dintr-o comandă emisă, cumpărătorul poate trimite sau revoca invitația unui participant. Mesajele de confirmare, recuperare și invitație sunt trimise de SES din `bilete@vounder.dev`. Linkurile se folosesc o singură dată. Participantul deschide doar biletul repartizat, iar dacă acceptă din contul cu adresa verificată corespunzătoare, biletul apare în „Biletele mele”.
+
 ## Rezervări și comenzi de test în staging
 
 Mediul AWS de integrare are stare Terraform și tabele separate. Funcția de staging se invocă prin IAM. Proxy-ul de pe `localhost` servește același frontend și folosește sesiunea SSO `vounder-prod`, fără credențiale AWS în browser.
@@ -132,6 +134,7 @@ Terraform păstrează notificarea semnată și revenirea în browser pe un API G
 | Rezervări pe stoc | Admitere și checkout de vizitator în staging AWS. Worker de expirare în producție |
 | Plăți de test | NETOPIA Sandbox cu revenire, notificări semnate și emitere în catalogul public și în staging |
 | Cont cumpărător | Autentificare cu Cognito, sesiune durabilă și pagină de cont |
-| Valkey, SES, SQS și workeri de plată și emitere | Integrarea în AWS rămâne deschisă |
+| Recuperare și invitații | Outbox DynamoDB, SQS și SES în catalogul public |
+| Valkey și workeri separați de plată și emitere | Integrarea în AWS rămâne deschisă |
 | Plăți live | Necesită adaptorul NETOPIA, POS aprobat și validarea IPN și refund în sandbox |
 | Acceptarea de capacitate și recuperare | Necesită un staging dedicat și măsurători conform blueprintului |

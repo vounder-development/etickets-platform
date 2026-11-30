@@ -324,6 +324,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/session/access-intents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["prepareAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orders/{orderId}/tickets": {
         parameters: {
             query?: never;
@@ -1708,6 +1724,12 @@ export interface operations {
                         nextAction: string;
                         invitationId?: string;
                         invitationsAvailable?: boolean;
+                        invitationEmail?: string;
+                        /** Format: date-time */
+                        invitationExpiresAt?: string;
+                        /** @enum {boolean} */
+                        invitationClaimed?: true;
+                        inviteAllowed?: boolean;
                         qrImage?: string;
                         attendeeEditable?: boolean;
                         requiredAttendeeFields?: string[];
@@ -1800,11 +1822,13 @@ export interface operations {
                 "application/json": {
                     /** @enum {string} */
                     mode: "VIEW";
-                    token: string;
+                    token?: string;
+                    intent?: string;
                 } | {
                     /** @enum {string} */
                     mode: "ATTACH";
                     token?: string;
+                    intent?: string;
                     orderId?: string;
                 };
             };
@@ -1818,6 +1842,53 @@ export interface operations {
                 content: {
                     "application/json": {
                         orderId: string;
+                    };
+                };
+            };
+            /** @description EPS error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        retryable: boolean;
+                        correlationId: string;
+                    };
+                };
+            };
+        };
+    };
+    prepareAccess: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    /** @enum {string} */
+                    purpose: "ORDER_ACCESS" | "TICKET_ACCESS" | "TICKET_INVITATION";
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        intent: string;
                     };
                 };
             };
@@ -1871,6 +1942,12 @@ export interface operations {
                         nextAction: string;
                         invitationId?: string;
                         invitationsAvailable?: boolean;
+                        invitationEmail?: string;
+                        /** Format: date-time */
+                        invitationExpiresAt?: string;
+                        /** @enum {boolean} */
+                        invitationClaimed?: true;
+                        inviteAllowed?: boolean;
                         qrImage?: string;
                         attendeeEditable?: boolean;
                         requiredAttendeeFields?: string[];
@@ -1934,6 +2011,12 @@ export interface operations {
                         nextAction: string;
                         invitationId?: string;
                         invitationsAvailable?: boolean;
+                        invitationEmail?: string;
+                        /** Format: date-time */
+                        invitationExpiresAt?: string;
+                        /** @enum {boolean} */
+                        invitationClaimed?: true;
+                        inviteAllowed?: boolean;
                         qrImage?: string;
                         attendeeEditable?: boolean;
                         requiredAttendeeFields?: string[];
@@ -2011,6 +2094,12 @@ export interface operations {
                         nextAction: string;
                         invitationId?: string;
                         invitationsAvailable?: boolean;
+                        invitationEmail?: string;
+                        /** Format: date-time */
+                        invitationExpiresAt?: string;
+                        /** @enum {boolean} */
+                        invitationClaimed?: true;
+                        inviteAllowed?: boolean;
                         qrImage?: string;
                         attendeeEditable?: boolean;
                         requiredAttendeeFields?: string[];
@@ -2146,6 +2235,8 @@ export interface operations {
             content: {
                 "application/json": {
                     token: string;
+                } | {
+                    intent: string;
                 };
             };
         };
@@ -2239,6 +2330,8 @@ export interface operations {
             content: {
                 "application/json": {
                     token: string;
+                } | {
+                    intent: string;
                 };
             };
         };
@@ -2316,6 +2409,12 @@ export interface operations {
                         nextAction: string;
                         invitationId?: string;
                         invitationsAvailable?: boolean;
+                        invitationEmail?: string;
+                        /** Format: date-time */
+                        invitationExpiresAt?: string;
+                        /** @enum {boolean} */
+                        invitationClaimed?: true;
+                        inviteAllowed?: boolean;
                         qrImage?: string;
                         attendeeEditable?: boolean;
                         requiredAttendeeFields?: string[];

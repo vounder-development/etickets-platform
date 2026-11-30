@@ -5,6 +5,7 @@ import type { Ticket } from '@eps/core/fulfillment/domain/ticket';
 import type { Key } from './catalog-items.ts';
 import { catalogClient } from './catalog-read.ts';
 import { createDynamoOrderStore, prototypeBuyerOrder } from './orders.ts';
+import { accessMailWrite } from './purchase-access.ts';
 import { commitReservationWrite, holdKey, readReservationStock, sellHeldStock } from './reservations.ts';
 
 type Write = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
@@ -14,8 +15,8 @@ const observationKey = (id: string, observation: string): Key => ({ ...paymentKe
 const refundKey = (id: string): Key => ({ ...paymentKey(id), sk: 'REFUND' });
 const ticketKey = (id: string): Key => ({ pk: `TICKET#${id}`, sk: 'CURRENT' });
 
-export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, client = catalogClient(), tenantId, retentionSeconds }: {
-  commerceTableName: string; client?: DynamoDBDocumentClient; tenantId?: string; retentionSeconds?: number;
+export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, client = catalogClient(), tenantId, retentionSeconds, notifyOnCapture }: {
+  commerceTableName: string; client?: DynamoDBDocumentClient; tenantId?: string; retentionSeconds?: number; notifyOnCapture?: boolean;
 }): SandboxPaymentStore {
   const orders = createDynamoOrderStore({ commerceTableName: TableName, client, tenantId, retentionSeconds });
   const commit = (writes: Write[]) => commitReservationWrite(client, writes);
@@ -61,6 +62,10 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
       } },
       sellHeldStock(TableName, stock, reservation.selection.quantity),
       ...(tenantId ? [{ Put: { TableName, Item: prototypeBuyerOrder(order, expires) } }] : []),
+      ...(notifyOnCapture ? [accessMailWrite(TableName, {
+        id: `capture-${order.id}`, purpose: 'ORDER_ACCESS', resourceId: order.id, recipient: order.buyer.email,
+        reference: order.reference, createdAt: now, expiresAt: now + 86_400_000, confirmation: true,
+      })] : []),
       ...tickets.map(ticket => ({ Put: { TableName, Item: { ...ticketKey(ticket.id), kind: 'SANDBOX_TICKET', ticket, ...expires }, ...absent } })),
     ];
   }

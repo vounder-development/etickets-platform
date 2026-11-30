@@ -1,4 +1,5 @@
-export type Actor = Readonly<{ sessionId: string; customerId?: string; verifiedEmail?: string }>;
+export type Actor = Readonly<{ sessionId: string; customerId?: string; verifiedEmail?: string; orderGrant?: string;
+  ticketGrant?: Readonly<{ ticketId: string; holderVersion: number }> }>;
 
 export type SaleOffer = Readonly<{
   offerId: string;

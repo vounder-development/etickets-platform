@@ -88,13 +88,14 @@ const ticket = z.object({
   ticketId: id, ticketReference: id, orderId: id.optional(), accessType: z.string(), eventTitle: z.string(), eventId: id, version, assignmentStatus: z.enum(['PENDING', 'INVITED', 'ASSIGNED']),
   onlineCheckIn: z.enum(['NOT_REQUIRED', 'REQUIRED', 'COMPLETED']),
   admissionStatus: z.enum(['ACTION_REQUIRED', 'READY', 'CHECKED_IN', 'VOID']), nextAction: z.string(),
-  invitationId: id.optional(), invitationsAvailable: z.boolean().optional(), qrImage: z.string().optional(),
+  invitationId: id.optional(), invitationsAvailable: z.boolean().optional(), invitationEmail: z.string().optional(),
+  invitationExpiresAt: instant.optional(), invitationClaimed: z.literal(true).optional(), inviteAllowed: z.boolean().optional(), qrImage: z.string().optional(),
   attendeeEditable: z.boolean().optional(), requiredAttendeeFields: z.array(z.string()).optional(),
   attendee: z.object({ firstName: text, lastName: text, requiredFields: z.record(z.string(), text).optional() }).optional()
 });
 const token = z.string().min(32).max(200).regex(/^[A-Za-z0-9_-]+$/);
 const attendee = z.strictObject({ firstName: text, lastName: text, version, requiredFields: z.record(z.string(), text).optional() });
-const confirm = z.strictObject({ token });
+const confirm = z.union([z.strictObject({ token }), z.strictObject({ intent: id })]);
 const ok = z.object({ accepted: z.literal(true) });
 const anyObject = z.record(z.string(), z.unknown());
 const empty = z.strictObject({});
@@ -146,9 +147,13 @@ export const routes = {
   requestOrderLink: { method: 'POST', path: '/session/order-links', action: true, status: 202,
     body: z.strictObject({ email, orderReference: id }), response: ok },
   claimOrder: { method: 'POST', path: '/session/order-claims', action: true, body: z.discriminatedUnion('mode', [
-    z.strictObject({ mode: z.literal('VIEW'), token }),
-    z.strictObject({ mode: z.literal('ATTACH'), token: token.optional(), orderId: id.optional() }).refine(value => !!(value.token || value.orderId))
+    z.strictObject({ mode: z.literal('VIEW'), token: token.optional(), intent: id.optional() }).refine(value => !!value.token !== !!value.intent),
+    z.strictObject({ mode: z.literal('ATTACH'), token: token.optional(), intent: id.optional(), orderId: id.optional() })
+      .refine(value => !(value.token && value.intent) && !!(value.token || value.intent || value.orderId))
   ]), response: z.object({ orderId: id }) },
+  prepareAccess: { method: 'POST', path: '/session/access-intents', action: true,
+    body: z.strictObject({ token, purpose: z.enum(['ORDER_ACCESS', 'TICKET_ACCESS', 'TICKET_INVITATION']) }),
+    response: z.object({ intent: id }) },
   orderTickets: { method: 'GET', path: '/orders/{orderId}/tickets', session: true, response: z.array(ticket) },
   ticket: { method: 'GET', path: '/tickets/{ticketId}', session: true, response: ticket },
   assign: { method: 'PATCH', path: '/tickets/{ticketId}/attendee', action: true, body: attendee, response: ticket },

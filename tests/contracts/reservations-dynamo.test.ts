@@ -5,18 +5,22 @@ import { test } from 'node:test';
 import { createDynamoCatalog } from '../../packages/adapters/dynamo/src/catalog.ts';
 import { createDynamoAdmissionStore } from '../../packages/adapters/dynamo/src/admission.ts';
 import { createDynamoHoldExpiryStore } from '../../packages/adapters/dynamo/src/hold-expiry.ts';
+import { createDynamoGuestSessions } from '../../packages/adapters/dynamo/src/guest-sessions.ts';
 import { inventoryKey } from '../../packages/adapters/dynamo/src/inventory.ts';
 import { createDynamoOrderStore, listPrototypeBuyerOrderIds, orderKey, paymentAttemptKey, prototypeTicketKey } from '../../packages/adapters/dynamo/src/orders.ts';
 import { createDynamoReservationStore, holdKey, permitKey } from '../../packages/adapters/dynamo/src/reservations.ts';
 import { createDynamoSandboxPaymentStore } from '../../packages/adapters/dynamo/src/sandbox-payments.ts';
+import { createDynamoPurchaseAccess } from '../../packages/adapters/dynamo/src/purchase-access.ts';
 import { createDynamoTicketMutationStore } from '../../packages/adapters/dynamo/src/tickets.ts';
 import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
 import type { EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
 import { createHoldExpiry, createPersistentReservations } from '../../packages/core/src/commerce/application/persistent-reservations.ts';
 import { createPersistentOrders } from '../../packages/core/src/commerce/application/persistent-orders.ts';
+import { accessHash, createPurchaseAccess } from '../../packages/core/src/commerce/application/persistent-access.ts';
 import { createSandboxPayments, type SandboxGateway } from '../../packages/core/src/commerce/application/sandbox-payments.ts';
 import { createPersistentAdmission } from '../../packages/core/src/admission/application/persistent-admission.ts';
 import { createPersistentTicketActions } from '../../packages/core/src/fulfillment/application/persistent-tickets.ts';
+import { createAccessMailWorker } from '../../apps/api/src/access-mail-lambda.ts';
 
 const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
 const indexName = 'hold-due';
@@ -575,6 +579,132 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.deepEqual(await prototypeOrders().getOrder(actor, summary.orderId), summary);
     assert.deepEqual(await prototypeOrders().startOrder(actor, input, 'prototype-pay'), summary);
     assert.deepEqual(await prototypeOrders().getOrderTickets(actor, summary.orderId), tickets);
+  });
+
+  await t.test('repeat checkout works after a completed order and immediately releases an expired hold', async () => {
+    const event = { ...fixture('repeat-open-sale', [5, 0]), tenantId: prototypeTenantId, saleState: 'OPEN' as const };
+    await publish(event);
+    const buyer = { sessionId: 'repeat-sale-buyer' };
+    const queue = createPersistentAdmission(makeAdmissionStore(), { clock, id: randomUUID, allowRepeatOrders: true,
+      releaseExpiredHold: worker().releaseExpired });
+    const reserve = (key: string) => ledger().reserve(buyer.sessionId, { eventId: event.eventId, ...selection(event, 0, 1) }, key);
+    assert.equal((await queue.joinQueue(buyer.sessionId, event.eventId)).state, 'ADMITTED');
+    const first = await reserve('repeat-first-hold');
+    const order = await prototypeOrders().startOrder(buyer, { reservationId: first.reservationId, reservationVersion: first.version,
+      buyer: { email: 'repeat@example.test', firstName: 'Ana', lastName: 'Test' } }, 'repeat-purchase');
+    const again = await queue.joinQueue(buyer.sessionId, event.eventId);
+    assert.equal(again.state, 'ADMITTED');
+    assert.equal(again.reservationId, undefined);
+    const second = await reserve('repeat-second-hold');
+    now = Date.parse(second.expiresAt);
+    assert.equal((await queue.getQueue(buyer.sessionId, event.eventId)).state, 'EXPIRED');
+    assert.equal((await queue.joinQueue(buyer.sessionId, event.eventId)).state, 'ADMITTED');
+    const third = await reserve('repeat-third-hold');
+    assert.notEqual(third.reservationId, second.reservationId);
+    assert.equal((await read(holdKey(second.reservationId))).reservation.state, 'RELEASED');
+    assert.equal((await prototypeOrders().getOrder(buyer, order.orderId)).status, 'TICKETS_READY');
+    await assertStock(event, 0, 3, 1, 1);
+  });
+
+  await t.test('mail grants are durable, revocable and isolated between the buyer and the invitee', async () => {
+    const event = { ...fixture('access-delivery', [4, 0]), tenantId: prototypeTenantId, saleState: 'OPEN' as const };
+    await publish(event);
+    const buyer = { sessionId: 'email-buyer' };
+    const orderService = prototypeOrders();
+    const buyEmail = 'buyer@example.test';
+    const inviteEmail = 'guest@example.test';
+    await grant(event, buyer.sessionId);
+    const held = await ledger().reserve(buyer.sessionId, { eventId: event.eventId, ...selection(event, 0, 2) }, 'email-hold');
+    const order = await orderService.startOrder(buyer, { reservationId: held.reservationId, reservationVersion: held.version,
+      buyer: { email: buyEmail, firstName: 'Ana', lastName: 'Test' } }, 'email-order');
+    const [ticket, sibling] = await orderService.getOrderTickets(buyer, order.orderId);
+    const store = createDynamoPurchaseAccess({ commerceTableName, accountsTableName: catalogTableName, client });
+    const guests = createDynamoGuestSessions({ tableName: catalogTableName, client });
+    const service = createPurchaseAccess(store, { clock, ownOrder: orderService.getOrder, ownTicket: orderService.ownedTicket });
+
+    const outbound = new Map<string, { recipient: string; url: URL }>();
+    const worker = createAccessMailWorker({
+      store, origin: 'https://eps.example.test', clock,
+      async tokenFor(id) { return accessHash('test-only-token:' + id); },
+      async send(mail, content) {
+        assert.ok(!outbound.has(mail.id));
+        const url = new URL(content.text.match(/https:\/\/\S+/u)![0]);
+        outbound.set(mail.id, { recipient: mail.recipient, url });
+        return 'provider-' + mail.id;
+      },
+      async publish(ids) {
+        const result = await worker({ Records: ids.map(id => ({ messageId: id, body: JSON.stringify({ id }) })) });
+        assert.deepEqual(result, { batchItemFailures: [] });
+      },
+    });
+    const flush = () => worker({ operation: 'dispatch' });
+    async function visitor(sessionId: string) {
+      const rotation = { sessionId, previousHash: randomUUID(), nextHash: randomUUID(), expiresAt: now + 86_400_000 };
+      await guests.create(rotation.previousHash, { sessionId, expiresAt: rotation.expiresAt });
+      return rotation;
+    }
+    const token = (url: URL) => new URLSearchParams(url.hash.slice(1)).get('token')!;
+
+    assert.deepEqual(await service.requestOrder({ email: inviteEmail, orderReference: order.orderReference }), { accepted: true });
+    await flush();
+    assert.equal(outbound.size, 0);
+    await service.requestOrder({ email: buyEmail, orderReference: order.orderReference.toLowerCase() });
+    await service.requestOrder({ email: buyEmail, orderReference: order.orderReference });
+    await flush();
+    assert.equal(outbound.size, 1);
+    const [[deliveryId, delivery]] = [...outbound];
+    assert.equal(delivery.recipient, buyEmail);
+    assert.equal(delivery.url.pathname, '/order-access/');
+    assert.equal(delivery.url.search, '');
+    assert.equal((await read({ pk: 'MAIL#' + deliveryId, sk: 'CURRENT' })).status, 'SENT');
+    await worker({ Records: [{ messageId: 'feedback', body: JSON.stringify({ eventType: 'Delivery',
+      mail: { messageId: 'provider-' + deliveryId, tags: { eps_delivery: [deliveryId] } } }) }] });
+    assert.equal((await read({ pk: 'MAIL#' + deliveryId, sk: 'CURRENT' })).status, 'DELIVERED');
+    const recovery = { sessionId: 'recovering-buyer' };
+    const recoveryRotation = await visitor(recovery.sessionId);
+    const { intent } = await service.prepare(recovery, 'ORDER_ACCESS', token(delivery.url));
+    await assert.rejects(service.claimOrder({ sessionId: 'bad-session' }, { mode: 'VIEW', intent }, recoveryRotation), { code: 'NOT_FOUND' });
+    await assert.rejects(orderService.getOrder(recovery, order.orderId), { code: 'NOT_FOUND' });
+    assert.deepEqual(await service.claimOrder(recovery, { mode: 'VIEW', intent }, recoveryRotation), { orderId: order.orderId });
+    assert.equal(await guests.read(recoveryRotation.previousHash, clock()), undefined);
+    assert.equal((await guests.read(recoveryRotation.nextHash, clock()))?.sessionId, recovery.sessionId);
+    await assert.rejects(service.claimOrder(recovery, { mode: 'VIEW', token: token(delivery.url) }, recoveryRotation), { code: 'NOT_FOUND' });
+    const scopedBuyer = await service.scopeOrder(recovery, order.orderId);
+    assert.equal((await orderService.getOrder(scopedBuyer, order.orderId)).orderId, order.orderId);
+    const attached = { ...recovery, customerId: 'email-account', verifiedEmail: buyEmail };
+    await service.claimOrder(attached, { mode: 'ATTACH', orderId: order.orderId },
+      { ...recoveryRotation, previousHash: recoveryRotation.nextHash, nextHash: randomUUID() });
+    assert.equal((await store.readOrder(order.orderId))?.customerId, attached.customerId);
+
+    const first = await service.invite(recovery, ticket.ticketId, { email: inviteEmail, version: ticket.version }, 'invite-one');
+    await flush();
+    const firstMail = outbound.get(first.invitationId)!;
+    assert.equal(firstMail.url.pathname, '/ticket-invitation/');
+    await service.revoke(recovery, ticket.ticketId, first.invitationId);
+    const newVersion = (await store.readTicket(ticket.ticketId))!.version;
+    await assert.rejects(service.invite(recovery, ticket.ticketId, { email: inviteEmail, version: newVersion }, 'invite-early'),
+      { code: 'RATE_LIMITED' });
+    now += 60_000;
+    const second = await service.invite(recovery, ticket.ticketId, { email: inviteEmail, version: newVersion }, 'invite-two');
+    await flush();
+    const newMail = outbound.get(second.invitationId)!;
+    assert.equal(newMail.recipient, inviteEmail);
+    const guest = { sessionId: 'invited-guest', customerId: 'invited-account', verifiedEmail: inviteEmail };
+    const guestRotation = await visitor(guest.sessionId);
+    await assert.rejects(service.claimTicket(guest, 'TICKET_INVITATION', { token: token(firstMail.url) }, guestRotation), { code: 'NOT_FOUND' });
+    await assert.rejects(service.claimTicket({ ...guest, verifiedEmail: 'different@example.test' }, 'TICKET_INVITATION',
+      { token: token(newMail.url) }, guestRotation), { code: 'NOT_FOUND' });
+    const claims = await Promise.allSettled(Array.from({ length: 2 }, () => service.claimTicket(guest, 'TICKET_INVITATION',
+      { token: token(newMail.url) }, { ...guestRotation, nextHash: randomUUID() })));
+    assert.equal(claims.filter(result => result.status === 'fulfilled').length, 1);
+    assert.deepEqual(await service.accountTickets(guest), [ticket.ticketId]);
+    const invited = await service.scopeTicket(guest, ticket.ticketId);
+    assert.equal((await orderService.getTicket(invited, ticket.ticketId)).orderId, undefined);
+    await assert.rejects(orderService.getOrder(invited, order.orderId), { code: 'NOT_FOUND' });
+    await assert.rejects(orderService.getTicket(invited, sibling.ticketId), { code: 'NOT_FOUND' });
+    await service.requestTicket({ email: inviteEmail, ticketReference: ticket.ticketId });
+    await flush();
+    assert.ok([...outbound.values()].some(message => message.url.pathname === '/ticket-access/'));
   });
 
   await t.test('prototype capture aborts without tickets or a receipt when expiry releases the hold first', async () => {

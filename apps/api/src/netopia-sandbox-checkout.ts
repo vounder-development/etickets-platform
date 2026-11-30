@@ -16,7 +16,7 @@ function reportSandboxFailure(error: unknown): never {
 }
 
 export function createAwsSandboxCheckout({
-  browserOrigin, callbackOrigin, secretArn, signingKeyParameter, commerceTableName, tenantId, retentionSeconds,
+  browserOrigin, callbackOrigin, secretArn, signingKeyParameter, commerceTableName, tenantId, retentionSeconds, notifyOnCapture,
 }: {
   browserOrigin: string;
   callbackOrigin?: string;
@@ -25,6 +25,7 @@ export function createAwsSandboxCheckout({
   commerceTableName: string;
   tenantId?: string;
   retentionSeconds?: number;
+  notifyOnCapture?: boolean;
 }) {
   if (!secretArn || !signingKeyParameter || !callbackOrigin) throw new Error('The NETOPIA Sandbox references are required');
   const origin = new URL(callbackOrigin);
@@ -45,7 +46,7 @@ export function createAwsSandboxCheckout({
   const id = randomUUID;
   const sandbox = createSandboxPayments({
     orders: createPersistentOrders(createDynamoOrderStore(storage), { clock, id, sandbox: true }),
-    store: createDynamoSandboxPaymentStore(storage), clock, id,
+    store: createDynamoSandboxPaymentStore({ ...storage, notifyOnCapture }), clock, id,
     gateway: {
       start: input => gateway().then(netopia => netopia.start(input)).catch(reportSandboxFailure),
       status: input => gateway().then(netopia => netopia.status(input)).catch(reportSandboxFailure),

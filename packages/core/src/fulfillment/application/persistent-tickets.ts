@@ -25,18 +25,19 @@ export function createPersistentTicketActions(store: TicketMutationStore, {
       const current = await ownedTicket(actor, ticketId);
       if (receipt !== undefined) {
         if (receipt !== fingerprint) throw conflict('IDEMPOTENCY_CONFLICT', 'Cheia a fost folosită cu alte date.');
-        return ticketSummary(current);
+        return ticketSummary(current, clock());
       }
       const updated = apply(current);
       if (await store.update({ key, fingerprint, current, updated, now: clock(), action,
-        actorHash: digest([actor.customerId ?? actor.sessionId]) })) return ticketSummary(updated);
+        actorHash: digest([actor.customerId ?? actor.sessionId]) })) return ticketSummary(updated, clock());
     }
     throw conflict('TICKET_CHANGED', 'Biletul a fost deja modificat.');
   }
 
   return {
     assignAttendee(actor: Actor, ticketId: string, input: AttendeeUpdate, key: string) {
-      return mutate(actor, ticketId, key, 'attendee', input, ticket => assignTicketAttendee(ticket, input, credential),
+      return mutate(actor, ticketId, key, 'attendee', input, ticket => assignTicketAttendee(ticket, input, credential,
+        actor.ticketGrant?.ticketId === ticketId && actor.ticketGrant.holderVersion === ticket.holderVersion),
         [input.firstName, input.lastName]);
     },
     checkIn(actor: Actor, ticketId: string, input: OnlineCheckIn, key: string) {

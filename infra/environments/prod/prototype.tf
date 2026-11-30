@@ -16,9 +16,9 @@ locals {
   prototype_name       = "eps-prod-prototype"
   prototype_order_keys = concat(["ORDER#*", "ORDER_RECEIPT#*", "TICKET#*"], var.checkout_prototype ? ["NETOPIA#*"] : [])
   prototype_writes = {
-    ConditionCheckItem = ["HOLD#*"]
-    PutItem            = concat(["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*", "BUYER#*"], local.prototype_order_keys)
-    UpdateItem         = ["PERMIT#*", "HOLD#*", "INVENTORY#*", "TICKET#*"]
+    ConditionCheckItem = ["HOLD#*", "TICKET#*"]
+    PutItem            = concat(["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*", "BUYER#*", "MAIL#OUTBOX", "ACCESS_THROTTLE#*", "ACCESS_GRANT#*"], local.prototype_order_keys)
+    UpdateItem         = ["PERMIT#*", "HOLD#*", "INVENTORY#*", "TICKET#*", "ORDER#*", "ACCESS_PROOF#*"]
   }
   prototype_indexes = {
     (module.prototype_persistence.waiting_index_name)  = ["WAIT#*"]
@@ -79,7 +79,7 @@ resource "aws_iam_role_policy" "prototype" {
       Action   = "dynamodb:GetItem"
       Resource = module.prototype_persistence.commerce_table_arn
       Condition = {
-        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = concat(["INVENTORY#*", "HOLD#*", "HOLD_RECEIPT#*", "PERMIT#*"], local.prototype_order_keys) }
+        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = concat(["INVENTORY#*", "HOLD#*", "HOLD_RECEIPT#*", "PERMIT#*", "ACCESS_PROOF#*", "ACCESS_INTENT#*", "ACCESS_GRANT#*", "ACCESS_THROTTLE#*"], local.prototype_order_keys) }
         Null                      = { "dynamodb:LeadingKeys" = "false" }
       }
       }, {
@@ -87,8 +87,25 @@ resource "aws_iam_role_policy" "prototype" {
       Action   = "dynamodb:Query"
       Resource = module.prototype_persistence.commerce_table_arn
       Condition = {
-        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["BUYER#*"] }
+        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["BUYER#*", "ACCESS_GRANT#ACCOUNT#*"] }
         Null                      = { "dynamodb:LeadingKeys" = "false" }
+      }
+      }, {
+      Effect   = "Allow"
+      Action   = "dynamodb:PutItem"
+      Resource = module.prototype_persistence.commerce_table_arn
+      Condition = {
+        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["ACCESS_INTENT#*"] }
+        Null                      = { "dynamodb:LeadingKeys" = "false" }
+      }
+      }, {
+      Effect   = "Allow"
+      Action   = "dynamodb:DeleteItem"
+      Resource = module.prototype_persistence.accounts_table_arn
+      Condition = {
+        "ForAllValues:StringLike"  = { "dynamodb:LeadingKeys" = ["GUEST#*"] }
+        "ForAnyValue:StringEquals" = { "dynamodb:EnclosingOperation" = ["TransactWriteItems"] }
+        Null                       = { "dynamodb:LeadingKeys" = "false" }
       }
       }, {
       Effect   = "Allow"

@@ -9,6 +9,7 @@
     "./orders": "./src/orders.ts",
     "./sandbox-payments": "./src/sandbox-payments.ts",
     "./tickets": "./src/tickets.ts",
+    "./purchase-access": "./src/purchase-access.ts",
     "./reservations": "./src/reservations.ts",
     "./hold-expiry": "./src/hold-expiry.ts",
     "./accounts": "./src/accounts.ts",

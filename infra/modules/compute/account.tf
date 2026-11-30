@@ -10,6 +10,11 @@ variable "account_origin" {
   type = string
 }
 
+variable "account_order_recovery" {
+  type    = bool
+  default = false
+}
+
 variable "accounts_table_name" {
   type = string
 }
@@ -84,12 +89,13 @@ resource "aws_lambda_function" "account" {
 
   environment {
     variables = {
-      EPS_PROFILE       = "aws-prod"
-      ACCOUNT_ORIGIN    = var.account_origin
-      ACCOUNTS_TABLE    = var.accounts_table_name
-      COGNITO_ISSUER    = var.account_cognito.issuer
-      COGNITO_CLIENT_ID = var.account_cognito.client_id
-      COGNITO_DOMAIN    = var.account_cognito.domain
+      EPS_PROFILE        = "aws-prod"
+      ACCOUNT_ORIGIN     = var.account_origin
+      ACCOUNTS_TABLE     = var.accounts_table_name
+      COGNITO_ISSUER     = var.account_cognito.issuer
+      COGNITO_CLIENT_ID  = var.account_cognito.client_id
+      COGNITO_DOMAIN     = var.account_cognito.domain
+      EPS_ORDER_RECOVERY = var.account_order_recovery ? "1" : "0"
     }
   }
 

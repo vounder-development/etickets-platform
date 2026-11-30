@@ -93,7 +93,7 @@ export function createPersistentOrders(store: PersistentOrderStore, {
     if (!order || (prototype ? order.tenantId !== prototype.tenantId : order.status === 'TICKETS_READY') ||
       (order.paymentMode === 'NETOPIA_SANDBOX') !== sandbox) throw notFound();
     const emailOwner = prototype && actor.customerId && actor.verifiedEmail === order.buyer.email;
-    if (order.sessionId !== actor.sessionId && !emailOwner &&
+    if (order.sessionId !== actor.sessionId && actor.orderGrant !== order.id && !emailOwner &&
         (prototype || !actor.customerId || order.customerId !== actor.customerId)) throw notFound();
     return order;
   }
@@ -109,7 +109,7 @@ export function createPersistentOrders(store: PersistentOrderStore, {
     return Promise.all(order.ticketIds.map(async ticketId => {
       const ticket = await prototype.readTicket(ticketId);
       if (!ticket || ticket.orderId !== orderId) throw new Error('Order ticket link is invalid');
-      return { ...ticketSummary(ticket), orderId };
+      return { ...ticketSummary(ticket, clock()), orderId };
     }));
   }
 
@@ -117,6 +117,7 @@ export function createPersistentOrders(store: PersistentOrderStore, {
     if (!prototype || !idPattern.test(ticketId)) throw notFound();
     const ticket = await prototype.readTicket(ticketId);
     if (!ticket) throw notFound();
+    if (actor.ticketGrant?.ticketId === ticketId && actor.ticketGrant.holderVersion === ticket.holderVersion && ticket.holderEmail) return ticket;
     const order = await ownedOrder(actor, ticket.orderId);
     if (order.status !== 'TICKETS_READY' || !order.ticketIds.includes(ticket.id)) throw notFound();
     return ticket;
@@ -124,7 +125,7 @@ export function createPersistentOrders(store: PersistentOrderStore, {
 
   async function getTicket(actor: Actor, ticketId: string) {
     const ticket = await ownedTicket(actor, ticketId);
-    return { ...ticketView(ticket), orderId: ticket.orderId };
+    return { ...ticketView(ticket, clock()), ...(actor.ticketGrant?.ticketId === ticketId ? {} : { orderId: ticket.orderId }) };
   }
 
   async function startOrder(actor: Actor, input: StartOrderInput, idempotencyKey: string) {

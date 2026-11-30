@@ -76,7 +76,8 @@ export function defineArtboard(Design, name, defaults, view) {
             h("p", { role: state.error ? "alert" : "status" }, state.message),
             state.href && h("a", { href: state.href }, state.action),
             state.secondaryHref && h("p", { className: state.accountAccess ? "eps-account-access-secondary" : undefined },
-              h("a", { href: state.secondaryHref }, state.secondaryAction)))
+              h("a", { href: state.secondaryHref }, state.secondaryAction)),
+            state.recoveryHref && h("p", null, h("a", { href: state.recoveryHref }, "Găsește comanda sau biletul")))
         : fragment(
             state?.message && h("p", { role: "alert", className: "eps-message eps-feedback" }, state.message),
             view(this, connected ? artboardValues(this, values) : values),
