@@ -1,0 +1,54 @@
+[
+  {
+    "tenantId": "eps-staging",
+    "eventId": "eps-staging-open",
+    "slug": "eps-staging-open",
+    "name": "EPS Test · Admitere imediată",
+    "type": "FESTIVAL",
+    "city": "Constanța",
+    "venue": "Scenă de test",
+    "startAt": "2031-07-07T16:00:00Z",
+    "endAt": "2031-07-08T01:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "image": "/assets/534108905e6ff1d62609e347b3504948.webp",
+    "genres": ["el", "pop"],
+    "saleId": "eps-staging-open-sale",
+    "saleState": "OPEN",
+    "policy": { "assignmentRequired": false, "onlineCheckInRequired": false },
+    "lineup": [],
+    "schedule": [],
+    "access": [],
+    "description": "Eveniment sintetic pentru testarea rezervărilor EPS.",
+    "reason": "Fixture pentru admitere imediată, schimbarea ofertei și eliberarea rezervării în staging.",
+    "offers": [
+      { "offerId": "general", "version": 1, "name": "Acces general", "accessType": "STANDARD", "unitPriceMinor": 15900, "capacity": 12, "maxQuantity": 4, "description": "Acces standard de test." },
+      { "offerId": "golden", "version": 1, "name": "Golden Circle", "accessType": "GOLDEN", "unitPriceMinor": 24900, "capacity": 4, "maxQuantity": 4, "description": "Acces de test lângă scenă." },
+      { "offerId": "vip", "version": 1, "name": "VIP", "accessType": "VIP", "unitPriceMinor": 69000, "capacity": 1, "maxQuantity": 1, "description": "Un loc pentru verificarea rezervărilor concurente." }
+    ]
+  },
+  {
+    "tenantId": "eps-staging",
+    "eventId": "eps-staging-queued",
+    "slug": "eps-staging-queued",
+    "name": "EPS Test · Acces prin coadă",
+    "type": "FESTIVAL",
+    "city": "Rupea",
+    "venue": "Scenă de test",
+    "startAt": "2031-08-06T17:00:00Z",
+    "endAt": "2031-08-07T01:00:00Z",
+    "timeZone": "Europe/Bucharest",
+    "image": "/assets/db11645716aa6ed00c835f5a78a44fc6.webp",
+    "genres": ["el"],
+    "saleId": "eps-staging-queued-sale",
+    "saleState": "QUEUED",
+    "policy": { "assignmentRequired": false, "onlineCheckInRequired": false },
+    "lineup": [],
+    "schedule": [],
+    "access": [],
+    "description": "Eveniment sintetic pentru verificarea ordinii de admitere în EPS.",
+    "reason": "Fixture pentru coada persistentă și admiterea periodică în staging.",
+    "offers": [
+      { "offerId": "general", "version": 1, "name": "Acces general", "accessType": "STANDARD", "unitPriceMinor": 19900, "capacity": 12, "maxQuantity": 4, "description": "Acces standard de test prin coadă." }
+    ]
+  }
+]

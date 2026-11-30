@@ -2,14 +2,18 @@
 .NOTPARALLEL:
 
 INFRA_BUILD := $(abspath .build/infra)
-export CATALOG_FILE CATALOG_KIND
+export CATALOG_FILE CATALOG_KIND STAGING_ORIGIN
 
-.PHONY: help check-aws check-release bootstrap install-deps build-web build-api infra-check plan deploy catalog-plan publish-catalog
+.PHONY: help check-aws check-release bootstrap install-deps build-web build-api infra-check plan deploy catalog-plan publish-catalog staging-plan deploy-staging staging-seed staging-serve
 help:
 	@printf '%s\n' 'make infra-check   Check Terraform formatting and modules locally' \
 	  'make bootstrap     Create or update the protected Terraform state backend' \
 	  'make plan          Build the site and API and save the production Terraform plan' \
 	  'make deploy        Apply the production plan and smoke-test the site and API' \
+	  'make staging-plan  Build the API and plan the private AWS integration environment' \
+	  'make deploy-staging  Apply the private AWS integration environment' \
+	  'make staging-seed  Publish the synthetic staging fixtures' \
+	  'make staging-serve  Serve the staging browser experience on loopback' \
 	  'make catalog-plan CATALOG_FILE=path.json      Validate and preview catalog publication' \
 	  'make publish-catalog CATALOG_FILE=path.json   Publish validated catalog events' \
 	  'CATALOG_KIND=priced                          Include EPS offers with their stock'
@@ -48,6 +52,8 @@ infra-check:
 	TF_DATA_DIR="$(INFRA_BUILD)/validate/bootstrap" terraform -chdir=infra/bootstrap validate
 	TF_DATA_DIR="$(INFRA_BUILD)/validate/prod" terraform -chdir=infra/environments/prod init -backend=false -lockfile=readonly -input=false
 	TF_DATA_DIR="$(INFRA_BUILD)/validate/prod" terraform -chdir=infra/environments/prod validate
+	TF_DATA_DIR="$(INFRA_BUILD)/validate/staging" terraform -chdir=infra/environments/staging init -backend=false -lockfile=readonly -input=false
+	TF_DATA_DIR="$(INFRA_BUILD)/validate/staging" terraform -chdir=infra/environments/staging validate
 
 plan: check-aws build-web build-api
 	@infra/scripts/production.sh plan "$(INFRA_BUILD)"
@@ -60,3 +66,17 @@ catalog-plan: install-deps
 
 publish-catalog: check-release install-deps
 	@infra/scripts/production.sh publish-catalog "$(INFRA_BUILD)" "$${CATALOG_FILE:?Set CATALOG_FILE to the event manifest}"
+
+staging-plan: check-aws build-api
+	@infra/scripts/production.sh staging-plan "$(INFRA_BUILD)"
+
+deploy-staging: check-release staging-plan
+	@infra/scripts/production.sh staging-apply "$(INFRA_BUILD)"
+
+staging-seed: check-release install-deps
+	@infra/scripts/production.sh staging-seed "$(INFRA_BUILD)"
+
+staging-serve: check-aws install-deps
+	EPS_BUILD_ID=$$(git rev-parse HEAD) EPS_DESIGN=electric NEXT_PUBLIC_EPS_ARTBOARD_PREVIEW=0 pnpm build:web
+	node infra/scripts/prepare-site.mjs apps/web/out "$(INFRA_BUILD)/staging-site"
+	@infra/scripts/production.sh staging-serve "$(INFRA_BUILD)"

@@ -8,7 +8,9 @@
     "./inventory": "./src/inventory.ts",
     "./reservations": "./src/reservations.ts",
     "./hold-expiry": "./src/hold-expiry.ts",
-    "./accounts": "./src/accounts.ts"
+    "./accounts": "./src/accounts.ts",
+    "./admission": "./src/admission.ts",
+    "./guest-sessions": "./src/guest-sessions.ts"
   },
   "scripts": { "typecheck": "tsc -p tsconfig.json" },
   "dependencies": {

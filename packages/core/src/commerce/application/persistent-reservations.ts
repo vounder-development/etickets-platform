@@ -62,7 +62,7 @@ function requestKey(sessionId: string, operation: ReservationRequestKey['operati
   return { sessionId, operation, idempotencyKey };
 }
 
-function saleAt(event: EventDetails, now: number): Sale {
+export function saleAt(event: EventDetails, now: number): Sale {
   const state = event.saleState === 'SCHEDULED' ? (Date.parse(event.saleOpensAt ?? '') <= now ? 'OPEN' : 'CLOSED') : event.saleState;
   return { eventId: event.eventId, tenantId: event.tenantId, saleId: event.saleId, title: event.name,
     policy: event.policy, offers: event.offers, state };

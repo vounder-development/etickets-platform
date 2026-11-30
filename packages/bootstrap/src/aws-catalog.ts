@@ -20,7 +20,9 @@ interface InventoryReader {
 const ticketOptions = new Map(announcedTicketOptions.flatMap(({ eventIds, options }) =>
   eventIds.map(eventId => [eventId, options] as const)));
 
-export function createProductionCatalog(repository: PublishedCatalog, clock = Date.now, inventory?: InventoryReader) {
+export function createProductionCatalog(repository: PublishedCatalog, clock = Date.now, inventory?: InventoryReader, {
+  checkoutMode,
+}: { checkoutMode?: 'HOLD_ONLY' } = {}) {
   async function project(events: readonly EventDetails[], now = clock()) {
     const eventsWithOffers = events.filter(event => event.offers.length);
     let availability: Availability | undefined;
@@ -38,7 +40,7 @@ export function createProductionCatalog(repository: PublishedCatalog, clock = Da
         if (typeof stock === 'number' && Number.isSafeInteger(stock) && stock >= 0) offer.availability = stock;
       }
       // Sales open only when the production purchase flow is available.
-      if (view.saleState === 'OPEN' || view.saleState === 'QUEUED') view.saleState = 'PAUSED';
+      if (!checkoutMode && (view.saleState === 'OPEN' || view.saleState === 'QUEUED')) view.saleState = 'PAUSED';
       return view;
     });
   }
@@ -69,7 +71,11 @@ export function createProductionCatalog(repository: PublishedCatalog, clock = Da
         } while (cursor);
       }
       const candidates = await project(Array.from(events.values()), now);
-      return [...recommend(candidates, preferences), ...recommendProgramme(candidates, preferences.genres, now)];
+      const priced = recommend(candidates, preferences);
+      return [
+        ...priced.map(item => checkoutMode ? { ...item, checkoutMode } : item),
+        ...recommendProgramme(candidates, preferences.genres, now),
+      ];
     }
   };
 }

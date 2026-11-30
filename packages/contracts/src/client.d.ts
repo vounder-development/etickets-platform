@@ -790,6 +790,8 @@ export interface operations {
                         totalMinor: number;
                         /** @enum {string} */
                         currency: "RON";
+                        /** @enum {string} */
+                        checkoutMode?: "HOLD_ONLY";
                     } | {
                         eventId: string;
                         eventSlug: string;
@@ -1007,6 +1009,8 @@ export interface operations {
                         offerVersion: number;
                         quantity: number;
                         accessType: string;
+                        /** @enum {string} */
+                        checkoutMode?: "HOLD_ONLY";
                     };
                 };
             };
@@ -1057,6 +1061,8 @@ export interface operations {
                         offerVersion: number;
                         quantity: number;
                         accessType: string;
+                        /** @enum {string} */
+                        checkoutMode?: "HOLD_ONLY";
                     };
                 };
             };
@@ -1119,6 +1125,8 @@ export interface operations {
                         offerVersion: number;
                         quantity: number;
                         accessType: string;
+                        /** @enum {string} */
+                        checkoutMode?: "HOLD_ONLY";
                     };
                 };
             };

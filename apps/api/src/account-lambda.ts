@@ -1,8 +1,9 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import { createDynamoAccountStore, type AccountStore } from '@eps/dynamo/accounts';
 import { routes } from '@eps/contracts/http';
 import { apiHeaders } from './public-catalog.ts';
+import { cookie, cookieProof, hash, opaque, randomProof, sameProof } from './session-proof.ts';
 
 type AccountConfig = Readonly<{ origin: string; issuer: string; clientId: string; domain: string }>;
 type FunctionEvent = Readonly<{
@@ -21,27 +22,9 @@ const loginSeconds = 600;
 const sessionSeconds = 28_800;
 const callbackPath = '/v1/auth/callback';
 const failedSignIn = '/cont/?auth=failed';
-const opaque = /^[A-Za-z0-9_-]{43}$/u;
 const continuations = new Set(['/', '/cont/', '/checkout/', '/order/', '/ticket/', '/order-access/', '/ticket-access/', '/ticket-invitation/']);
 
-const randomProof = () => randomBytes(32).toString('base64url');
-const hash = (value: string) => createHash('sha256').update(value).digest('base64url');
 const csrf = (credential: string) => hash(`eps/account/csrf/v1:${credential}`);
-
-function cookie(name: string, value: string, maxAge: number) {
-  return `${name}=${value}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
-}
-
-function cookieProof(cookies: string, name: string): string | undefined {
-  const matches = cookies.split(';').map(pair => pair.trim()).filter(pair => pair.startsWith(`${name}=`));
-  const proof = matches.length === 1 ? matches[0].slice(name.length + 1) : '';
-  return opaque.test(proof) ? proof : undefined;
-}
-
-function sameProof(given: unknown, expected: string): boolean {
-  return typeof given === 'string' && opaque.test(given) &&
-    timingSafeEqual(Buffer.from(given), Buffer.from(expected));
-}
 
 function continuation(value: string | undefined, origin: string) {
   if (!value?.startsWith('/') || value.startsWith('//')) return '/cont/';

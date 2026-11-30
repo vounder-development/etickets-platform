@@ -32,9 +32,30 @@ bucket="eps-terraform-$account-$region"
 bootstrap_key=bootstrap/terraform.tfstate
 bootstrap_dir="$build_dir/bootstrap"
 prod_dir=infra/environments/prod
+staging_dir=infra/environments/staging
 
 state_key_arn() {
   aws_call kms describe-key --key-id alias/eps-terraform-state --query KeyMetadata.Arn --output text
+}
+
+init_environment_backend() {
+  if ! aws_call s3api head-object --bucket "$bucket" --key "$bootstrap_key" --expected-bucket-owner "$account" >/dev/null; then
+    printf 'The protected Terraform backend must be initialized with make bootstrap.\n' >&2
+    return 1
+  fi
+  kms_key_arn=$(state_key_arn)
+  terraform -chdir="$1" init -reconfigure -lockfile=readonly -input=false \
+    -backend-config="bucket=$bucket" -backend-config="region=$region" \
+    -backend-config="kms_key_id=$kms_key_arn"
+}
+
+staging_function_name() {
+  function_name=$(terraform -chdir="$staging_dir" output -raw staging_function_name)
+  if [ "$function_name" != eps-staging-api ]; then
+    printf 'The Terraform output did not identify the staging function.\n' >&2
+    return 1
+  fi
+  printf '%s\n' "$function_name"
 }
 
 prepare_bootstrap_backend() {
@@ -100,14 +121,7 @@ case "$command" in
     ;;
   plan)
     umask 077
-    if ! aws_call s3api head-object --bucket "$bucket" --key "$bootstrap_key" --expected-bucket-owner "$account" >/dev/null; then
-      printf 'The protected Terraform backend must be initialized with make bootstrap.\n' >&2
-      exit 1
-    fi
-    kms_key_arn=$(state_key_arn)
-    terraform -chdir="$prod_dir" init -reconfigure -lockfile=readonly -input=false \
-      -backend-config="bucket=$bucket" -backend-config="region=$region" \
-      -backend-config="kms_key_id=$kms_key_arn"
+    init_environment_backend "$prod_dir"
     terraform -chdir="$prod_dir" validate
     terraform -chdir="$prod_dir" plan -input=false -lock-timeout=5m \
       -var="aws_account_id=$account" -var="aws_region=$region" \
@@ -154,6 +168,44 @@ case "$command" in
         ;;
     esac
     node apps/api/scripts/publish-catalog.ts "$@"
+    ;;
+  staging-plan)
+    umask 077
+    init_environment_backend "$staging_dir"
+    terraform -chdir="$staging_dir" validate
+    terraform -chdir="$staging_dir" plan -input=false -lock-timeout=5m \
+      -var="aws_account_id=$account" -var="aws_region=$region" \
+      -var="staging_package_path=$build_dir/staging.zip" \
+      -var="staging_origin=${STAGING_ORIGIN:-http://localhost:3001}" \
+      -out="$build_dir/staging.tfplan"
+    ;;
+  staging-apply)
+    terraform -chdir="$staging_dir" apply -input=false -lock-timeout=5m "$build_dir/staging.tfplan"
+    function_name=$(staging_function_name)
+    invocation=$(aws_call lambda invoke --function-name "$function_name" --qualifier live --invocation-type DryRun \
+      --query StatusCode --output text /dev/null)
+    [ "$invocation" = 204 ]
+    printf 'Verified IAM access to %s:live.\n' "$function_name"
+    ;;
+  staging-seed)
+    init_environment_backend "$staging_dir"
+    table=$(terraform -chdir="$staging_dir" output -raw catalog_table_name)
+    inventory_table=$(terraform -chdir="$staging_dir" output -raw commerce_table_name)
+    if [ "$table" != eps-staging-catalog ] || [ "$inventory_table" != eps-staging-commerce ]; then
+      printf 'The Terraform outputs did not identify the staging tables.\n' >&2
+      exit 1
+    fi
+    actor=$(aws_call sts get-caller-identity --query Arn --output text)
+    node apps/api/scripts/publish-catalog.ts --mode apply --input catalog/staging-fixtures.json \
+      --table "$table" --inventory-table "$inventory_table" --kind priced --actor "$actor"
+    ;;
+  staging-serve)
+    init_environment_backend "$staging_dir"
+    EPS_STAGING_FUNCTION_NAME=$(staging_function_name)
+    STAGING_ORIGIN=$(terraform -chdir="$staging_dir" output -raw staging_origin)
+    export EPS_STAGING_FUNCTION_NAME STAGING_ORIGIN
+    export EPS_STAGING_FUNCTION_QUALIFIER=live EPS_STAGING_SITE_DIR="$build_dir/staging-site"
+    exec node apps/api/src/staging-proxy.ts
     ;;
   *)
     printf 'Unknown deployment action: %s.\n' "$command" >&2

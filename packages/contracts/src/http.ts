@@ -52,7 +52,7 @@ const recommendationEvent = z.object({
 const recommendations = z.array(z.union([
   recommendationEvent.extend({
     offerId: id, offerVersion: version, offerName: text, accessType, quantity, unitPriceMinor: money,
-    totalMinor: money, currency: z.literal('RON')
+    totalMinor: money, currency: z.literal('RON'), checkoutMode: z.literal('HOLD_ONLY').optional(),
   }),
   recommendationEvent.extend({
     kind: z.literal('PROGRAMME'), timeZone: text, datePrecision: z.literal('DAY').optional(),
@@ -66,7 +66,8 @@ const queue = z.object({ state: z.enum(['WAITING', 'ADMITTED', 'SOLD_OUT', 'CLOS
 const offerSelection = z.strictObject({ offerId: id, offerVersion: version, quantity });
 const reserve = offerSelection.extend({ eventId: id });
 const reservation = z.object({ reservationId: id, expiresAt: instant, unitPriceMinor: money,
-  totalMinor: money, currency: z.literal('RON'), version, eventId: id, offerId: id, offerVersion: version, quantity, accessType: z.string()
+  totalMinor: money, currency: z.literal('RON'), version, eventId: id, offerId: id, offerVersion: version, quantity, accessType: z.string(),
+  checkoutMode: z.literal('HOLD_ONLY').optional(),
 });
 const buyer = z.strictObject({ email, firstName: text, lastName: text });
 const order = z.object({

@@ -32,3 +32,4 @@ async function packageLambda(source, filename) {
 await packageLambda('catalog-lambda.ts', 'api.zip');
 await packageLambda('hold-expiry-lambda.ts', 'hold-expiry.zip');
 await packageLambda('account-lambda.ts', 'account.zip');
+await packageLambda('staging-lambda.ts', 'staging.zip');

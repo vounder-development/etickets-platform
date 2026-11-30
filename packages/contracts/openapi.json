@@ -1017,6 +1017,12 @@
                             "enum": [
                               "RON"
                             ]
+                          },
+                          "checkoutMode": {
+                            "type": "string",
+                            "enum": [
+                              "HOLD_ONLY"
+                            ]
                           }
                         },
                         "required": [
@@ -1633,6 +1639,12 @@
                     },
                     "accessType": {
                       "type": "string"
+                    },
+                    "checkoutMode": {
+                      "type": "string",
+                      "enum": [
+                        "HOLD_ONLY"
+                      ]
                     }
                   },
                   "required": [
@@ -1771,6 +1783,12 @@
                     },
                     "accessType": {
                       "type": "string"
+                    },
+                    "checkoutMode": {
+                      "type": "string",
+                      "enum": [
+                        "HOLD_ONLY"
+                      ]
                     }
                   },
                   "required": [
@@ -1965,6 +1983,12 @@
                     },
                     "accessType": {
                       "type": "string"
+                    },
+                    "checkoutMode": {
+                      "type": "string",
+                      "enum": [
+                        "HOLD_ONLY"
+                      ]
                     }
                   },
                   "required": [

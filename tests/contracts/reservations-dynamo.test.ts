@@ -3,15 +3,18 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createDynamoCatalog } from '../../packages/adapters/dynamo/src/catalog.ts';
+import { createDynamoAdmissionStore } from '../../packages/adapters/dynamo/src/admission.ts';
 import { createDynamoHoldExpiryStore } from '../../packages/adapters/dynamo/src/hold-expiry.ts';
 import { inventoryKey } from '../../packages/adapters/dynamo/src/inventory.ts';
 import { createDynamoReservationStore, holdKey, permitKey } from '../../packages/adapters/dynamo/src/reservations.ts';
 import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
 import type { EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
 import { createHoldExpiry, createPersistentReservations } from '../../packages/core/src/commerce/application/persistent-reservations.ts';
+import { createPersistentAdmission } from '../../packages/core/src/admission/application/persistent-admission.ts';
 
 const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
 const indexName = 'hold-due';
+const waitingIndexName = 'waiting';
 const startTime = Date.parse('2027-07-08T12:00:00Z');
 
 function fixture(eventId: string, capacity: [number, number]): EventDetails {
@@ -63,11 +66,15 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
       AttributeDefinitions: attributes,
     };
     if (TableName === commerceTableName) {
-      attributes.push({ AttributeName: 'holdShard', AttributeType: 'S' }, { AttributeName: 'holdDueAt', AttributeType: 'N' });
+      attributes.push({ AttributeName: 'holdShard', AttributeType: 'S' }, { AttributeName: 'holdDueAt', AttributeType: 'N' },
+        { AttributeName: 'waitingShard', AttributeType: 'S' }, { AttributeName: 'waitingSort', AttributeType: 'S' });
       Object.assign(input, {
         GlobalSecondaryIndexes: [{
           IndexName: indexName, Projection: { ProjectionType: 'KEYS_ONLY' },
           KeySchema: [{ AttributeName: 'holdShard', KeyType: 'HASH' }, { AttributeName: 'holdDueAt', KeyType: 'RANGE' }],
+        }, {
+          IndexName: waitingIndexName, Projection: { ProjectionType: 'KEYS_ONLY' },
+          KeySchema: [{ AttributeName: 'waitingShard', KeyType: 'HASH' }, { AttributeName: 'waitingSort', KeyType: 'RANGE' }],
         }],
       });
     }
@@ -85,6 +92,8 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     clock, id: randomUUID, holdMs: 10_000,
   });
   const worker = () => createHoldExpiry(createDynamoHoldExpiryStore({ tableName: commerceTableName, indexName, client }), { clock });
+  const makeAdmissionStore = () => createDynamoAdmissionStore({ catalogTableName, commerceTableName, waitingIndexName, client });
+  const admission = (store = makeAdmissionStore()) => createPersistentAdmission(store, { clock, id: randomUUID, permitMs: 3_000 });
 
   async function publish(event: EventDetails) {
     await catalog.saveDraft(event, operation(`draft-${event.eventId}`));
@@ -250,5 +259,77 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.deepEqual(await permit(event, buyer), originalPermit);
     await assertStock(event, 0, 4, 0);
     await assertStock(event, 1, 0, 1);
+  });
+
+  await t.test('open admission issues one durable permit and only renews an explicitly rejoined unused expired permit', async () => {
+    const event = { ...fixture('open-admission', [1, 0]), saleState: 'OPEN' as const };
+    await publish(event);
+    const buyer = 'open-buyer';
+    await assert.rejects(admission().getQueue(buyer, event.eventId), { code: 'WAITING_ROOM_REQUIRED' });
+    const results = await Promise.all(Array.from({ length: 5 }, () => admission().joinQueue(buyer, event.eventId)));
+    assert.ok(results.every(result => result.state === 'ADMITTED' && result.permitExpiresAt === results[0].permitExpiresAt));
+    const previous = await permit(event, buyer);
+    now = previous.expiresAt;
+    assert.equal((await admission().getQueue(buyer, event.eventId)).state, 'EXPIRED');
+    assert.deepEqual(await permit(event, buyer), previous);
+    assert.equal((await admission().joinQueue(buyer, event.eventId)).state, 'ADMITTED');
+    const renewed = await permit(event, buyer);
+    assert.notEqual(renewed.permitId, previous.permitId);
+    const hold = await ledger().reserve(buyer, { eventId: event.eventId, ...selection(event, 0, 1) }, 'admission-hold');
+    assert.equal(hold.quantity, 1);
+    now = renewed.expiresAt;
+    assert.equal((await admission().joinQueue(buyer, event.eventId)).state, 'ADMITTED');
+    assert.equal((await permit(event, buyer)).permitId, renewed.permitId);
+    assert.ok((await permit(event, buyer)).consumedAt);
+  });
+
+  await t.test('queued admission polls inertly and ticks one durable FIFO permit per minute across workers', async () => {
+    const event = fixture('fifo-admission', [3, 1]);
+    await publish(event);
+    now = startTime;
+    const first = 'z-earlier';
+    const second = 'a-later';
+    assert.equal((await admission().joinQueue(first, event.eventId)).state, 'WAITING');
+    now++;
+    assert.equal((await admission().joinQueue(second, event.eventId)).state, 'WAITING');
+    assert.equal((await admission().getQueue(first, event.eventId)).state, 'WAITING');
+    assert.equal(await makeStore().readPermit(event.eventId, event.saleId, first), undefined);
+    const grants = await Promise.all([admission().tick(event.eventId, startTime), admission().tick(event.eventId, startTime)]);
+    assert.equal(grants[0] + grants[1], 1);
+    assert.equal((await admission().getQueue(first, event.eventId)).state, 'ADMITTED');
+    assert.equal((await admission().getQueue(second, event.eventId)).state, 'WAITING');
+    const issued = await permit(event, first);
+    assert.equal(issued.waitingShard, undefined);
+    assert.equal(issued.waitingSort, undefined);
+    now = issued.expiresAt;
+    assert.equal((await admission().joinQueue(first, event.eventId)).state, 'WAITING');
+    assert.equal(await admission().tick(event.eventId, startTime), 0);
+    now = startTime + 60_000;
+    assert.equal(await admission().tick(event.eventId, startTime), 0);
+    assert.equal(await admission().tick(event.eventId), 1);
+    assert.equal((await admission().getQueue(second, event.eventId)).state, 'ADMITTED');
+    assert.equal((await admission().getQueue(first, event.eventId)).state, 'WAITING');
+  });
+
+  await t.test('waiting Room tick checks stock and revalidates that the sale is still queued at commit', async () => {
+    const event = fixture('paused-queue-tick', [1, 0]);
+    await publish(event);
+    const buyer = 'queued-buyer';
+    await admission().joinQueue(buyer, event.eventId);
+    const standby = makeAdmissionStore();
+    const racing = admission({ ...standby, async writeEntry(change) {
+      await catalog.changeSaleState(event.tenantId, event.eventId, 'PAUSED', operation('pause-before-grant'));
+      return standby.writeEntry(change);
+    } });
+    assert.equal(await racing.tick(event.eventId), 0);
+    assert.equal((await admission().getQueue(buyer, event.eventId)).state, 'PAUSED');
+    assert.equal(await makeStore().readPermit(event.eventId, event.saleId, buyer), undefined);
+    await catalog.changeSaleState(event.tenantId, event.eventId, 'OPEN', operation('resume-before-grant'));
+    assert.equal(await admission().tick(event.eventId), 1);
+    await ledger().reserve(buyer, { eventId: event.eventId, ...selection(event, 0, 1) }, 'queued-hold');
+    const other = 'queued-after-hold';
+    assert.equal((await admission().joinQueue(other, event.eventId)).state, 'WAITING');
+    assert.equal(await admission().tick(event.eventId), 0);
+    assert.equal((await admission().getQueue(other, event.eventId)).state, 'WAITING');
   });
 });

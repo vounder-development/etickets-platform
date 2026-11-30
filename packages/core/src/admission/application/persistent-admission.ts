@@ -1,0 +1,134 @@
+import type { QueueStatus } from '../domain/queue.ts';
+import { saleAt, type ReservationPermit, type ReservationStore } from '../../commerce/application/persistent-reservations.ts';
+import { conflict, invalid, notFound, type Sale } from '../../commerce/domain/ticketing.ts';
+
+type Scope = Readonly<{ eventId: string; saleId: string; sessionId: string }>;
+export type WaitingEntry = Scope & Readonly<{ kind: 'QUEUE_ENTRY'; joinedAt: number; entryId: string }>;
+type IssuedPermit = ReservationPermit & Readonly<{ kind: 'PERMIT' }>;
+export type AdmissionEntry = WaitingEntry | IssuedPermit;
+export type WaitingCandidate = Readonly<{ sessionId: string; joinedAt: number }>;
+export type AdmissionWrite = Readonly<{
+  entry: AdmissionEntry;
+  previous?: AdmissionEntry;
+  revision: number;
+  tenantId: string;
+  now: number;
+  tickWindow?: number;
+}>;
+
+export interface AdmissionStore extends Pick<ReservationStore, 'readSale' | 'readStock'> {
+  readEntry(scope: Scope): Promise<AdmissionEntry | undefined>;
+  findWaiting(eventId: string, saleId: string): Promise<WaitingCandidate[]>;
+  writeEntry(input: AdmissionWrite): Promise<boolean>;
+}
+
+const minuteMs = 60_000;
+const idPattern = /^[A-Za-z0-9_-]{1,128}$/u;
+const joinAttempts = 4;
+
+function queueStatus(saleId: string, state: QueueStatus['state'], expiresAt?: number): QueueStatus {
+  return {
+    saleId, state, nextPollMs: state === 'WAITING' || state === 'PAUSED' ? 25_000 : 5_000,
+    ...(expiresAt === undefined ? {} : { permitExpiresAt: new Date(expiresAt).toISOString() }),
+  };
+}
+
+function closedStatus(sale: Sale) {
+  if (sale.state === 'CLOSED' || sale.state === 'PAUSED' || sale.state === 'SOLD_OUT') return queueStatus(sale.saleId, sale.state);
+}
+
+function permitStatus(permit: IssuedPermit, now: number) {
+  return permit.consumedAt === undefined && permit.expiresAt <= now
+    ? queueStatus(permit.saleId, 'EXPIRED') : queueStatus(permit.saleId, 'ADMITTED', permit.expiresAt);
+}
+
+export function createPersistentAdmission(store: AdmissionStore, {
+  clock, id, permitMs = 180_000,
+}: { clock: () => number; id: () => string; permitMs?: number }) {
+  if (!Number.isSafeInteger(permitMs) || permitMs <= 0) throw new Error('A positive permit duration is required');
+
+  async function saleFor(eventId: string) {
+    if (!idPattern.test(eventId)) throw invalid('Identificatorul evenimentului este invalid.');
+    const published = await store.readSale(eventId);
+    if (!published) throw notFound();
+    return { revision: published.revision, sale: saleAt(published.event, clock()) };
+  }
+
+  async function inventory(sale: Sale) {
+    const stock = await Promise.all(sale.offers.map(async offer => {
+      const row = await store.readStock({ eventId: sale.eventId, offerId: offer.offerId, offerVersion: offer.version });
+      if (!row || row.tenantId !== sale.tenantId || row.capacity !== offer.capacity || row.eventId !== sale.eventId
+        || row.offerId !== offer.offerId || row.offerVersion !== offer.version) {
+        throw conflict('INVENTORY_UNAVAILABLE', 'Stocul este indisponibil momentan. Încearcă din nou.', true);
+      }
+      return row;
+    }));
+    return { soldOut: stock.every(row => row.sold >= row.capacity), hasAvailable: stock.some(row => row.available > 0) };
+  }
+
+  function scopeFor(sale: Sale, sessionId: string): Scope {
+    if (!idPattern.test(sessionId)) throw invalid('Sesiunea este invalidă.');
+    return { eventId: sale.eventId, saleId: sale.saleId, sessionId };
+  }
+
+  function issue(scope: Scope, now: number): IssuedPermit {
+    return { ...scope, kind: 'PERMIT', permitId: id(), expiresAt: now + permitMs };
+  }
+
+  return {
+    async joinQueue(sessionId: string, eventId: string) {
+      for (let attempt = 0; attempt < joinAttempts; attempt++) {
+        const { sale, revision } = await saleFor(eventId);
+        const closed = closedStatus(sale);
+        if (closed) return closed;
+        const scope = scopeFor(sale, sessionId);
+        const previous = await store.readEntry(scope);
+        if (previous?.kind === 'PERMIT') {
+          const status = permitStatus(previous, clock());
+          if (status.state !== 'EXPIRED') return status;
+        }
+        if ((await inventory(sale)).soldOut) return queueStatus(sale.saleId, 'SOLD_OUT');
+        const now = clock();
+        if (sale.state === 'QUEUED' && previous?.kind === 'QUEUE_ENTRY') return queueStatus(sale.saleId, 'WAITING');
+        const entry: AdmissionEntry = sale.state === 'OPEN' ? issue(scope, now)
+          : { ...scope, kind: 'QUEUE_ENTRY', joinedAt: now, entryId: id() };
+        if (await store.writeEntry({ entry, previous, revision, tenantId: sale.tenantId, now })) {
+          return entry.kind === 'PERMIT' ? permitStatus(entry, now) : queueStatus(sale.saleId, 'WAITING');
+        }
+      }
+      throw conflict('ADMISSION_BUSY', 'Admiterea este ocupată momentan. Încearcă din nou.', true);
+    },
+
+    async getQueue(sessionId: string, eventId: string) {
+      const { sale } = await saleFor(eventId);
+      const closed = closedStatus(sale);
+      if (closed) return closed;
+      const entry = await store.readEntry(scopeFor(sale, sessionId));
+      if (entry?.kind === 'PERMIT') return permitStatus(entry, clock());
+      if ((await inventory(sale)).soldOut) return queueStatus(sale.saleId, 'SOLD_OUT');
+      if (entry) return queueStatus(sale.saleId, 'WAITING');
+      throw conflict('WAITING_ROOM_REQUIRED', 'Intră în coada vânzării.', true);
+    },
+
+    async tick(eventId: string, scheduledAt = clock()) {
+      const tickWindow = Math.floor(scheduledAt / minuteMs) * minuteMs;
+      function currentWindow(now: number) { return now >= scheduledAt && now < tickWindow + minuteMs; }
+      if (!Number.isSafeInteger(scheduledAt) || scheduledAt < 0 || !currentWindow(clock())) return 0;
+      const { sale, revision } = await saleFor(eventId);
+      if (sale.state !== 'QUEUED' || !(await inventory(sale)).hasAvailable) return 0;
+      const candidates = await store.findWaiting(sale.eventId, sale.saleId);
+      for (const candidate of candidates) {
+        const scope = scopeFor(sale, candidate.sessionId);
+        const previous = await store.readEntry(scope);
+        if (previous?.kind !== 'QUEUE_ENTRY' || previous.joinedAt !== candidate.joinedAt) continue;
+        const now = clock();
+        if (!currentWindow(now)) return 0;
+        const applied = await store.writeEntry({
+          entry: issue(scope, now), previous, revision, tenantId: sale.tenantId, now, tickWindow,
+        });
+        return applied ? 1 : 0;
+      }
+      return 0;
+    },
+  };
+}

@@ -1,0 +1,169 @@
+import { randomUUID } from 'node:crypto';
+import { routes } from '@eps/contracts/http';
+import { createPersistentAdmission } from '@eps/core/admission/application/persistent-admission';
+import { createHoldExpiry, createPersistentReservations } from '@eps/core/commerce/application/persistent-reservations';
+import { TicketingError, invalid } from '@eps/core/commerce/domain/ticketing';
+import { createDynamoAdmissionStore } from '@eps/dynamo/admission';
+import { createDynamoCatalogReader } from '@eps/dynamo/catalog-reader';
+import { createDynamoGuestSessions, type GuestSessions } from '@eps/dynamo/guest-sessions';
+import { createDynamoHoldExpiryStore } from '@eps/dynamo/hold-expiry';
+import { createDynamoInventoryReader } from '@eps/dynamo/inventory';
+import { createDynamoReservationStore } from '@eps/dynamo/reservations';
+import { createProductionCatalog } from '../../../packages/bootstrap/src/aws-catalog.ts';
+import { apiHeaders, missingResource, respondWithCatalog, type PublicCatalog } from './public-catalog.ts';
+import { cookieProof, hash, randomProof, sameProof } from './session-proof.ts';
+
+export type StagingHttp = Readonly<{
+  operation: 'http'; method: string; path: string; headers: Record<string, string>; body?: string;
+}>;
+type StagingInvocation = StagingHttp | Readonly<{ operation: 'tick'; scheduledAt?: string }>;
+export type StagingReply = { status: number; headers: Record<string, string>; cookies: string[]; body: string };
+
+const sessionCookie = 'eps_staging_session';
+const sessionSeconds = 8 * 60 * 60;
+const checkoutMode = 'HOLD_ONLY';
+const queuePath = /^\/v1\/events\/([A-Za-z0-9_-]{1,128})\/queue$/u;
+const reservationPath = /^\/v1\/reservations\/([A-Za-z0-9_-]{1,128})$/u;
+const csrf = (credential: string) => hash(`eps/staging/csrf/v1:${credential}`);
+
+function parseBody(request: StagingHttp, headers: Headers): unknown {
+  if (headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
+    throw new TicketingError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Cererea trebuie să conțină JSON.');
+  }
+  if (Buffer.byteLength(request.body ?? '') > 4096) throw new TicketingError(413, 'INVALID_INPUT', 'Cererea este prea mare.');
+  try { return JSON.parse(request.body ?? ''); }
+  catch { throw invalid('Cererea trebuie să conțină JSON valid.'); }
+}
+
+export function stagingHandler({ origin, guestSessions, catalog, admission, reservations, expiry, queueEvents, clock = Date.now }: {
+  origin: string;
+  guestSessions: GuestSessions;
+  catalog: PublicCatalog;
+  admission: ReturnType<typeof createPersistentAdmission>;
+  reservations: ReturnType<typeof createPersistentReservations>;
+  expiry: ReturnType<typeof createHoldExpiry>;
+  queueEvents: readonly string[];
+  clock?: () => number;
+}) {
+  const local = new URL(origin);
+  if (origin !== local.origin || local.protocol !== 'http:' || local.hostname !== 'localhost') {
+    throw new Error('Staging requires an HTTP localhost origin');
+  }
+
+  async function http(event: StagingHttp): Promise<Response> {
+    const correlationId = randomUUID();
+    const responseHeaders = apiHeaders(correlationId);
+    const json = (data: unknown, status = 200) => Response.json(data, { status, headers: responseHeaders });
+    const failure = (error: TicketingError) => json({ code: error.code, message: error.message, retryable: error.retryable, correlationId }, error.status);
+    try {
+      const method = event.method;
+      const url = new URL(event.path, origin);
+      if (url.origin !== origin || !event.path.startsWith('/') || event.path.startsWith('//') ||
+        !url.pathname.startsWith('/v1/') || !['GET', 'POST', 'PATCH'].includes(method)) return missingResource(correlationId);
+      const headers = new Headers(event.headers);
+      const publicResult = await respondWithCatalog(new Request(url, {
+        method, headers, body: method === 'POST' ? event.body : undefined,
+      }), catalog);
+      if (publicResult) return publicResult;
+
+      const path = url.pathname;
+      const sessionPath = method === 'GET' && path === '/v1/session';
+      const eventId = queuePath.exec(path)?.[1];
+      const reservationId = reservationPath.exec(path)?.[1];
+      const queue = eventId && (method === 'GET' || method === 'POST');
+      const reserve = method === 'POST' && path === '/v1/reservations';
+      const held = reservationId && (method === 'GET' || method === 'PATCH');
+      if (!sessionPath && !queue && !reserve && !held) return missingResource(correlationId);
+      let credential = cookieProof(headers.get('Cookie') ?? '', sessionCookie);
+      let session = credential ? await guestSessions.read(hash(credential), clock()) : undefined;
+      if (sessionPath) {
+        if (!session || !credential) {
+          credential = randomProof();
+          session = { sessionId: randomUUID(), expiresAt: clock() + sessionSeconds * 1000 };
+          await guestSessions.create(hash(credential), session);
+          // WebKit rejects Secure cookies over HTTP localhost. This cookie only authorizes the isolated test tables.
+          responseHeaders.append('Set-Cookie', `${sessionCookie}=${credential}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${sessionSeconds}`);
+        }
+        return json({ csrfToken: csrf(credential) });
+      }
+      if (!session || !credential) throw new TicketingError(401, 'SESSION_REQUIRED', 'Reîncarcă pagina pentru a continua.');
+      if (method === 'GET') {
+        if (queue && eventId) return json(await admission.getQueue(session.sessionId, eventId));
+        return json({ ...await reservations.getReservation(session.sessionId, reservationId!), checkoutMode });
+      }
+
+      if (headers.get('Origin') !== origin || !sameProof(headers.get('X-CSRF-Token'), csrf(credential))) {
+        throw new TicketingError(403, 'FORBIDDEN', 'Acțiunea nu este permisă.');
+      }
+      const key = headers.get('Idempotency-Key') ?? '';
+      if (!/^[A-Za-z0-9_.:-]{8,128}$/u.test(key)) throw invalid('Cheia de idempotență lipsește sau este invalidă.');
+      const payload = parseBody(event, headers);
+      if (queue && eventId) {
+        if (!routes.joinQueue.body.safeParse(payload).success) throw invalid('Datele cererii sunt invalide.');
+        return json(await admission.joinQueue(session.sessionId, eventId));
+      }
+      if (reserve) {
+        const input = routes.reserve.body.safeParse(payload);
+        if (!input.success) throw invalid('Datele cererii sunt invalide.');
+        return json({ ...await reservations.reserve(session.sessionId, input.data, key), checkoutMode }, 201);
+      }
+      const input = routes.replace.body.safeParse(payload);
+      if (!input.success) throw invalid('Datele cererii sunt invalide.');
+      return json({ ...await reservations.replaceReservation(session.sessionId, reservationId!, input.data, key), checkoutMode });
+    } catch (error) {
+      if (error instanceof TicketingError) return failure(error);
+      console.error('Staging commerce request failed', { correlationId, type: error instanceof Error ? error.name : 'unknown' });
+      return failure(new TicketingError(503, 'UNAVAILABLE', 'Serviciul este momentan indisponibil.', true));
+    }
+  }
+
+  async function tick(scheduledAt: string | undefined) {
+    const time = scheduledAt === undefined ? clock() : Date.parse(scheduledAt);
+    if (!Number.isFinite(time)) throw new Error('Invalid staging scheduler time');
+    const { examined, released } = await expiry.expireDue();
+    let admitted = 0;
+    for (const id of queueEvents) {
+      try { admitted += await admission.tick(id, time); }
+      catch (error) {
+        // The staging schedule can start before the operator seeds the event.
+        if (!(error instanceof TicketingError) || error.code !== 'NOT_FOUND') throw error;
+      }
+    }
+    const result = { examined, released, admitted };
+    console.info('commerce.staging_tick', result);
+    return result;
+  }
+
+  return async (event: StagingInvocation): Promise<StagingReply | Awaited<ReturnType<typeof tick>>> => {
+    if (event.operation === 'tick') return tick(event.scheduledAt);
+    if (event.operation !== 'http') throw new Error('Unknown staging operation');
+    const response = await http(event);
+    const cookies = response.headers.getSetCookie();
+    response.headers.delete('Set-Cookie');
+    return { status: response.status, headers: Object.fromEntries(response.headers), cookies, body: await response.text() };
+  };
+}
+
+let deployed: ReturnType<typeof stagingHandler> | undefined;
+export function handler(event: StagingInvocation) {
+  if (!deployed) {
+    const { EPS_PROFILE, CATALOG_TABLE, COMMERCE_TABLE, ACCOUNTS_TABLE, WAITING_INDEX, HOLD_DUE_INDEX, QUEUE_EVENT_IDS, STAGING_ORIGIN } = process.env;
+    if (EPS_PROFILE !== 'aws-staging' || CATALOG_TABLE !== 'eps-staging-catalog' || COMMERCE_TABLE !== 'eps-staging-commerce' ||
+      ACCOUNTS_TABLE !== 'eps-staging-accounts' || WAITING_INDEX !== 'waiting' || HOLD_DUE_INDEX !== 'hold-due' || !STAGING_ORIGIN) {
+      throw new Error('Stage reservations require the isolated AWS staging tables and indexes');
+    }
+    const tables = { catalogTableName: CATALOG_TABLE, commerceTableName: COMMERCE_TABLE };
+    deployed = stagingHandler({
+      origin: STAGING_ORIGIN,
+      guestSessions: createDynamoGuestSessions({ tableName: ACCOUNTS_TABLE }),
+      catalog: createProductionCatalog(createDynamoCatalogReader({ tableName: CATALOG_TABLE }), Date.now,
+        createDynamoInventoryReader({ tableName: COMMERCE_TABLE }), { checkoutMode }),
+      admission: createPersistentAdmission(createDynamoAdmissionStore({ ...tables, waitingIndexName: WAITING_INDEX }),
+        { clock: Date.now, id: randomUUID, permitMs: 180_000 }),
+      reservations: createPersistentReservations(createDynamoReservationStore(tables), { clock: Date.now, id: randomUUID, holdMs: 120_000 }),
+      expiry: createHoldExpiry(createDynamoHoldExpiryStore({ tableName: COMMERCE_TABLE, indexName: HOLD_DUE_INDEX }), { clock: Date.now }),
+      queueEvents: (QUEUE_EVENT_IDS ?? '').split(',').filter(id => /^[A-Za-z0-9_-]{1,128}$/u.test(id)),
+    });
+  }
+  return deployed(event);
+}
