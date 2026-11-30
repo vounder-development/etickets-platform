@@ -83,6 +83,7 @@ const order = z.object({
   totalMinor: money, currency: z.literal('RON'), eventId: id, quantity,
   orderReference: id, eventTitle: z.string(), accessType: z.string(), createdAt: instant,
   paymentRedirectUrl: z.string().optional(), nextPollMs: z.number().optional(),
+  retryAttemptId: id.optional(), reservationExpiresAt: instant.optional(),
   checkoutMode: z.enum(['ORDER_PREVIEW', 'NETOPIA_SANDBOX']).optional(),
 });
 const ticket = z.object({
@@ -135,7 +136,8 @@ export const routes = {
   startOrder: { method: 'POST', path: '/orders', status: 201, action: true,
     body: z.strictObject({ reservationId: id, reservationVersion: version.optional(), buyer }), response: order },
   order: { method: 'GET', path: '/orders/{orderId}', session: true, response: order },
-  retryPayment: { method: 'POST', path: '/orders/{orderId}/payment-attempts', action: true, body: empty, response: order },
+  retryPayment: { method: 'POST', path: '/orders/{orderId}/payment-attempts', action: true,
+    body: z.strictObject({ previousAttemptId: id.optional() }), response: order },
   login: { method: 'GET', path: '/auth/login', query: z.object({ returnTo: z.string().max(250).optional(), mode: z.literal('signup').optional() }), status: 303 },
   callback: { method: 'GET', path: '/auth/callback', query: z.object({ code: token, state: token }), status: 303 },
   logout: { method: 'POST', path: '/auth/logout', action: true, body: empty,

@@ -25,6 +25,8 @@ const order = {
   createdAt: new Date(now).toISOString(),
 } as const;
 const ready = { ...order, status: 'PAYMENT_READY', paymentStatus: 'PENDING', nextAction: 'REDIRECT', paymentRedirectUrl: paymentUrl } as const;
+const failed = { ...order, status: 'PAYMENT_FAILED', paymentStatus: 'DECLINED', nextAction: 'RETRY_PAYMENT',
+  retryAttemptId: 'refused-attempt', reservationExpiresAt: reservation.expiresAt } as const;
 const authorized = { ...order, status: 'PAYMENT_VERIFYING', paymentStatus: 'AUTHORIZED', nextAction: 'WAIT', nextPollMs: 2500 } as const;
 const captured = { ...order, status: 'TICKETS_READY', paymentStatus: 'CAPTURED', nextAction: 'VIEW_TICKETS' } as const;
 const legacy = { ...captured, orderId: 'legacy-order', orderReference: 'EPS-LEGACY-ORDER' } as const;
@@ -38,7 +40,7 @@ const legacyTicket = { ...ticket, id: 'legacy-ticket', orderId: legacy.orderId }
 test('public checkout redirects its buyer to NETOPIA and shows verified progress and private tickets', async () => {
   const sessions = new Map<string, GuestSession>();
   let owner: string | undefined;
-  let payment: typeof ready | typeof authorized | typeof captured;
+  let payment: typeof ready | typeof authorized | typeof captured | typeof failed;
   let hold = { ...reservation, version: 1, quantity: 1, totalMinor: 15900 };
   const buyer = { email: 'buyer@example.invalid', firstName: 'Ana', lastName: 'Verificare', phone: '+40700000000' };
   const buyerProof = randomProof();
@@ -73,11 +75,11 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
     verifyIpn(raw, token) {
       assert.equal(token, 'fixture-token');
       const { status } = JSON.parse(Buffer.from(raw).toString('utf8'));
-      assert.ok(status === 'AUTHORIZED' || status === 'CAPTURED');
+      assert.ok(status === 'AUTHORIZED' || status === 'CAPTURED' || status === 'DECLINED');
       return { externalOrderId: 'sandbox-attempt', providerId: 'sandbox-provider', observationId: status,
         amountMinor: order.totalMinor, currency: order.currency, status };
     },
-    async observe(observation) { payment = observation.status === 'AUTHORIZED' ? authorized : captured; },
+    async observe(observation) { payment = observation.status === 'AUTHORIZED' ? authorized : observation.status === 'DECLINED' ? failed : captured; },
   });
   const handler = prototypeHandler({
     origin, clock: () => now, callback, ticketActions,
@@ -146,6 +148,14 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
         payment = ready;
         return payment;
       },
+      async retryPayment(actor, id, previousAttemptId, key) {
+        checkOwner(actor.sessionId, id, order.orderId);
+        assert.equal(previousAttemptId, failed.retryAttemptId);
+        assert.equal(key, 'fixture-retry');
+        assert.equal(payment, failed);
+        payment = ready;
+        return payment;
+      },
       async getOrder(actor, id) { checkPaidRead(actor, id, order.orderId, payment === captured); return payment; },
       async getOrderTickets(actor, id) {
         checkPaidRead(actor, id, order.orderId, payment === captured);
@@ -205,11 +215,21 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   assert.ok('statusCode' in returned);
   assert.equal(returned.statusCode, 303);
   assert.equal(new Headers(returned.headers).get('Location'), origin + '/payment-confirmed/?id=' + order.orderId + '&pspReturn=1');
-  const callbackStatus = async (status: 'AUTHORIZED' | 'CAPTURED') => {
+  const callbackStatus = async (status: 'AUTHORIZED' | 'CAPTURED' | 'DECLINED') => {
     const response = await handler({ ...ipn, body: JSON.stringify({ status }) });
     assert.ok('statusCode' in response);
     assert.equal(response.statusCode, 200);
   };
+  await callbackStatus('DECLINED');
+  assert.deepEqual(JSON.parse((await call('GET', orderPath, browser)).body), { ...failed, checkoutMode: mode });
+  const retryEndpoint = orderPath + '/payment-attempts';
+  const retryBody = { previousAttemptId: failed.retryAttemptId };
+  const retryBrowser = { ...browser, 'idempotency-key': 'fixture-retry' };
+  assert.equal((await call('POST', retryEndpoint, { ...retryBrowser, 'x-csrf-token': JSON.parse(other.body).csrfToken }, retryBody)).statusCode, 403);
+  assert.equal((await call('POST', retryEndpoint,
+    { ...retryBrowser, cookie: stranger.cookie, 'x-csrf-token': JSON.parse(other.body).csrfToken }, retryBody)).statusCode, 404);
+  assert.equal((await call('POST', retryEndpoint, retryBrowser, { previousAttemptId: 'bad/input' })).statusCode, 400);
+  assert.deepEqual(JSON.parse((await call('POST', retryEndpoint, retryBrowser, retryBody)).body), { ...ready, checkoutMode: mode });
   await callbackStatus('AUTHORIZED');
   assert.deepEqual(JSON.parse((await call('GET', orderPath, browser)).body), { ...authorized, checkoutMode: mode });
   await callbackStatus('CAPTURED');

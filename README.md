@@ -103,6 +103,8 @@ Catalogul afișează disponibilitatea citită pentru versiunea publicată. Dacă
 
 În catalogul public, pagina „Găsește comanda” oferă recuperarea prin referință și e-mail. Dintr-o comandă emisă, cumpărătorul poate trimite sau revoca invitația unui participant. Mesajele de confirmare, recuperare și invitație sunt trimise de SES din `bilete@vounder.dev`. Linkurile se folosesc o singură dată. Participantul deschide doar biletul repartizat, iar dacă acceptă din contul cu adresa verificată corespunzătoare, biletul apare în „Biletele mele”.
 
+Confirmarea descrie următorul pas cerut de eveniment. Când biletul revendicat devine gata de acces, participantul primește un e-mail cu un link către propriul bilet.
+
 ## Validarea biletelor la poartă
 
 Deschide [pagina operatorului](https://d31g13qz20nyzc.cloudfront.net/operator/) pe telefon, autentifică-te, alege evenimentul și pornește camera. Operatorii găsesc legătura „Scanează bilete” și în cont.
@@ -142,6 +144,8 @@ Sandbox păstrează rezervarea cel mult zece minute și emite bilete numai după
 `make deploy` activează NETOPIA Sandbox pentru checkoutul public. Formularul folosește tariful afișat și deschide pagina găzduită de NETOPIA pentru cardurile de test. Cumpărătorul revine în EPS, unde vede starea plății și poate deschide biletele cu QR și PDF în sesiunea în care a cumpărat.
 
 Terraform păstrează notificarea semnată și revenirea în browser pe un API Gateway dedicat. Funcția de prototip citește secretul Sandbox existent și scrie exclusiv în tabelele prototipului. Notificările validate apar în grupul CloudWatch `/aws/lambda/eps-prod-prototype` ca `netopia.sandbox.ipn.accepted`, cu identificatorul încercării și starea plății.
+
+Un refuz confirmat afișează „Încearcă din nou” cât timp rezervarea este activă. Noua încercare păstrează comanda, selecția, datele cumpărătorului și termenul rezervării. Repetarea cererii pentru aceeași încercare refuzată deschide starea încercării curente. Dacă apare o captură întârziată pentru o încercare înlocuită, EPS înregistrează o intenție separată de rambursare pentru verificare.
 
 ## Starea livrării
 

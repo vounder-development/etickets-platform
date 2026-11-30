@@ -624,14 +624,14 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     const guests = createDynamoGuestSessions({ tableName: catalogTableName, client });
     const service = createPurchaseAccess(store, { clock, ownOrder: orderService.getOrder, ownTicket: orderService.ownedTicket });
 
-    const outbound = new Map<string, { recipient: string; url: URL }>();
+    const outbound = new Map<string, { recipient: string; url: URL; subject: string; text: string }>();
     const worker = createAccessMailWorker({
       store, origin: 'https://eps.example.test', clock,
       async tokenFor(id) { return accessHash('test-only-token:' + id); },
       async send(mail, content) {
         assert.ok(!outbound.has(mail.id));
         const url = new URL(content.text.match(/https:\/\/\S+/u)![0]);
-        outbound.set(mail.id, { recipient: mail.recipient, url });
+        outbound.set(mail.id, { recipient: mail.recipient, url, ...content });
         return 'provider-' + mail.id;
       },
       async publish(ids) {
@@ -734,6 +734,23 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal(legacy.attendee?.email, edit.email);
     await assert.rejects(orderService.getOrder(invited, order.orderId), { code: 'NOT_FOUND' });
     await assert.rejects(orderService.getTicket(invited, sibling.ticketId), { code: 'NOT_FOUND' });
+    await flush();
+    assert.ok(![...outbound.values()].some(message => message.subject.includes('gata de acces')));
+    const [checked, checkedReplay] = await Promise.all(['holder-check-in', 'holder-check-in'].map(key =>
+      actions.checkIn(invited, ticket.ticketId, { version: updatedByHolder.version }, key)));
+    assert.deepEqual(checked, checkedReplay);
+    assert.equal(checked.admissionStatus, 'READY');
+    await flush();
+    const readyMail = [...outbound.values()].filter(message => message.subject.includes('gata de acces'));
+    assert.equal(readyMail.length, 1);
+    assert.equal(readyMail[0].recipient, inviteEmail);
+    assert.equal(readyMail[0].url.pathname, '/ticket-access/');
+    assert.match(readyMail[0].text, /prezintă codul QR/u);
+    const newcomer = { sessionId: 'invited-fresh-guest' };
+    const freshRotation = await visitor(newcomer.sessionId);
+    assert.deepEqual(await service.claimTicket(newcomer, 'TICKET_ACCESS', { token: token(readyMail[0].url) }, freshRotation),
+      { ticketId: ticket.ticketId });
+    assert.equal((await orderService.getTicket(await service.scopeTicket(newcomer, ticket.ticketId), ticket.ticketId)).admissionStatus, 'READY');
     await service.requestTicket({ email: inviteEmail, ticketReference: ticket.ticketId });
     await flush();
     assert.ok([...outbound.values()].some(message => message.url.pathname === '/ticket-access/'));
@@ -769,9 +786,9 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
   });
 
   const sandboxStore = createDynamoSandboxPaymentStore({ commerceTableName, client });
-  const sandbox = (gateway: SandboxGateway, tenantId?: string) => createSandboxPayments({
+  const sandbox = (gateway: SandboxGateway, tenantId?: string, notifyOnCapture?: boolean) => createSandboxPayments({
     orders: createPersistentOrders(createDynamoOrderStore({ commerceTableName, client }), { clock, id: randomUUID, sandbox: true }),
-    store: tenantId ? createDynamoSandboxPaymentStore({ commerceTableName, client, tenantId }) : sandboxStore,
+    store: tenantId ? createDynamoSandboxPaymentStore({ commerceTableName, client, tenantId, notifyOnCapture }) : sandboxStore,
     gateway, clock, id: randomUUID, redirectUrl: id => `https://sandbox.example.test/payment-verification/?id=${id}`,
   });
   const fakeBuyer = { email: 'ana@example.test', firstName: 'Ana', lastName: 'Popescu', phone: '0700 000 000' };
@@ -924,6 +941,76 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
       { ticketId, status: 'CHECKED_IN', accepted: false });
   });
 
+  await t.test('a confirmed decline permits one concurrent retry and a superseded capture never issues tickets', async () => {
+    const event = { ...fixture('sandbox-retry', [2, 0]), tenantId: prototypeTenantId, saleState: 'OPEN' as const };
+    await publish(event);
+    const actor = { sessionId: 'sandbox-retry-buyer' };
+    await grant(event, actor.sessionId);
+    const held = await ledger().reserve(actor.sessionId, { eventId: event.eventId, ...selection(event, 0, 1) }, 'sandbox-retry-hold');
+    const sends: string[] = [];
+    const service = sandbox({ async start({ externalOrderId, amountMinor }) {
+      assert.equal(amountMinor, held.totalMinor);
+      assert.equal((await sandboxStore.readPayment(externalOrderId))?.state, 'SENT');
+      sends.push(externalOrderId);
+      return { providerId: 'retry-provider-' + sends.length, paymentUrl: fakePaymentUrl };
+    } }, prototypeTenantId, true);
+    const input = { buyer: fakeBuyer, reservationId: held.reservationId, reservationVersion: held.version };
+    const first = await service.startOrder(actor, input, 'first-sandbox-start');
+    assert.equal(first.status, 'PAYMENT_READY');
+    const [originalAttempt] = sends;
+    await assert.rejects(service.retryPayment(actor, first.orderId, originalAttempt, 'pending-retry'), { code: 'PAYMENT_NOT_RETRYABLE' });
+    const observe = (number: number, status: 'CAPTURED' | 'DECLINED') => service.observe({
+      externalOrderId: sends[number - 1], providerId: 'retry-provider-' + number, observationId: `${number}-${status}`,
+      amountMinor: held.totalMinor, currency: 'RON', status,
+    });
+    await observe(1, 'DECLINED');
+    const declined = await service.getOrder(actor, first.orderId);
+    assert.equal(declined.nextAction, 'RETRY_PAYMENT');
+    assert.equal('retryAttemptId' in declined && declined.retryAttemptId, originalAttempt);
+    assert.equal('reservationExpiresAt' in declined && declined.reservationExpiresAt, held.expiresAt);
+    await assert.rejects(service.retryPayment({ sessionId: 'unrelated' }, first.orderId, originalAttempt, 'foreign-retry'), { code: 'NOT_FOUND' });
+    const retryKey = 'same-retry';
+    const results = await Promise.all(['same-retry', 'same-retry', 'other-tab-retry']
+      .map(key => service.retryPayment(actor, first.orderId, originalAttempt, key)));
+    assert.ok(results.every(result => result.orderId === first.orderId && ['PAYMENT_READY', 'PAYMENT_VERIFYING'].includes(result.status)));
+    assert.equal(sends.length, 2);
+    assert.notEqual(sends[1], originalAttempt);
+    assert.equal((await sandboxStore.readOrder(first.orderId))?.attemptId, sends[1]);
+    assert.equal((await service.getOrder(actor, first.orderId)).nextAction, 'REDIRECT');
+    assert.equal((await service.retryPayment(actor, first.orderId, originalAttempt, retryKey)).nextAction, 'REDIRECT');
+    assert.equal((await service.startOrder(actor, input, 'first-sandbox-start')).nextAction, 'REDIRECT');
+    await observe(1, 'CAPTURED');
+    const refund = await read({ pk: `NETOPIA#${originalAttempt}`, sk: 'REFUND' });
+    assert.equal(refund.reason, 'CAPTURED_SUPERSEDED_ATTEMPT');
+    assert.equal(refund.amountMinor, held.totalMinor);
+    assert.deepEqual(await service.getOrderTickets(actor, first.orderId), []);
+    const confirmationKey = { pk: 'MAIL#OUTBOX', sk: `capture-${first.orderId}` };
+    const beforeCapture = await client.send(new GetCommand({ TableName: commerceTableName, Key: confirmationKey, ConsistentRead: true }));
+    assert.equal(beforeCapture.Item, undefined);
+    await observe(2, 'DECLINED');
+    await assert.rejects(service.retryPayment(actor, first.orderId, sends[1], retryKey), { code: 'IDEMPOTENCY_CONFLICT' });
+    assert.equal((await service.retryPayment(actor, first.orderId, originalAttempt, 'old-tab')).status, 'PAYMENT_FAILED');
+    assert.equal(sends.length, 2);
+    await observe(2, 'CAPTURED');
+    assert.equal((await service.getOrderTickets(actor, first.orderId)).length, 1);
+    const confirmation = await read(confirmationKey);
+    assert.equal(confirmation.mail.confirmationAction, 'ASSIGN_ATTENDEE');
+    assert.equal(confirmation.mail.recipient, fakeBuyer.email);
+    await assertStock(event, 0, 1, 0, 1);
+
+    const other = { sessionId: 'sandbox-retry-expired-buyer' };
+    await grant(event, other.sessionId);
+    const otherHold = await ledger().reserve(other.sessionId, { eventId: event.eventId, ...selection(event, 0, 1) }, 'retry-expires-hold');
+    await service.startOrder(other, { ...input, reservationId: otherHold.reservationId, reservationVersion: otherHold.version }, 'retry-expires-order');
+    const last = await sandboxStore.readPayment(sends[2]);
+    assert.ok(last);
+    await observe(3, 'DECLINED');
+    now = Date.parse(otherHold.expiresAt);
+    assert.equal((await service.getOrder(other, last.orderId)).nextAction, 'NONE');
+    await assert.rejects(service.retryPayment(other, last.orderId, last.attemptId, 'after-cutoff'), { code: 'RESERVATION_EXPIRED' });
+    assert.equal(sends.length, 3);
+  });
+
   await t.test('ambiguous start is never resent and a verified late capture records one refund intent', async () => {
     const event = { ...fixture('sandbox-late-capture', [2, 0]), saleState: 'OPEN' as const };
     await publish(event);
@@ -940,6 +1027,7 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     const input = { buyer: fakeBuyer, reservationId: held.reservationId, reservationVersion: held.version };
     const sent = await service.startOrder(actor, input, 'sandbox-late-start');
     assert.equal(sent.status, 'PAYMENT_VERIFYING');
+    await assert.rejects(service.retryPayment(actor, sent.orderId, attemptId, 'ambiguous-retry'), { code: 'PAYMENT_NOT_RETRYABLE' });
     assert.equal((await service.startOrder(actor, input, 'sandbox-late-retry')).orderId, sent.orderId);
     assert.equal(sends, 1);
     now = Date.parse(held.expiresAt);

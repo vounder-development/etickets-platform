@@ -1302,6 +1302,9 @@ export interface operations {
                         createdAt: string;
                         paymentRedirectUrl?: string;
                         nextPollMs?: number;
+                        retryAttemptId?: string;
+                        /** Format: date-time */
+                        reservationExpiresAt?: string;
                         /** @enum {string} */
                         checkoutMode?: "ORDER_PREVIEW" | "NETOPIA_SANDBOX";
                     };
@@ -1359,6 +1362,9 @@ export interface operations {
                         createdAt: string;
                         paymentRedirectUrl?: string;
                         nextPollMs?: number;
+                        retryAttemptId?: string;
+                        /** Format: date-time */
+                        reservationExpiresAt?: string;
                         /** @enum {string} */
                         checkoutMode?: "ORDER_PREVIEW" | "NETOPIA_SANDBOX";
                     };
@@ -1394,7 +1400,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": {
+                    previousAttemptId?: string;
+                };
             };
         };
         responses: {
@@ -1423,6 +1431,9 @@ export interface operations {
                         createdAt: string;
                         paymentRedirectUrl?: string;
                         nextPollMs?: number;
+                        retryAttemptId?: string;
+                        /** Format: date-time */
+                        reservationExpiresAt?: string;
                         /** @enum {string} */
                         checkoutMode?: "ORDER_PREVIEW" | "NETOPIA_SANDBOX";
                     };
@@ -1687,6 +1698,9 @@ export interface operations {
                         createdAt: string;
                         paymentRedirectUrl?: string;
                         nextPollMs?: number;
+                        retryAttemptId?: string;
+                        /** Format: date-time */
+                        reservationExpiresAt?: string;
                         /** @enum {string} */
                         checkoutMode?: "ORDER_PREVIEW" | "NETOPIA_SANDBOX";
                     }[];

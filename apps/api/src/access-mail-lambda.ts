@@ -4,6 +4,7 @@ import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
 import { SendMessageBatchCommand, SQSClient } from '@aws-sdk/client-sqs';
 import { accessHash } from '@eps/core/commerce/application/persistent-access';
 import { accessPaths, type AccessMail } from '@eps/core/communications/domain/access-mail';
+import { ticketProgress } from '@eps/core/fulfillment/domain/ticket';
 import { createDynamoPurchaseAccess } from '@eps/dynamo/purchase-access';
 
 type Store = ReturnType<typeof createDynamoPurchaseAccess>;
@@ -14,14 +15,22 @@ export function accessMailContent(mail: AccessMail, link: string) {
   const order = mail.purpose === 'ORDER_ACCESS';
   const invitation = mail.purpose === 'TICKET_INVITATION';
   const subject = order ? (mail.confirmation ? 'Comanda ta EPS este confirmată' : 'Accesează comanda ta EPS')
-    : invitation ? 'Ai primit o invitație la un bilet EPS' : 'Accesează biletul tău EPS';
+    : invitation ? 'Ai primit o invitație la un bilet EPS'
+      : mail.ticketReady ? 'Biletul tău EPS este gata de acces' : 'Accesează biletul tău EPS';
   const lead = order ? `Referința comenzii: ${mail.reference}` : `Referința biletului: ${mail.reference}`;
   const action = order ? 'Deschide comanda' : invitation ? 'Revendică biletul' : 'Deschide biletul';
+  const orderInstructions = {
+    ASSIGN_ATTENDEE: 'Completează datele participanților. Comanda îți arată apoi dacă mai este necesar check-in-ul online.',
+    CHECK_IN: 'Deschide comanda pentru a completa datele necesare și a finaliza check-in-ul online.',
+    VIEW_TICKETS: 'Biletele tale sunt pregătite. Găsești codurile QR în comandă.',
+  } as const;
+  const instruction = mail.ticketReady ? 'La intrare, prezintă codul QR din pagina biletului.'
+    : mail.confirmationAction ? orderInstructions[mail.confirmationAction] : undefined;
   const expiry = new Intl.DateTimeFormat('ro-RO', { timeZone: 'Europe/Bucharest', dateStyle: 'long', timeStyle: 'short' })
     .format(new Date(mail.expiresAt));
   return {
     subject,
-    text: `EPS\n\n${lead}\n\n${action}: ${link}\n\nLinkul expiră la ${expiry}. Dacă nu aștepți acest mesaj, îl poți ignora.`,
+    text: `EPS\n\n${lead}\n\n${instruction ? instruction + '\n\n' : ''}${action}: ${link}\n\nLinkul expiră la ${expiry}. Dacă nu aștepți acest mesaj, îl poți ignora.`,
   };
 }
 
@@ -44,7 +53,8 @@ export function createAccessMailWorker({ store, origin, tokenFor, send, publish,
       const ticket = await store.readTicket(mail.resourceId);
       const valid = ticket && !ticket.voided && (mail.purpose === 'TICKET_INVITATION'
         ? ticket.pendingInvitation?.id === mail.invitationId
-        : ticket.holderEmail === mail.recipient && ticket.holderVersion === mail.holderVersion);
+        : ticket.holderEmail === mail.recipient && ticket.holderVersion === mail.holderVersion &&
+          (!mail.ticketReady || ticketProgress(ticket).admissionStatus === 'READY'));
       if (!valid) return finish('CANCELLED');
     }
     try {

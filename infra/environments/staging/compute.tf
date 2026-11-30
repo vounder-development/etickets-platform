@@ -2,9 +2,9 @@ locals {
   name                 = "eps-staging-api"
   sandbox_payment_keys = local.netopia_sandbox_enabled ? ["NETOPIA#*", "TICKET#*"] : []
   writes = {
-    ConditionCheckItem = ["HOLD#*"]
+    ConditionCheckItem = concat(["HOLD#*"], local.netopia_sandbox_enabled ? ["ORDER#*", "NETOPIA#*"] : [])
     PutItem            = concat(["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*", "ORDER#*", "ORDER_RECEIPT#*"], local.sandbox_payment_keys, local.netopia_sandbox_enabled ? ["TICKET_CREDENTIAL#*"] : [])
-    UpdateItem         = ["PERMIT#*", "HOLD#*", "INVENTORY#*"]
+    UpdateItem         = concat(["PERMIT#*", "HOLD#*", "INVENTORY#*"], local.netopia_sandbox_enabled ? ["ORDER#*"] : [])
   }
   queries = {
     (module.persistence.waiting_index_name)  = ["WAIT#*"]

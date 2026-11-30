@@ -58,8 +58,14 @@ export function createAwsSandboxCheckout({
     verifyIpn: (body, token) => gateway().then(netopia => netopia.verifyIpn(body, token)),
     observe: sandbox.observe,
   });
-  return { sandbox: { ...sandbox, async startOrder(...args: Parameters<typeof sandbox.startOrder>) {
-    await gateway().catch(reportSandboxFailure);
-    return sandbox.startOrder(...args);
-  } }, callback };
+  return { sandbox: { ...sandbox,
+    async startOrder(...args: Parameters<typeof sandbox.startOrder>) {
+      await gateway().catch(reportSandboxFailure);
+      return sandbox.startOrder(...args);
+    },
+    async retryPayment(...args: Parameters<typeof sandbox.retryPayment>) {
+      await gateway().catch(reportSandboxFailure);
+      return sandbox.retryPayment(...args);
+    },
+  }, callback };
 }

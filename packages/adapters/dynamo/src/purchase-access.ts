@@ -92,7 +92,7 @@ export function createDynamoPurchaseAccess({ commerceTableName: TableName, accou
       return commit([{ Update: ticketUpdate(change) },
         ...(mail ? [throttleWrite(TableName, 'INVITE#' + change.current.id, mail.createdAt), accessMailWrite(TableName, mail)] : [])]);
     },
-    async redeem({ now, proofHash, rotation, grants, change, ticketGuard, attach }) {
+    async redeem({ now, proofHash, rotation, grants, change, mail, ticketGuard, attach }) {
       if (!accountsTableName) throw new Error('An accounts table is required to rotate guest access');
       const { previousHash, nextHash, sessionId, expiresAt } = rotation;
       return commit([
@@ -102,6 +102,7 @@ export function createDynamoPurchaseAccess({ commerceTableName: TableName, accou
           ExpressionAttributeNames: { '#proof': 'proof' }, ExpressionAttributeValues: { ':now': now },
         } }] : []),
         ...(change ? [{ Update: ticketUpdate(change) }, ...await rotateTicketCredential(client, TableName, change.current, change.next)] : []),
+        ...(mail ? [accessMailWrite(TableName, mail)] : []),
         ...(ticketGuard ? [{ ConditionCheck: { TableName, Key: prototypeTicketKey(ticketGuard.id),
           ConditionExpression: '#ticket = :current', ExpressionAttributeNames: { '#ticket': 'ticket' },
           ExpressionAttributeValues: { ':current': ticketGuard } } }] : []),

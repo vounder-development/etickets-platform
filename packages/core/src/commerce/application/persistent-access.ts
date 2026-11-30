@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { AccessMail, AccessPurpose } from '../../communications/domain/access-mail.ts';
 import { attendeeSnapshot, changeableTicket, type AttendeeInvitation } from '../../fulfillment/application/attendee.ts';
+import { ticketReadyMail } from '../../fulfillment/application/ticket-ready-mail.ts';
 import type { Attendee, Ticket } from '../../fulfillment/domain/ticket.ts';
 import { conflict, normalizedEmail, notFound, TicketingError, type Actor } from '../domain/ticketing.ts';
 import type { PersistentOrder } from './persistent-orders.ts';
@@ -22,7 +23,7 @@ export interface PurchaseAccessStore {
   throttled(cooldown: string, now: number): Promise<boolean>;
   changeTicket(change: TicketChange, mail?: AccessMail): Promise<boolean>;
   redeem(input: { now: number; proofHash?: string; rotation: GuestRotation; grants: AccessGrant[];
-    change?: TicketChange; ticketGuard?: Ticket; attach?: { order: PersistentOrder; customerId: string } }): Promise<boolean>;
+    change?: TicketChange; mail?: AccessMail; ticketGuard?: Ticket; attach?: { order: PersistentOrder; customerId: string } }): Promise<boolean>;
 }
 
 export const accessHash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -201,6 +202,7 @@ export function createPurchaseAccess(store: PurchaseAccessStore, {
       const grant = { kind: 'TICKET' as const, resourceId: ticket.id, holderVersion: change?.next.holderVersion ?? ticket.holderVersion,
         expiresAt: rotation.expiresAt };
       if (!await store.redeem({ now, proofHash: hash, rotation, change, ...(change ? {} : { ticketGuard: ticket }),
+        mail: change ? ticketReadyMail(change.current, change.next, now) : undefined,
         grants: [{ ...grant, scope: guestScope(actor.sessionId) },
           ...(actor.customerId ? [{ ...grant, scope: accountScope(actor.customerId) }] : [])] })) throw notFound();
       return { ticketId: ticket.id };

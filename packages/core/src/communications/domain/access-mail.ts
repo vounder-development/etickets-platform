@@ -11,6 +11,8 @@ export type AccessMail = Readonly<{
   invitationId?: string;
   holderVersion?: number;
   confirmation?: true;
+  confirmationAction?: 'ASSIGN_ATTENDEE' | 'CHECK_IN' | 'VIEW_TICKETS';
+  ticketReady?: true;
 }>;
 
 export const accessPaths: Record<AccessPurpose, string> = {

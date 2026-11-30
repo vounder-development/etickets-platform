@@ -17,7 +17,7 @@ const orderTerminal = {
   SUPPORT_REVIEW: "Comanda este verificată de echipa EPS.",
 };
 const sandboxTerminal = {
-  PAYMENT_FAILED: ["Plata a fost refuzată", "Întoarce-te la eveniment dacă vrei să încerci din nou."],
+  PAYMENT_FAILED: ["Plata a fost refuzată", "Alege din nou biletele de pe pagina evenimentului."],
   EXPIRED: ["Rezervarea a expirat", "Alege din nou biletele de pe pagina evenimentului."],
   REFUND_PENDING: ["Rambursare în curs de verificare", "NETOPIA a confirmat plata după expirarea rezervării. Biletele nu au fost emise."],
   REFUNDED: ["Plata de test a fost rambursată", "NETOPIA a confirmat rambursarea."],
@@ -25,6 +25,7 @@ const sandboxTerminal = {
 };
 const sandboxHost = "https://secure-sandbox.netopia-payments.com";
 const receiptDate = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", dateStyle: "short", timeStyle: "short" });
+const holdTime = new Intl.DateTimeFormat("ro-RO", { timeZone: "Europe/Bucharest", hour: "2-digit", minute: "2-digit" });
 const ticketQuantity = (quantity) => `${quantity} ${quantity === 1 ? "bilet" : "bilete"}`;
 const resourceId = /^[A-Za-z0-9_-]{1,128}$/u;
 const expiredMessage = "Rezervarea a expirat. Alege din nou biletele.";
@@ -366,6 +367,10 @@ async function pollOrder(board, id) {
       window.location.replace(paymentStatusHref(id));
       return;
     }
+    if (receiptPage && sandbox && order.nextAction === "RETRY_PAYMENT") {
+      window.location.replace(paymentStatusHref(id));
+      return;
+    }
     board.updateResources({ order, block: false, error: undefined });
     if (isOrderPreview(order)) return;
     const failed = sandbox ? Boolean(sandboxTerminal[order.status]) : order.status === "PAYMENT_FAILED";
@@ -377,6 +382,8 @@ async function pollOrder(board, id) {
     const returnedFromSandbox = sandbox && order.nextAction === "REDIRECT" && board.resources.pspReturn;
     if (order.nextAction === "WAIT" || returnedFromSandbox) {
       schedule(board, () => pollOrder(board, id), sandbox && receiptPage ? 1500 : order.nextPollMs);
+    } else if (order.nextAction === "RETRY_PAYMENT" && order.reservationExpiresAt) {
+      schedule(board, () => pollOrder(board, id), Date.parse(order.reservationExpiresAt) - Date.now() + 250);
     }
   } catch (error) {
     if (board.abort.signal.aborted) return;
@@ -389,14 +396,22 @@ async function pollOrder(board, id) {
 async function retryPayment(board) {
   const { order, pending } = board.resources;
   if (pending || isOrderPreview(order) || order?.nextAction !== "RETRY_PAYMENT") return;
-  const attemptKey = board.retryKey ?? idempotencyKey();
-  board.retryKey = attemptKey;
+  const previousAttemptId = order.retryAttemptId;
+  const signature = JSON.stringify([order.orderId, previousAttemptId ?? "local"]);
+  const previous = window.history.state?.epsPaymentRetry;
+  const attempt = previousAttemptId
+    ? previous?.signature === signature ? previous : storeAttempt("epsPaymentRetry", { signature, key: idempotencyKey() })
+    : { key: board.retryKey ??= idempotencyKey() };
   board.updateResources({ pending: true, error: undefined });
   try {
-    const next = await commerceApi.retry(order.orderId, { signal: board.abort.signal, key: attemptKey });
+    const next = await commerceApi.retry(order.orderId, { previousAttemptId }, { signal: board.abort.signal, key: attempt.key });
     payOrder(next);
   } catch (error) {
     board.updateResources({ pending: false });
+    if (error instanceof ApiError && ["RESERVATION_EXPIRED", "PAYMENT_NOT_RETRYABLE"].includes(error.code)) {
+      await pollOrder(board, order.orderId);
+      if (board.resources.order?.nextAction !== "RETRY_PAYMENT") return;
+    }
     report(board, error);
   }
 }
@@ -496,6 +511,10 @@ export function checkoutValues(board, values) {
   }
   if (isSandboxCheckout(order)) {
     const terminal = sandboxTerminal[order.status];
+    if (terminal && order.nextAction === "RETRY_PAYMENT" && order.reservationExpiresAt) {
+      return { ...values, retry: () => retryPayment(board), label: terminal[0], iconLabel: terminal[0],
+        sub: `Biletele rămân rezervate până la ${holdTime.format(new Date(order.reservationExpiresAt))}.` };
+    }
     if (terminal) return { ...values, label: terminal[0], iconLabel: terminal[0], sub: terminal[1] };
     if (values.success) return {
       ...values, label: "Plată de test confirmată", sub: `NETOPIA a confirmat plata de test de ${money(order.totalMinor)}.`,
@@ -650,7 +669,11 @@ export function checkoutElement(board, tag, props, _scope, children) {
       if (tag === "p" && props.role === "status") props.style = { ...props.style, overflowWrap: "anywhere" };
     }
     if (["demoOk", "demoNo", "replay"].includes(click)) return null;
-    if (click === "retry" && (preview || order.nextAction !== "RETRY_PAYMENT")) return null;
+    if (click === "retry") {
+      if (preview || order.nextAction !== "RETRY_PAYMENT") return null;
+      props.disabled = Boolean(pending);
+      if (pending) return { props, children: ["Se pregătește plata…"] };
+    }
     if (preview) {
       if (tag === "img" || ["09:42", "PROCESATOR", "NETOPIA Payments", "PLATĂ SECURIZATĂ PRIN NETOPIA"].includes(text)) return null;
       if (text === "verifică și plătește.") return { props, children: ["sumar comandă."] };

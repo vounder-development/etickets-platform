@@ -30,6 +30,7 @@ const sessionSeconds = 8 * 60 * 60;
 const queuePath = /^\/v1\/events\/([A-Za-z0-9_-]{1,128})\/queue$/u;
 const reservationPath = /^\/v1\/reservations\/([A-Za-z0-9_-]{1,128})$/u;
 const orderPath = /^\/v1\/orders\/([A-Za-z0-9_-]{1,128})(\/tickets)?$/u;
+const retryPath = /^\/v1\/orders\/([A-Za-z0-9_-]{1,128})\/payment-attempts$/u;
 const ticketPath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})(\/document)?$/u;
 const csrf = (credential: string) => hash(`eps/staging/csrf/v1:${credential}`);
 
@@ -86,8 +87,9 @@ export function stagingHandler({ origin, guestSessions, catalog, admission, rese
       const held = reservationId && (method === 'GET' || method === 'PATCH');
       const startOrder = orderService && method === 'POST' && path === '/v1/orders';
       const order = orderService && method === 'GET' ? orderPath.exec(path) : null;
+      const retryOrder = sandbox && method === 'POST' ? retryPath.exec(path)?.[1] : undefined;
       const ticket = sandbox && method === 'GET' ? ticketPath.exec(path) : null;
-      if (!sessionPath && !queue && !reserve && !held && !startOrder && (!order || (order[2] && !sandbox)) && !ticket) {
+      if (!sessionPath && !queue && !reserve && !held && !startOrder && !retryOrder && (!order || (order[2] && !sandbox)) && !ticket) {
         return missingResource(correlationId);
       }
       let credential = cookieProof(headers.get('Cookie') ?? '', sessionCookie);
@@ -135,6 +137,11 @@ export function stagingHandler({ origin, guestSessions, catalog, admission, rese
         const input = routes.reserve.body.safeParse(payload);
         if (!input.success) throw invalid('Datele cererii sunt invalide.');
         return json({ ...await reservations.reserve(session.sessionId, input.data, key), checkoutMode }, 201);
+      }
+      if (retryOrder && sandbox) {
+        const input = routes.retryPayment.body.safeParse(payload);
+        if (!input.success) throw invalid('Datele cererii sunt invalide.');
+        return json({ ...await sandbox.retryPayment(actor, retryOrder, input.data.previousAttemptId, key), checkoutMode });
       }
       if (orderService && startOrder) {
         const input = routes.startOrder.body.safeParse(payload);

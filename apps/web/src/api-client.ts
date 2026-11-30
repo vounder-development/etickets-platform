@@ -46,8 +46,8 @@ export const commerceApi = {
   order(id: string, signal: AbortSignal) {
     return request<ApiResult<"order">>(itemPath("orders", id), signal);
   },
-  retry(id: string, options: MutationOptions) {
-    return mutate<ApiResult<"retryPayment">>(`${itemPath("orders", id)}/payment-attempts`, {}, options);
+  retry(id: string, payload: ApiBody<"retryPayment">, options: MutationOptions) {
+    return mutate<ApiResult<"retryPayment">>(`${itemPath("orders", id)}/payment-attempts`, payload, options);
   },
   orderTickets(id: string, signal: AbortSignal) {
     return request<ApiResult<"orderTickets">>(`${itemPath("orders", id)}/tickets`, signal);

@@ -16,7 +16,7 @@ locals {
   prototype_name       = "eps-prod-prototype"
   prototype_order_keys = concat(["ORDER#*", "ORDER_RECEIPT#*", "TICKET#*"], var.checkout_prototype ? ["NETOPIA#*"] : [])
   prototype_writes = {
-    ConditionCheckItem = ["HOLD#*", "TICKET#*", "GATE_OPERATOR#*"]
+    ConditionCheckItem = concat(["HOLD#*", "TICKET#*", "GATE_OPERATOR#*"], var.checkout_prototype ? ["ORDER#*", "NETOPIA#*"] : [])
     PutItem            = concat(["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*", "BUYER#*", "MAIL#OUTBOX", "ACCESS_THROTTLE#*", "ACCESS_GRANT#*", "TICKET_CREDENTIAL#*", "GATE_SCAN#*"], local.prototype_order_keys)
     UpdateItem         = ["PERMIT#*", "HOLD#*", "INVENTORY#*", "TICKET#*", "ORDER#*", "ACCESS_PROOF#*"]
   }

@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { conflict, type Actor } from '../../commerce/domain/ticketing.ts';
+import type { AccessMail } from '../../communications/domain/access-mail.ts';
 import { assignTicketAttendee, checkInTicket, type AttendeeUpdate, type OnlineCheckIn } from './attendee.ts';
+import { ticketReadyMail } from './ticket-ready-mail.ts';
 import { hasCurrentHolderGrant, ticketSummary, type Ticket } from '../domain/ticket.ts';
 
 type MutationKey = { ticketId: string; receiptId: string };
@@ -8,7 +10,7 @@ type TicketAction = 'attendee' | 'check-in';
 export interface TicketMutationStore {
   readReceipt(key: MutationKey): Promise<string | undefined>;
   update(input: { key: MutationKey; fingerprint: string; current: Ticket; updated: Ticket; now: number;
-    action: TicketAction; actorHash: string }): Promise<boolean>;
+    action: TicketAction; actorHash: string; mail?: AccessMail }): Promise<boolean>;
 }
 
 const digest = (parts: unknown[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
@@ -28,8 +30,9 @@ export function createPersistentTicketActions(store: TicketMutationStore, {
         return ticketSummary(current, clock(), hasCurrentHolderGrant(current, actor.ticketGrant));
       }
       const updated = apply(current);
-      if (await store.update({ key, fingerprint, current, updated, now: clock(), action,
-        actorHash: digest([actor.customerId ?? actor.sessionId]) })) {
+      const now = clock();
+      if (await store.update({ key, fingerprint, current, updated, now, action,
+        actorHash: digest([actor.customerId ?? actor.sessionId]), mail: ticketReadyMail(current, updated, now) })) {
         return ticketSummary(updated, clock(), hasCurrentHolderGrant(updated, actor.ticketGrant));
       }
     }

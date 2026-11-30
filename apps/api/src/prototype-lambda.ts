@@ -44,6 +44,7 @@ const sessionSeconds = 7 * 86_400;
 const queuePath = /^\/v1\/events\/([A-Za-z0-9_-]{1,128})\/queue$/u;
 const reservationPath = /^\/v1\/reservations\/([A-Za-z0-9_-]{1,128})$/u;
 const orderPath = /^\/v1\/orders\/([A-Za-z0-9_-]{1,128})(\/tickets)?$/u;
+const retryPath = /^\/v1\/orders\/([A-Za-z0-9_-]{1,128})\/payment-attempts$/u;
 const ticketPath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})(\/document)?$/u;
 const ticketActionPath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})\/(attendee|check-in)$/u;
 const gateScanPath = /^\/v1\/admin\/events\/([A-Za-z0-9_-]{1,128})\/scans$/u;
@@ -94,7 +95,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
   gateScan?: ReturnType<typeof createGateScanner>;
   listGateEventIds?: (operatorId: string) => Promise<string[]>;
   access?: ReturnType<typeof createPurchaseAccess>;
-  sandbox?: Pick<ReturnType<typeof createSandboxPayments>, 'startOrder' | 'getOrder' | 'getOrderTickets' | 'getTicket'>;
+  sandbox?: Pick<ReturnType<typeof createSandboxPayments>, 'startOrder' | 'retryPayment' | 'getOrder' | 'getOrderTickets' | 'getTicket'>;
   callback?: ReturnType<typeof netopiaCallback>;
   account?: Pick<AccountStore, 'readSession'> & { listOrderIds(email: string): Promise<string[]> };
   expiry: Pick<ReturnType<typeof createHoldExpiry>, 'expireDue'>;
@@ -136,6 +137,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       const eventId = get || post ? queuePath.exec(path)?.[1] : undefined;
       const reservationId = get || method === 'PATCH' ? reservationPath.exec(path)?.[1] : undefined;
       const order = get ? orderPath.exec(path) : null;
+      const retryOrder = sandbox && post ? retryPath.exec(path)?.[1] : undefined;
       const ticket = get ? ticketPath.exec(path) : null;
       const action = ticketActions && (post || method === 'PATCH') ? ticketActionPath.exec(path) : null;
       const gateEvent = gateScan && post ? gateScanPath.exec(path)?.[1] : undefined;
@@ -147,7 +149,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       const reserve = post && path === '/v1/reservations';
       const startOrder = post && path === '/v1/orders';
       if (!sessionPath && !eventId && !reservationId && !order && !ticket && !action && !invitation && !resend && !accessRoute &&
-        !reserve && !startOrder && !accountList && !gateEvent && !gateList) {
+        !reserve && !startOrder && !retryOrder && !accountList && !gateEvent && !gateList) {
         return missingResource(correlationId);
       }
       if (requestHeaders.get('Sec-Fetch-Site') === 'cross-site') throw new TicketingError(403, 'FORBIDDEN', 'Acțiunea nu este permisă.');
@@ -163,7 +165,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
         }
         return json({ csrfToken: csrf(credential) });
       }
-      const accountProof = account && (accountList || order || ticket || action || invitation || resend || accessRoute || gateEvent || gateList)
+      const accountProof = account && (accountList || order || retryOrder || ticket || action || invitation || resend || accessRoute || gateEvent || gateList)
         ? cookieProof(suppliedCookies, accountCookie) : undefined;
       const accountSession = accountProof ? await account?.readSession(hash(accountProof), clock()) : undefined;
       const accountActor = accountSession && {
@@ -289,6 +291,11 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
         const input = routes.reserve.body.safeParse(payload);
         if (!input.success) throw invalid('Datele cererii sunt invalide.');
         return json({ ...await reservations.reserve(actor.sessionId, input.data, key), ...reservationMode }, 201);
+      }
+      if (retryOrder && sandbox) {
+        const { previousAttemptId } = accessInput(routes.retryPayment.body, payload);
+        const buyer = await (access?.scopeOrder(actor, retryOrder) ?? actor);
+        return json({ ...await sandbox.retryPayment(buyer, retryOrder, previousAttemptId, key), ...sandboxMode });
       }
       if (startOrder) {
         const input = routes.startOrder.body.safeParse(payload);
