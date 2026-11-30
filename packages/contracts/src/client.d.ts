@@ -722,6 +722,7 @@ export interface operations {
                         ticketOptions?: {
                             name: string;
                             description: string;
+                            capacity?: number;
                         }[];
                     };
                 };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createDynamoInventoryReader, inventoryItem, inventoryKey } from '../../packages/adapters/dynamo/src/inventory.ts';
+import { createDynamoInventoryReader, inventoryItem, inventoryKey, programmeInventoryItem } from '../../packages/adapters/dynamo/src/inventory.ts';
 import type { DynamoCatalogOptions } from '../../packages/adapters/dynamo/src/catalog-read.ts';
 import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
 import type { EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
@@ -50,4 +50,27 @@ test('inventory reads use the offer version, batch up to 100 keys, and retry onl
   assert.equal(availability(second.eventId, offer.offerId, offer.version), undefined);
   assert.equal(availability(third.eventId, offer.offerId, offer.version), undefined);
   assert.equal(availability(events.at(-1)!.eventId, offer.offerId, offer.version), 10);
+});
+
+test('programme ticket capacity requires a matching inventory row outside the sellable offer keys', async () => {
+  const category = (offerId: string) => ({ offerId, version: 1, name: offerId, description: 'Acces', capacity: 1000 });
+  const ticketAllocations = ['general', 'vip', 'day'].map(category);
+  const event: EventDetails = { ...demoEvents[0], offers: [], ticketAllocations };
+  const rows = ticketAllocations.map(option => programmeInventoryItem(event, option));
+  let requests = 0;
+  const client = {
+    async send(command: { input: { RequestItems: { commerce: { Keys: unknown[]; ConsistentRead: boolean } } } }) {
+      requests++;
+      const request = command.input.RequestItems.commerce;
+      assert.equal(request.ConsistentRead, true);
+      assert.deepEqual(request.Keys, rows.map(({ pk, sk }) => ({ pk, sk })));
+      assert.ok(rows.every(({ sk }) => sk.startsWith('PROGRAMME#')));
+      return { Responses: { commerce: [rows[0], { ...rows[1], kind: 'INVENTORY' }, { ...rows[2], sold: 1, available: 999 }] } };
+    },
+  } as unknown as DynamoCatalogOptions['client'];
+  const inventory = createDynamoInventoryReader({ tableName: 'commerce', client });
+  await inventory.getAvailability([event]);
+  assert.equal(requests, 0);
+  assert.deepEqual(await inventory.getProgrammeTicketCapacities(event), new Map([['general', 1000]]));
+  assert.equal(requests, 1);
 });

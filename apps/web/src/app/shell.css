@@ -526,10 +526,15 @@ a.eps-programme-link {
   letter-spacing: -.03em;
 }
 
-.eps-ticket-options p {
+.eps-ticket-options p, .eps-ticket-options-note {
   margin: 0;
   color: #b9c1cb;
   font-size: 15px;
+}
+
+.eps-ticket-options .eps-ticket-allocation {
+  color: #dfe5eb;
+  font-weight: 600;
 }
 
 .eps-event-preview {
@@ -763,7 +768,7 @@ a.eps-programme-link {
     letter-spacing: normal;
   }
 
-  .eps-ticket-options p {
+  .eps-ticket-options p, .eps-ticket-options-note {
     font-size: 14px;
   }
 

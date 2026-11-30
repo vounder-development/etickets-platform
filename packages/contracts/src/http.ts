@@ -30,7 +30,7 @@ const publicEvent = event.omit({ officialUrl: true }).extend({
   offers: z.array(offer.extend({ currency: z.literal('RON'), availability: money }))
 });
 const publicEventDetail = publicEvent.extend({
-  ticketOptions: z.array(z.strictObject({ name: text, description: text })).min(1).optional(),
+  ticketOptions: z.array(z.strictObject({ name: text, description: text, capacity: z.number().int().nonnegative().optional() })).min(1).optional(),
 });
 const publicFacets = z.object({
   types: z.array(z.object({ value: type, count: z.number().int().positive() })),

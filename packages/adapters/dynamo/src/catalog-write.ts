@@ -2,12 +2,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { GetCommand, TransactWriteCommand, type DynamoDBDocumentClient, type TransactWriteCommandInput } from '@aws-sdk/lib-dynamodb';
-import { isPublishable, type EventDetails } from '@eps/core/catalog/domain/event';
+import { isPublishable, validProgrammeTicketAllocations, type EventDetails, type ProgrammeTicketAllocation } from '@eps/core/catalog/domain/event';
 import {
   aliasKey, catalogEvent, headKey, publicProjection, publishedAliasKey, publishedEvent, releaseKey, tenantKey,
   type CatalogHead, type Key, type Repeat,
 } from './catalog-items.ts';
-import { inventoryItem } from './inventory.ts';
+import { inventoryItem, programmeInventoryItem } from './inventory.ts';
 
 export type CatalogMutation = Readonly<{ actorId: string; reason: string; idempotencyKey: string }>;
 
@@ -27,7 +27,7 @@ export class DynamoCatalogError extends Error {
 type Write = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
 type Put = NonNullable<Write['Put']>;
 type MutationPlan = { writes: Write[]; result: EventDetails; revision: number };
-type MutationOperation = 'SAVE_DRAFT' | 'PUBLISH' | 'PAUSE' | 'RESUME' | 'ADD_IMAGE';
+type MutationOperation = 'SAVE_DRAFT' | 'PUBLISH' | 'PAUSE' | 'RESUME' | 'ADD_IMAGE' | 'CONFIGURE_PROGRAMME_TICKETS';
 type WriterOptions = {
   tableName: string;
   inventoryTableName?: string;
@@ -87,6 +87,31 @@ export function createCatalogWriter({ tableName, inventoryTableName, client, rea
     if (!offers.length) return [];
     if (!inventoryTableName) throw new DynamoCatalogError('INVENTORY_NOT_CONFIGURED');
     return offers.map(offer => put(inventoryItem(event, offer), absent(), inventoryTableName));
+  }
+
+  function publishRevision(current: CatalogHead, prior: EventDetails, event: EventDetails, extraWrites: Write[] = []): MutationPlan {
+    const { eventId, tenantId } = event;
+    const revision = current.revision + 1;
+    const head: CatalogHead = { ...current, event, revision, publishedVersion: revision };
+    const guard = currentRevision(current);
+    return {
+      writes: [
+        put(head, {
+          ConditionExpression: `${guard.ConditionExpression} AND #event = :event`,
+          ExpressionAttributeNames: { ...guard.ExpressionAttributeNames, '#event': 'event' },
+          ExpressionAttributeValues: { ...guard.ExpressionAttributeValues, ':event': current.event },
+        }),
+        put({ ...releaseKey(eventId, revision), kind: 'RELEASE', tenantId, version: revision, event }, absent()),
+        put(publishedEvent(head), {
+          ConditionExpression: '#revision = :revision AND #event = :event',
+          ExpressionAttributeNames: { '#revision': 'revision', '#event': 'event' },
+          ExpressionAttributeValues: { ':revision': current.revision, ':event': prior },
+        }),
+        ...extraWrites,
+      ],
+      result: catalogEvent(head),
+      revision,
+    };
   }
 
   function reserveAlias(name: string, event: EventDetails): Write {
@@ -192,6 +217,7 @@ export function createCatalogWriter({ tableName, inventoryTableName, client, rea
 
   return {
     async saveDraft(event: EventDetails, mutation: CatalogMutation, { createOnly = false } = {}): Promise<EventDetails> {
+      if (event.ticketAllocations !== undefined) throw new DynamoCatalogError('INVALID_EVENT');
       const intent = createOnly ? { event, createOnly } : event;
       return mutate(event.tenantId, event.eventId, 'SAVE_DRAFT', mutation, intent, async () => {
         const existing = await readHead(event.eventId);
@@ -222,7 +248,7 @@ export function createCatalogWriter({ tableName, inventoryTableName, client, rea
         if (draft.state !== 'DRAFT' || (expectedEvent && hash(draft.event) !== hash(expectedEvent))) {
           throw new DynamoCatalogError('EVENT_CONFLICT');
         }
-        if (!isPublishable(draft.event)) throw new DynamoCatalogError('INVALID_EVENT');
+        if (draft.event.ticketAllocations !== undefined || !isPublishable(draft.event)) throw new DynamoCatalogError('INVALID_EVENT');
         const stock = initializeStock(draft.event);
         const revision = draft.revision + 1;
         const head: CatalogHead = { ...draft, state: 'PUBLISHED', revision, publishedVersion: revision };
@@ -254,27 +280,29 @@ export function createCatalogWriter({ tableName, inventoryTableName, client, rea
         if (current.state !== 'PUBLISHED' || current.revision !== expected.revision || hash(prior) !== hash(expected.event)) {
           throw new DynamoCatalogError('EVENT_CONFLICT');
         }
-        const revision = current.revision + 1;
-        const event = { ...prior, image };
-        const head: CatalogHead = { ...current, event, revision, publishedVersion: revision };
-        const guard = currentRevision(current);
-        return {
-          writes: [
-            put(head, {
-              ConditionExpression: `${guard.ConditionExpression} AND #event = :event`,
-              ExpressionAttributeNames: { ...guard.ExpressionAttributeNames, '#event': 'event' },
-              ExpressionAttributeValues: { ...guard.ExpressionAttributeValues, ':event': current.event },
-            }),
-            put({ ...releaseKey(eventId, revision), kind: 'RELEASE', tenantId, version: revision, event }, absent()),
-            put(publishedEvent(head), {
-              ConditionExpression: '#revision = :revision AND #event = :event',
-              ExpressionAttributeNames: { '#revision': 'revision', '#event': 'event' },
-              ExpressionAttributeValues: { ':revision': current.revision, ':event': prior },
-            }),
-          ],
-          result: catalogEvent(head),
-          revision,
-        };
+        return publishRevision(current, prior, { ...prior, image });
+      });
+    },
+    async configureProgrammeTickets(
+      tenantId: string, eventId: string, allocations: readonly ProgrammeTicketAllocation[],
+      expected: { event: EventDetails; revision: number }, mutation: CatalogMutation,
+    ): Promise<EventDetails> {
+      if (!Number.isSafeInteger(expected.revision) || expected.revision < 1 || expected.event.tenantId !== tenantId ||
+        expected.event.eventId !== eventId || !isOfficialCatalogSource(expected.event.officialUrl) ||
+        !isPublishable(expected.event) || expected.event.ticketAllocations !== undefined ||
+        !validProgrammeTicketAllocations(allocations)) throw new DynamoCatalogError('INVALID_EVENT');
+
+      const ticketAllocations = structuredClone([...allocations]);
+      return mutate(tenantId, eventId, 'CONFIGURE_PROGRAMME_TICKETS', mutation, { expected, ticketAllocations }, async () => {
+        const current = await tenantHead(tenantId, eventId);
+        const prior = catalogEvent(current);
+        if (current.state !== 'PUBLISHED' || current.revision !== expected.revision || hash(prior) !== hash(expected.event)) {
+          throw new DynamoCatalogError('EVENT_CONFLICT');
+        }
+        if (!inventoryTableName) throw new DynamoCatalogError('INVENTORY_NOT_CONFIGURED');
+        const event: EventDetails = { ...prior, ticketAllocations };
+        return publishRevision(current, prior, event, ticketAllocations.map(allocation =>
+          put(programmeInventoryItem(event, allocation), absent(), inventoryTableName)));
       });
     },
     async changeSaleState(tenantId: string, eventId: string, state: 'OPEN' | 'PAUSED', mutation: CatalogMutation): Promise<EventDetails> {

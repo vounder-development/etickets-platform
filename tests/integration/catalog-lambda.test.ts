@@ -182,6 +182,42 @@ test('event detail serves announced ticket types without treating them as live E
   assert.ok(listing.items.every((event: PublicEventDetail) => event.ticketOptions === undefined));
 });
 
+test('a closed programme shows only verified allocation in its ticket options', async () => {
+  const event: EventDetails = {
+    ...demoEvents[0], eventId: 'allocated-festival', slug: 'allocated-festival', officialUrl: 'https://nibiru.net/event/galaxia-2027',
+    saleState: 'CLOSED', offers: [], ticketAllocations: [
+      { offerId: 'general', version: 1, name: 'Acces general', description: 'Acces în zona generală.', capacity: 1000 },
+      { offerId: 'vip', version: 1, name: 'VIP', description: 'Acces pe platforma VIP.', capacity: 1000 },
+    ],
+  };
+  let inventoryReads = 0;
+  const handler = catalogHandler(createProductionCatalog({
+    async listPublished() { return { items: [event] }; },
+    async getFacets() { return eventFacets([event]); },
+    async findPublished() { return event; },
+  }, undefined, {
+    async getAvailability() { assert.fail('programme has no sellable offers'); },
+    async getProgrammeTicketCapacities() {
+      inventoryReads++;
+      return new Map([['general', 1000]]);
+    },
+  }));
+  const { items } = JSON.parse((await handler({ httpMethod: 'GET', path: '/v1/events' })).body);
+  assert.equal(inventoryReads, 0);
+  assert.equal(items[0].ticketAllocations, undefined);
+  const detail = JSON.parse((await handler({ httpMethod: 'GET', path: '/v1/events/allocated-festival' })).body);
+  assert.equal(inventoryReads, 1);
+  assert.equal(routes.event.response.safeParse(detail).success, true);
+  assert.equal(detail.programmeOnly, true);
+  assert.equal(detail.saleState, 'CLOSED');
+  assert.deepEqual(detail.offers, []);
+  assert.equal(detail.ticketAllocations, undefined);
+  assert.deepEqual(detail.ticketOptions, [
+    { name: 'Acces general', description: 'Acces în zona generală.', capacity: 1000 },
+    { name: 'VIP', description: 'Acces pe platforma VIP.' },
+  ]);
+});
+
 test('catalog facets are opt-in and genres are scoped to the selected published type', async () => {
   const handler = setup();
   const catalogue = await handler({ httpMethod: 'GET', path: '/v1/events' });

@@ -85,12 +85,14 @@ async function planImport(rows: ImportedEvent[], catalog: Publisher) {
     }
     const [previous] = existing;
     if (previous && existing.every(result => isDeepStrictEqual(result, previous))) {
-      if (isDeepStrictEqual(previous.event, row.event)) {
+      const comparable = { ...previous.event };
+      if (row.event.officialUrl) delete comparable.ticketAllocations;
+      if (isDeepStrictEqual(comparable, row.event)) {
         plan.push({ ...row, action: previous.state === 'PUBLISHED' ? 'SKIP' : 'RESUME' });
         continue;
       }
       if (previous.state === 'PUBLISHED' && canAddPublishedImage(previous.event, row.event.image)
-        && isDeepStrictEqual({ ...previous.event, image: row.event.image }, row.event)) {
+        && isDeepStrictEqual({ ...comparable, image: row.event.image }, row.event)) {
         plan.push({ ...row, action: 'ADD_IMAGE', expected: { event: previous.event, revision: previous.revision } });
         continue;
       }

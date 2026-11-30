@@ -4,7 +4,7 @@
 INFRA_BUILD := $(abspath .build/infra)
 export CATALOG_FILE CATALOG_KIND STAGING_ORIGIN
 
-.PHONY: help check-aws check-release bootstrap install-deps build-web build-api infra-check plan deploy catalog-plan publish-catalog staging-plan deploy-staging staging-seed staging-serve
+.PHONY: help check-aws check-release bootstrap install-deps build-web build-api infra-check plan deploy catalog-plan publish-catalog ticket-stock-plan publish-ticket-stock staging-plan deploy-staging staging-seed staging-serve
 help:
 	@printf '%s\n' 'make infra-check   Check Terraform formatting and modules locally' \
 	  'make bootstrap     Create or update the protected Terraform state backend' \
@@ -16,6 +16,8 @@ help:
 	  'make staging-serve  Serve the staging browser experience on loopback' \
 	  'make catalog-plan CATALOG_FILE=path.json      Validate and preview catalog publication' \
 	  'make publish-catalog CATALOG_FILE=path.json   Publish validated catalog events' \
+	  'make ticket-stock-plan                      Preview production ticket category capacity' \
+	  'make publish-ticket-stock                   Set production ticket category capacity' \
 	  'CATALOG_KIND=priced                          Include EPS offers with their stock'
 
 check-aws:
@@ -66,6 +68,12 @@ catalog-plan: install-deps
 
 publish-catalog: check-release install-deps
 	@infra/scripts/production.sh publish-catalog "$(INFRA_BUILD)" "$${CATALOG_FILE:?Set CATALOG_FILE to the event manifest}"
+
+ticket-stock-plan: install-deps
+	@infra/scripts/production.sh ticket-stock-plan "$(INFRA_BUILD)"
+
+publish-ticket-stock: check-release install-deps
+	@infra/scripts/production.sh publish-ticket-stock "$(INFRA_BUILD)"
 
 staging-plan: check-aws build-api
 	@infra/scripts/production.sh staging-plan "$(INFRA_BUILD)"

@@ -60,6 +60,8 @@ make publish-catalog CATALOG_FILE=catalog/nibiru-2027.json
 
 ### Oferte EPS și stoc
 
+Pentru categoriile din registrul programului, `make ticket-stock-plan` verifică alocările EPS, iar `make publish-ticket-stock` publică 1.000 de bilete planificate pentru fiecare categorie în producție. Configurarea salvează revizia de catalog, inventarul și auditul în aceeași tranzacție. În secțiunea „Bilete”, numărul reprezintă alocarea EPS și apare alături de starea vânzării. Configurarea unui preț și deschiderea vânzării sunt operații de sine stătătoare.
+
 Pentru un manifest de oferte EPS, adaugă la datele evenimentului `tenantId`, motivul auditabil în `reason` și ofertele cu `capacity`, conform schemei de draft din OpenAPI. Publicarea salvează oferta și inițializează stocul aceleiași versiuni într-o singură tranzacție.
 
 ```sh

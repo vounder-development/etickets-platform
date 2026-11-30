@@ -67,7 +67,7 @@ export function searchText(input: string): string {
 }
 
 export function publicEvent(event: EventDetails, availability: (eventId: string, offerId: string) => number | undefined, now: number): PublicEvent {
-  const { tenantId: _tenantId, officialUrl, offers, ...fields } = event;
+  const { tenantId: _tenantId, officialUrl, offers, ticketAllocations: _ticketAllocations, ...fields } = event;
   const saleState = fields.saleState === 'SCHEDULED' && Date.parse(fields.saleOpensAt ?? '') <= now ? 'OPEN' : fields.saleState;
   return {
     ...fields,

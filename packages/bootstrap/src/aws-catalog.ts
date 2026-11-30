@@ -15,6 +15,7 @@ type Availability = (eventId: string, offerId: string, offerVersion: number) => 
 
 interface InventoryReader {
   getAvailability(events: readonly EventDetails[]): Promise<Availability>;
+  getProgrammeTicketCapacities?(event: EventDetails): Promise<ReadonlyMap<string, number>>;
 }
 
 const ticketOptions = new Map(announcedTicketOptions.flatMap(({ eventIds, options }) =>
@@ -55,8 +56,21 @@ export function createProductionCatalog(repository: PublishedCatalog, clock = Da
       const event = await repository.findPublished(id);
       if (!event) return undefined;
       const [detail] = await project([event]);
-      const options = detail.programmeOnly ? ticketOptions.get(event.eventId) : undefined;
-      return options ? { ...detail, ticketOptions: options } : detail;
+      if (!detail.programmeOnly) return detail;
+      const options = event.ticketAllocations ?? ticketOptions.get(event.eventId);
+      if (!options?.length) return detail;
+      let capacities: ReadonlyMap<string, number> | undefined;
+      if (event.ticketAllocations && inventory?.getProgrammeTicketCapacities) {
+        try {
+          capacities = await inventory.getProgrammeTicketCapacities(event);
+        } catch (error) {
+          console.error(JSON.stringify({ event: 'catalog.ticket_allocation_error', type: error instanceof Error ? error.name : 'unknown' }));
+        }
+      }
+      return { ...detail, ticketOptions: options.map(({ offerId, name, description }) => {
+        const capacity = capacities?.get(offerId);
+        return capacity === undefined ? { name, description } : { name, description, capacity };
+      }) };
     },
     async recommend(preferences: Preferences) {
       const now = clock();

@@ -1,4 +1,4 @@
-import { createElement as h, cloneElement, Children } from "react";
+import { createElement as h, cloneElement, Children, Fragment } from "react";
 import { ApiError, resourceLink } from "./api";
 import { publicApi } from "./api-client";
 import { accessLabels, availableOffers, eventDates, eventPlace, eventPrice, eventStatus, hasProgrammeArtwork, typeLabels } from "./catalog-view";
@@ -115,12 +115,25 @@ function eventAccess(event) {
   return access.map((info, index) => h("p", { key: `access-${index}`, style: { ...detailCard, margin: 0 } }, info));
 }
 
+const ticketCount = new Intl.NumberFormat("ro-RO");
+const ticketPlural = new Intl.PluralRules("ro-RO");
+const ticketUnits = { one: "bilet", few: "bilete", other: "de bilete" };
+const hasAllocation = ({ capacity }) => Number.isSafeInteger(capacity) && capacity > 0;
+
 function programmeTickets(options) {
-  return h("ul", { key: "ticket-options", className: "eps-ticket-options", "aria-label": "Tipuri de bilete" },
-    options.map(({ name, description }, index) => h("li", { key: `${index}:${name}` },
-      h("h3", null, name),
-      description && h("p", null, description),
-    )),
+  return h(Fragment, { key: "ticket-options" },
+    options.some(hasAllocation) && h("p", { className: "eps-ticket-options-note" }, "Vânzarea EPS este închisă."),
+    h("ul", { className: "eps-ticket-options", "aria-label": "Tipuri de bilete" },
+      options.map((option, index) => {
+        const { name, description, capacity } = option;
+        return h("li", { key: `${index}:${name}` },
+          h("h3", null, name),
+          description && h("p", null, description),
+          hasAllocation(option) && h("p", { className: "eps-ticket-allocation" },
+            `Alocare EPS · ${ticketCount.format(capacity)} ${ticketUnits[ticketPlural.select(capacity)]}`),
+        );
+      }),
+    ),
   );
 }
 

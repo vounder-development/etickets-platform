@@ -13,6 +13,14 @@ export interface Offer {
   description: string;
 }
 
+export interface ProgrammeTicketAllocation {
+  offerId: string;
+  version: number;
+  name: string;
+  description: string;
+  capacity: number;
+}
+
 export interface EventDetails {
   eventId: string;
   slug: string;
@@ -37,6 +45,7 @@ export interface EventDetails {
   access: string[];
   description: string;
   offers: Offer[];
+  ticketAllocations?: ProgrammeTicketAllocation[];
 }
 
 export interface PublicOffer extends Omit<Offer, 'capacity'> {
@@ -44,13 +53,27 @@ export interface PublicOffer extends Omit<Offer, 'capacity'> {
   currency: 'RON';
 }
 
-export interface PublicEvent extends Omit<EventDetails, 'tenantId' | 'officialUrl' | 'offers'> {
+export interface PublicEvent extends Omit<EventDetails, 'tenantId' | 'officialUrl' | 'offers' | 'ticketAllocations'> {
   programmeOnly?: true;
   offers: PublicOffer[];
 }
 
 export interface PublicEventDetail extends PublicEvent {
-  ticketOptions?: { name: string; description: string }[];
+  ticketOptions?: { name: string; description: string; capacity?: number }[];
+}
+
+function allocationText(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 250 && value === value.trim();
+}
+
+export function validProgrammeTicketAllocations(allocations: readonly ProgrammeTicketAllocation[]): boolean {
+  return Array.isArray(allocations) && allocations.length >= 1 && allocations.length <= 25 && allocations.every(item =>
+    item && typeof item === 'object' && Object.keys(item).length === 5 && typeof item.offerId === 'string' &&
+    item.offerId === item.offerId.trim() && /^[A-Za-z0-9_-]{1,128}$/u.test(item.offerId) &&
+    Number.isSafeInteger(item.version) && item.version > 0 && Number.isSafeInteger(item.capacity) && item.capacity >= 0 &&
+    allocationText(item.name) && allocationText(item.description)) &&
+    new Set(allocations.map(item => item.offerId)).size === allocations.length &&
+    new Set(allocations.map(item => item.name.normalize('NFC').toLocaleLowerCase('ro'))).size === allocations.length;
 }
 
 export function isPublishable(event: EventDetails): boolean {
@@ -60,13 +83,14 @@ export function isPublishable(event: EventDetails): boolean {
     try {
       const source = new URL(event.officialUrl);
       return source.protocol === 'https:' && !source.username && !source.password &&
-        event.saleState === 'CLOSED' && event.saleOpensAt === undefined && event.offers.length === 0;
+        event.saleState === 'CLOSED' && event.saleOpensAt === undefined && event.offers.length === 0 &&
+        (event.ticketAllocations === undefined || validProgrammeTicketAllocations(event.ticketAllocations));
     } catch {
       return false;
     }
   }
 
-  return event.image.length > 0 && event.offers.length > 0 &&
+  return event.ticketAllocations === undefined && event.image.length > 0 && event.offers.length > 0 &&
     new Set(event.offers.map(offer => offer.offerId)).size === event.offers.length &&
     event.offers.every(offer => Number.isSafeInteger(offer.unitPriceMinor * offer.maxQuantity));
 }

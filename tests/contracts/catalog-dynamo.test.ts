@@ -4,8 +4,10 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createDynamoCatalog, DynamoCatalogError } from '../../packages/adapters/dynamo/src/catalog.ts';
 import { createDynamoCatalogReader, type DynamoCatalogOptions } from '../../packages/adapters/dynamo/src/catalog-read.ts';
-import { inventoryItem, inventoryKey } from '../../packages/adapters/dynamo/src/inventory.ts';
-import type { EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
+import { inventoryItem, inventoryKey, programmeInventoryItem } from '../../packages/adapters/dynamo/src/inventory.ts';
+import { createDynamoReservationStore } from '../../packages/adapters/dynamo/src/reservations.ts';
+import { publicEvent } from '../../packages/core/src/catalog/application/catalog.ts';
+import { isPublishable, validProgrammeTicketAllocations, type EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
 
 function fixture(overrides: Partial<EventDetails> = {}): EventDetails {
   return {
@@ -29,6 +31,11 @@ function informativeFixture(): EventDetails {
     officialUrl: 'https://www.nibiru.net/', image: '', saleState: 'CLOSED', offers: [],
   });
 }
+
+const programmeAllocations = [
+  { offerId: 'acces-general', version: 1, name: 'Acces General', description: 'Acces în zona generală.', capacity: 1000 },
+  { offerId: 'vip', version: 1, name: 'VIP', description: 'Acces pe platforma VIP.', capacity: 1000 },
+];
 
 function mutation(idempotencyKey: string, actorId = 'operator') {
   return { idempotencyKey, actorId, reason: 'Verificare de contract' };
@@ -213,6 +220,29 @@ test('a published image revision checks expected snapshots and writes only head,
   assert.equal(writes, 1);
 });
 
+test('programme allocations require a bounded unique list and never become public transactional offers', async () => {
+  const informative = informativeFixture();
+  const allocated = { ...informative, ticketAllocations: programmeAllocations };
+  assert.equal(isPublishable(allocated), true);
+  assert.equal(isPublishable({ ...allocated, officialUrl: undefined, offers: fixture().offers }), false);
+  assert.equal(isPublishable({ ...allocated, saleState: 'OPEN' }), false);
+  assert.equal(isPublishable({ ...allocated, offers: fixture().offers }), false);
+  assert.deepEqual(publicEvent(allocated, () => 1000, 0), publicEvent(informative, () => undefined, 0));
+  const selected = programmeAllocations[0]!;
+  for (const invalid of [
+    [], [selected, selected], [selected, { ...selected, offerId: 'second', name: 'acces general' }],
+    [{ ...selected, capacity: -1 }], [{ ...selected, capacity: 0.5 }], [{ ...selected, capacity: Number.MAX_SAFE_INTEGER + 1 }],
+    [{ ...selected, version: 0 }], [{ ...selected, offerId: 'invalid\n' }], [{ ...selected, name: ' ' }],
+    [{ ...selected, unitPriceMinor: 0 }],
+    Array.from({ length: 26 }, (_, i) => ({ ...selected, offerId: `category-${i}`, name: `Categorie ${i}` })),
+  ]) assert.equal(validProgrammeTicketAllocations(invalid), false);
+  const client = clientMock(() => assert.fail('invalid configuration must fail before any reads or writes'));
+  const adapter = createDynamoCatalog({ tableName: 'catalog', inventoryTableName: 'inventory', client });
+  await assert.rejects(adapter.saveDraft(allocated, mutation('allocated-draft')), failure('INVALID_EVENT'));
+  await assert.rejects(adapter.configureProgrammeTickets(informative.tenantId, informative.eventId, [],
+    { event: informative, revision: 2 }, mutation('invalid-config')), failure('INVALID_EVENT'));
+});
+
 const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
 
 test('DynamoDB Local enforces catalog transactions and public/tenant query contracts', { skip: !endpoint }, async t => {
@@ -331,6 +361,51 @@ test('DynamoDB Local enforces catalog transactions and public/tenant query contr
     ExpressionAttributeValues: { ':pk': `EVENT#${informative.eventId}`, ':release': 'RELEASE#' },
   }));
   assert.deepEqual(releaseKeys.Items?.map((row: { event: EventDetails }) => row.event), [informative, updated]);
+
+  const programmeExpected = { event: updated, revision: 3 };
+  const configure = (key = 'programme-stock') => catalog.configureProgrammeTickets(updated.tenantId, updated.eventId,
+    programmeAllocations, programmeExpected, mutation(key));
+  await assert.rejects(stockless.configureProgrammeTickets(updated.tenantId, updated.eventId,
+    programmeAllocations, programmeExpected, mutation('without-inventory')), failure('INVENTORY_NOT_CONFIGURED'));
+
+  const [standardAllocation, vipAllocation] = programmeAllocations;
+  const programmeStock = (allocation: typeof standardAllocation) => programmeInventoryItem(updated, allocation);
+  const getProgrammeStock = async (allocation: typeof standardAllocation) => {
+    const { pk, sk } = programmeStock(allocation);
+    return (await client.send(new GetCommand({ TableName: inventoryTableName, Key: { pk, sk }, ConsistentRead: true }))).Item;
+  };
+  const collision = { ...programmeStock(vipAllocation), capacity: 500, available: 500 };
+  await client.send(new PutCommand({ TableName: inventoryTableName, Item: collision }));
+  await assert.rejects(configure(), failure('EVENT_CONFLICT'));
+  assert.equal(await getProgrammeStock(standardAllocation), undefined);
+  assert.deepEqual(await getProgrammeStock(vipAllocation), collision);
+  assert.deepEqual(await catalog.inspectEvent(updated.eventId), { ...programmeExpected, state: 'PUBLISHED' });
+  assert.deepEqual(await reader.findPublished(updated.eventId), updated);
+  const programmeRelease = { pk: `EVENT#${updated.eventId}`, sk: 'RELEASE#0000000004' };
+  assert.equal((await client.send(new GetCommand({ TableName: tableName, Key: programmeRelease, ConsistentRead: true }))).Item, undefined);
+
+  await client.send(new DeleteCommand({ TableName: inventoryTableName, Key: { pk: collision.pk, sk: collision.sk } }));
+  const configured = { ...updated, ticketAllocations: programmeAllocations };
+  assert.deepEqual(await Promise.all([configure(), configure()]), [configured, configured]);
+  assert.deepEqual(await configure(), configured);
+  await assert.rejects(configure('programme-stock-again'), failure('EVENT_CONFLICT'));
+  assert.deepEqual(await reader.findPublished(updated.slug), configured);
+  assert.deepEqual((await client.send(new GetCommand({ TableName: tableName, Key: programmeRelease, ConsistentRead: true }))).Item?.event, configured);
+  assert.deepEqual(await getProgrammeStock(standardAllocation), {
+    pk: `INVENTORY#${updated.eventId}`, sk: 'PROGRAMME#acces-general#1', kind: 'PROGRAMME_INVENTORY',
+    eventId: updated.eventId, tenantId: updated.tenantId, offerId: standardAllocation.offerId, offerVersion: 1,
+    capacity: 1000, available: 1000, held: 0, sold: 0,
+  });
+  const stock = createDynamoReservationStore({ catalogTableName: tableName, commerceTableName: inventoryTableName, client });
+  assert.equal(await stock.readStock({ eventId: updated.eventId, offerId: standardAllocation.offerId, offerVersion: 1 }), undefined);
+  await assert.rejects(catalog.changeSaleState(updated.tenantId, updated.eventId, 'OPEN', mutation('forbidden-open')),
+    failure('INVALID_SALE_STATE'));
+  const programmeAudit = await client.send(new QueryCommand({
+    TableName: tableName, ConsistentRead: true, KeyConditionExpression: 'pk = :pk',
+    ExpressionAttributeValues: { ':pk': `AUDIT#${updated.tenantId}` },
+  }));
+  assert.deepEqual(programmeAudit.Items?.map((row: { operation: string }) => row.operation).sort(),
+    ['ADD_IMAGE', 'CONFIGURE_PROGRAMME_TICKETS', 'PUBLISH', 'SAVE_DRAFT']);
 
   const general = published.offers[0]!;
   const soldOut = { ...general, offerId: 'sold-out', version: 2, capacity: 0 };

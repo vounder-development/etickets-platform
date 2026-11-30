@@ -169,6 +169,22 @@ case "$command" in
     esac
     node apps/api/scripts/publish-catalog.ts "$@"
     ;;
+  ticket-stock-plan|publish-ticket-stock)
+    init_environment_backend "$prod_dir"
+    table=$(terraform -chdir="$prod_dir" output -raw catalog_table_name)
+    inventory_table=$(terraform -chdir="$prod_dir" output -raw commerce_table_name)
+    if [ "$table" != eps-prod-catalog ] || [ "$inventory_table" != eps-prod-commerce ]; then
+      printf 'The Terraform outputs did not identify the production catalogue and commerce tables.\n' >&2
+      exit 1
+    fi
+    actor=$(aws_call sts get-caller-identity --query Arn --output text)
+    mode=plan
+    if [ "$command" = publish-ticket-stock ]; then
+      mode=apply
+    fi
+    node apps/api/scripts/configure-ticket-stock.ts --mode "$mode" --table "$table" \
+      --inventory-table "$inventory_table" --actor "$actor"
+    ;;
   staging-plan)
     umask 077
     init_environment_backend "$staging_dir"
