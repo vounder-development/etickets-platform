@@ -109,7 +109,11 @@ make staging-serve
 
 În [catalogul local de staging](http://localhost:3001/evenimente/) apar două evenimente sintetice. Unul admite imediat. Celălalt admite în ordinea înscrierii, în limita unui permis pe minut. Checkoutul de vizitator permite schimbarea selecției și salvarea unei comenzi de test. AWS salvează comanda, încercarea de plată și legătura cu rezervarea în aceeași tranzacție. Folosește nume și adrese de e-mail de test. Sesiunea care a creat comanda poate redeschide confirmarea. După cele două minute ale rezervării, comanda expiră, iar workerul eliberează stocul.
 
-`ORDER_PREVIEW` este modul implicit. Afișează confirmarea comenzii cu prețul de test și referința, fără plată sau emitere. Pentru staging limitat la rezervări, folosește `make deploy-staging STAGING_PAYMENT_MODE=HOLD_ONLY`. Referința opțională `NETOPIA_SANDBOX_SECRET_ARN` rămâne neconfigurată. Integrarea de plată va folosi un secret de sandbox separat, fără valori de autentificare în Git sau Terraform.
+`ORDER_PREVIEW` este modul implicit. Afișează confirmarea comenzii cu prețul de test și referința, fără plată sau emitere. Pentru staging limitat la rezervări, folosește `make deploy-staging STAGING_PAYMENT_MODE=HOLD_ONLY`.
+
+Pentru NETOPIA Sandbox, Terraform creează secretul `eps/staging/netopia-sandbox` și configurează accesul funcției Lambda la cheia publică IPN din `/inbotosani/prod/payments/netopia/sandbox/ipn-public-key`. După prima creare a infrastructurii, `make netopia-sandbox-secret` acceptă prin stdin un obiect JSON cu `apiKey` și `posSignature`. Valorile sunt trimise direct în Secrets Manager. Rulează `make deploy-staging STAGING_PAYMENT_MODE=NETOPIA_SANDBOX`, apoi `make staging-serve` pentru checkoutul Sandbox. Plățile de test folosesc pagina găzduită de NETOPIA. API Gateway expune doar notificarea semnată și revenirea în browser, iar accesul la comenzi și bilete folosește în continuare sesiunea privată de staging.
+
+Sandbox păstrează rezervarea cel mult zece minute și emite bilete numai după captură verificată. O captură după expirare înregistrează o intenție de rambursare pentru verificare. O inițiere cu rezultat incert așteaptă reconcilierea fără retransmitere automată.
 
 ## Starea livrării
 

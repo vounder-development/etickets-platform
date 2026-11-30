@@ -28,6 +28,7 @@ export type PersistentOrder = Readonly<{
   attemptId: string;
   createdAt: number;
   expiresAt: number;
+  paymentMode?: 'NETOPIA_SANDBOX';
 }> & (Readonly<{ status: 'PAYMENT_STARTING' }> | Readonly<{ status: 'TICKETS_READY'; ticketIds: readonly string[] }>);
 
 export type PersistentPaymentAttempt = Readonly<{
@@ -80,15 +81,17 @@ function orderView(order: PersistentOrder, now: number) {
 }
 
 export function createPersistentOrders(store: PersistentOrderStore, {
-  clock, id, prototypeTenantId, retryDelay: wait = retryDelay,
-}: { clock: () => number; id: () => string; prototypeTenantId?: string; retryDelay?: typeof retryDelay }) {
+  clock, id, prototypeTenantId, sandbox = false, retryDelay: wait = retryDelay,
+}: { clock: () => number; id: () => string; prototypeTenantId?: string; sandbox?: boolean; retryDelay?: typeof retryDelay }) {
   const prototype = store.prototype;
   if (prototypeTenantId !== prototype?.tenantId) throw new Error('Prototype order tenant and store do not match');
+  if (prototype && sandbox) throw new Error('A prototype order cannot use NETOPIA');
 
   async function ownedOrder(actor: Actor, orderId: string) {
     if (!idPattern.test(orderId)) throw notFound();
     const order = await store.readOrder(orderId);
-    if (!order || (prototype ? order.tenantId !== prototype.tenantId : order.status === 'TICKETS_READY')) throw notFound();
+    if (!order || (prototype ? order.tenantId !== prototype.tenantId : order.status === 'TICKETS_READY') ||
+      (order.paymentMode === 'NETOPIA_SANDBOX') !== sandbox) throw notFound();
     if (order.sessionId !== actor.sessionId && (prototype || !actor.customerId || order.customerId !== actor.customerId)) throw notFound();
     return order;
   }
@@ -150,6 +153,7 @@ export function createPersistentOrders(store: PersistentOrderStore, {
           if (!existing || existing.reservationId !== reservation.id || existing.sessionId !== sessionId) {
             throw new Error('Reservation order link is invalid');
           }
+          if ((existing.paymentMode === 'NETOPIA_SANDBOX') !== sandbox) throw conflict('ORDER_EXISTS', 'Există deja o comandă pentru această rezervare.');
           if (input.reservationVersion !== existing.reservationVersion) throw changed();
           if (buyer.email !== existing.buyer.email || buyer.firstName !== existing.buyer.firstName || buyer.lastName !== existing.buyer.lastName) {
             throw conflict('ORDER_EXISTS', 'Există deja o comandă pentru această rezervare.');
@@ -160,7 +164,7 @@ export function createPersistentOrders(store: PersistentOrderStore, {
           if (reservation.state !== 'ACTIVE' || reservation.expiresAt <= now || reservation.cutoffAt <= now) throw expired();
           if (reservation.version !== input.reservationVersion) throw changed();
           const amountMinor = totalMinor(reservation);
-          if (!Number.isSafeInteger(amountMinor) || amountMinor < 0 || amountMinor > 10_000_000) {
+          if (!Number.isSafeInteger(amountMinor) || amountMinor < (sandbox ? 1 : 0) || amountMinor > 10_000_000) {
             throw invalid('Suma comenzii nu este validă pentru plată.');
           }
           const orderId = id();
@@ -194,6 +198,7 @@ export function createPersistentOrders(store: PersistentOrderStore, {
             selection: reservation.selection, accessType: reservation.accessType, unitPriceMinor: reservation.unitPriceMinor,
             amountMinor, currency: 'RON', attemptId: attempt.id, createdAt: now,
             expiresAt: Math.min(reservation.expiresAt, reservation.cutoffAt),
+            ...(sandbox ? { paymentMode: 'NETOPIA_SANDBOX' } : {}),
             ...(settlement ? { status: 'TICKETS_READY', ticketIds: settlement.tickets.map(ticket => ticket.id) } : { status: 'PAYMENT_STARTING' }),
           };
           if (await store.createOrder({ now: commitTime, reservation, order, attempt, key, receipt: { fingerprint, orderId }, settlement })) {

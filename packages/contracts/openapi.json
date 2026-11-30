@@ -1706,10 +1706,20 @@
                       "type": "string"
                     },
                     "checkoutMode": {
-                      "type": "string",
-                      "enum": [
-                        "HOLD_ONLY",
-                        "ORDER_PREVIEW"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "HOLD_ONLY",
+                            "ORDER_PREVIEW"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "NETOPIA_SANDBOX"
+                          ]
+                        }
                       ]
                     },
                     "orderId": {
@@ -1857,10 +1867,20 @@
                       "type": "string"
                     },
                     "checkoutMode": {
-                      "type": "string",
-                      "enum": [
-                        "HOLD_ONLY",
-                        "ORDER_PREVIEW"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "HOLD_ONLY",
+                            "ORDER_PREVIEW"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "NETOPIA_SANDBOX"
+                          ]
+                        }
                       ]
                     },
                     "orderId": {
@@ -2064,10 +2084,20 @@
                       "type": "string"
                     },
                     "checkoutMode": {
-                      "type": "string",
-                      "enum": [
-                        "HOLD_ONLY",
-                        "ORDER_PREVIEW"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "HOLD_ONLY",
+                            "ORDER_PREVIEW"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "NETOPIA_SANDBOX"
+                          ]
+                        }
                       ]
                     },
                     "orderId": {
@@ -2302,7 +2332,8 @@
                     "checkoutMode": {
                       "type": "string",
                       "enum": [
-                        "ORDER_PREVIEW"
+                        "ORDER_PREVIEW",
+                        "NETOPIA_SANDBOX"
                       ]
                     }
                   },
@@ -2468,7 +2499,8 @@
                     "checkoutMode": {
                       "type": "string",
                       "enum": [
-                        "ORDER_PREVIEW"
+                        "ORDER_PREVIEW",
+                        "NETOPIA_SANDBOX"
                       ]
                     }
                   },
@@ -2662,7 +2694,8 @@
                     "checkoutMode": {
                       "type": "string",
                       "enum": [
-                        "ORDER_PREVIEW"
+                        "ORDER_PREVIEW",
+                        "NETOPIA_SANDBOX"
                       ]
                     }
                   },
@@ -3123,7 +3156,8 @@
                       "checkoutMode": {
                         "type": "string",
                         "enum": [
-                          "ORDER_PREVIEW"
+                          "ORDER_PREVIEW",
+                          "NETOPIA_SANDBOX"
                         ]
                       }
                     },

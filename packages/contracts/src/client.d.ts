@@ -1062,8 +1062,7 @@ export interface operations {
                         offerVersion: number;
                         quantity: number;
                         accessType: string;
-                        /** @enum {string} */
-                        checkoutMode?: "HOLD_ONLY" | "ORDER_PREVIEW";
+                        checkoutMode?: ("HOLD_ONLY" | "ORDER_PREVIEW") | "NETOPIA_SANDBOX";
                         orderId?: string;
                     };
                 };
@@ -1115,8 +1114,7 @@ export interface operations {
                         offerVersion: number;
                         quantity: number;
                         accessType: string;
-                        /** @enum {string} */
-                        checkoutMode?: "HOLD_ONLY" | "ORDER_PREVIEW";
+                        checkoutMode?: ("HOLD_ONLY" | "ORDER_PREVIEW") | "NETOPIA_SANDBOX";
                         orderId?: string;
                     };
                 };
@@ -1180,8 +1178,7 @@ export interface operations {
                         offerVersion: number;
                         quantity: number;
                         accessType: string;
-                        /** @enum {string} */
-                        checkoutMode?: "HOLD_ONLY" | "ORDER_PREVIEW";
+                        checkoutMode?: ("HOLD_ONLY" | "ORDER_PREVIEW") | "NETOPIA_SANDBOX";
                         orderId?: string;
                     };
                 };
@@ -1253,7 +1250,7 @@ export interface operations {
                         paymentRedirectUrl?: string;
                         nextPollMs?: number;
                         /** @enum {string} */
-                        checkoutMode?: "ORDER_PREVIEW";
+                        checkoutMode?: "ORDER_PREVIEW" | "NETOPIA_SANDBOX";
                     };
                 };
             };
@@ -1310,7 +1307,7 @@ export interface operations {
                         paymentRedirectUrl?: string;
                         nextPollMs?: number;
                         /** @enum {string} */
-                        checkoutMode?: "ORDER_PREVIEW";
+                        checkoutMode?: "ORDER_PREVIEW" | "NETOPIA_SANDBOX";
                     };
                 };
             };
@@ -1374,7 +1371,7 @@ export interface operations {
                         paymentRedirectUrl?: string;
                         nextPollMs?: number;
                         /** @enum {string} */
-                        checkoutMode?: "ORDER_PREVIEW";
+                        checkoutMode?: "ORDER_PREVIEW" | "NETOPIA_SANDBOX";
                     };
                 };
             };
@@ -1584,7 +1581,7 @@ export interface operations {
                         paymentRedirectUrl?: string;
                         nextPollMs?: number;
                         /** @enum {string} */
-                        checkoutMode?: "ORDER_PREVIEW";
+                        checkoutMode?: "ORDER_PREVIEW" | "NETOPIA_SANDBOX";
                     }[];
                 };
             };

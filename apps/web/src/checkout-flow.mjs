@@ -19,6 +19,8 @@ const resourceId = /^[A-Za-z0-9_-]{1,128}$/u;
 const expiredMessage = "Rezervarea a expirat. Alege din nou biletele.";
 const paymentStatusHref = (id) => resourceLink("/payment-verification/", { id });
 const isOrderPreview = (resource) => resource?.checkoutMode === "ORDER_PREVIEW";
+const isSandboxCheckout = (resource) => resource?.checkoutMode === "NETOPIA_SANDBOX";
+const resumesAttachedOrder = (resource) => isOrderPreview(resource) || isSandboxCheckout(resource);
 
 function validSelection({ offerId, offerVersion, quantity }) {
   return typeof offerId === "string" && resourceId.test(offerId) && Number.isSafeInteger(offerVersion) && offerVersion >= 1 &&
@@ -163,7 +165,7 @@ function trackExpiry(board) {
 }
 
 function resumeAttachedOrder(reservation) {
-  if (!isOrderPreview(reservation) || !resourceId.test(reservation.orderId ?? "")) return false;
+  if (!resumesAttachedOrder(reservation) || !resourceId.test(reservation.orderId ?? "")) return false;
   window.location.replace(paymentStatusHref(reservation.orderId));
   return true;
 }
@@ -283,7 +285,7 @@ async function submitCheckout(board) {
     if (signal.aborted) return;
     const code = error instanceof ApiError ? error.code : undefined;
     const changed = code === "RESERVATION_CHANGED" || code === "ORDER_EXISTS";
-    if (isOrderPreview(reservation) && (changed || !(error instanceof ApiError) || error.status >= 500)) {
+    if (resumesAttachedOrder(reservation) && (changed || !(error instanceof ApiError) || error.status >= 500)) {
       try {
         if (!await readCheckout(board, reservation.reservationId)) return;
       } catch (readError) {
@@ -312,7 +314,9 @@ async function pollOrder(board, id) {
       if (st === "pending") board.setState({ st });
       else board.resolve(st);
     }
-    if (order.nextAction === "WAIT") schedule(board, () => pollOrder(board, id), order.nextPollMs);
+    const returnedFromSandbox = isSandboxCheckout(order) && order.nextAction === "REDIRECT" &&
+      new URLSearchParams(window.location.search).get("pspReturn") === "1";
+    if (order.nextAction === "WAIT" || returnedFromSandbox) schedule(board, () => pollOrder(board, id), order.nextPollMs);
   } catch (error) {
     const transient = !(error instanceof ApiError) || error.retryable || error.status === 429;
     report(board, error, !board.resources.order);
@@ -528,7 +532,11 @@ export function checkoutElement(board, tag, props, _scope, children) {
     }
     if (props.href === "/payment-confirmed/") props.href = resourceLink("/payment-confirmed/", { id: order.orderId });
     if (props.href === "/order/") props.href = orderHref(order.orderId);
-    if (props.href === "/checkout/") props.href = eventHref(order.eventId ?? "tideline");
+    if (props.href === "/checkout/") {
+      const href = eventHref(order.eventId ?? "tideline");
+      if (isSandboxCheckout(order)) return { props: { ...props, href }, children: ["Înapoi la eveniment"] };
+      props.href = href;
+    }
     if (tag === "span" && props["aria-label"] === "TDL-3814") props["aria-label"] = order.orderReference ?? order.orderId;
     if (text === "Tideline 2027 · 09—12.07") return { props, children: [order.eventTitle ?? "Eveniment"] };
     if (text === "TDL-3814") return { props, children: [order.orderReference ?? order.orderId] };

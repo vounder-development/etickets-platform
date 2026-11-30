@@ -8,10 +8,12 @@ import { createDynamoHoldExpiryStore } from '../../packages/adapters/dynamo/src/
 import { inventoryKey } from '../../packages/adapters/dynamo/src/inventory.ts';
 import { createDynamoOrderStore, orderKey, paymentAttemptKey, prototypeTicketKey } from '../../packages/adapters/dynamo/src/orders.ts';
 import { createDynamoReservationStore, holdKey, permitKey } from '../../packages/adapters/dynamo/src/reservations.ts';
+import { createDynamoSandboxPaymentStore } from '../../packages/adapters/dynamo/src/sandbox-payments.ts';
 import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
 import type { EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
 import { createHoldExpiry, createPersistentReservations } from '../../packages/core/src/commerce/application/persistent-reservations.ts';
 import { createPersistentOrders } from '../../packages/core/src/commerce/application/persistent-orders.ts';
+import { createSandboxPayments, type SandboxGateway } from '../../packages/core/src/commerce/application/sandbox-payments.ts';
 import { createPersistentAdmission } from '../../packages/core/src/admission/application/persistent-admission.ts';
 
 const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
@@ -586,6 +588,111 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
       buyer: { email: 'ana@example.test', firstName: 'Ana', lastName: 'Popescu' },
     }, key), { code: 'RESERVATION_EXPIRED' });
     assert.equal(await store.readReceipt({ sessionId: actor.sessionId, idempotencyKey: key }), undefined);
+    await assertStock(event, 0, 2, 0);
+  });
+
+  const sandboxStore = createDynamoSandboxPaymentStore({ commerceTableName, client });
+  const sandbox = (gateway: SandboxGateway) => createSandboxPayments({
+    orders: createPersistentOrders(createDynamoOrderStore({ commerceTableName, client }), { clock, id: randomUUID, sandbox: true }),
+    store: sandboxStore, gateway, clock, id: randomUUID, redirectUrl: id => `https://sandbox.example.test/payment-verification/?id=${id}`,
+  });
+  const fakeBuyer = { email: 'ana@example.test', firstName: 'Ana', lastName: 'Popescu' };
+  const fakePaymentUrl = 'https://secure-sandbox.netopia-payments.com/ui/card?fixture=abc';
+
+  await t.test('sandbox persists one outbound attempt, reconciles once and issues one set of private tickets', async () => {
+    const event = { ...fixture('sandbox-capture', [3, 0]), saleState: 'OPEN' as const };
+    await publish(event);
+    const actor = { sessionId: 'sandbox-buyer' };
+    await grant(event, actor.sessionId);
+    const reserve = createPersistentReservations(makeStore(), { clock, id: randomUUID, holdMs: 90_000 });
+    const held = await reserve.reserve(actor.sessionId, { eventId: event.eventId, ...selection(event, 0, 2) }, 'sandbox-hold');
+    let sends = 0;
+    let statusRequests = 0;
+    let attemptId = '';
+    const service = sandbox({
+      async start(input) {
+        sends++;
+        attemptId = input.externalOrderId;
+        assert.equal((await sandboxStore.readPayment(attemptId))?.state, 'SENT');
+        assert.equal(input.amountMinor, held.totalMinor);
+        assert.equal(input.currency, 'RON');
+        assert.match(input.redirectUrl, /^https:\/\/sandbox\.example\.test\/payment-verification\/\?id=/u);
+        return { providerId: 'sandbox-id-a', paymentUrl: fakePaymentUrl };
+      },
+      async status(input) {
+        statusRequests++;
+        assert.deepEqual(input, { externalOrderId: attemptId, providerId: 'sandbox-id-a' });
+        return { ...input, observationId: 'sandbox-authorized', status: 'AUTHORIZED', amountMinor: held.totalMinor, currency: 'RON' };
+      },
+    });
+    const input = { buyer: fakeBuyer, reservationId: held.reservationId, reservationVersion: held.version };
+    const [first, second] = await Promise.all(['sandbox-start', 'sandbox-concurrent'].map(key => service.startOrder(actor, input, key)));
+    assert.equal(sends, 1);
+    assert.equal(first.orderId, second.orderId);
+    const ready = await service.getOrder(actor, first.orderId);
+    assert.equal(ready.status, 'PAYMENT_READY');
+    assert.equal(ready.nextAction, 'REDIRECT');
+    assert.equal('paymentRedirectUrl' in ready && ready.paymentRedirectUrl, fakePaymentUrl);
+    await assert.rejects(orders().getOrder(actor, ready.orderId), { code: 'NOT_FOUND' });
+    await assert.rejects(service.getOrder({ sessionId: 'different-sandbox-buyer' }, ready.orderId), { code: 'NOT_FOUND' });
+    now += 15_000;
+    await Promise.all([service.getOrder(actor, ready.orderId), service.getOrder(actor, ready.orderId)]);
+    assert.equal(statusRequests, 1);
+    assert.equal((await service.getOrder(actor, ready.orderId)).paymentStatus, 'AUTHORIZED');
+    await assertStock(event, 0, 1, 2);
+
+    const capture = { externalOrderId: attemptId, providerId: 'sandbox-id-a', observationId: 'sandbox-captured',
+      amountMinor: held.totalMinor, currency: 'RON', status: 'CAPTURED' as const };
+    await assert.rejects(service.observe({ ...capture, amountMinor: capture.amountMinor + 1 }), { code: 'PAYMENT_MISMATCH' });
+    await assert.rejects(service.observe({ ...capture, providerId: 'wrong-provider' }), { code: 'PAYMENT_MISMATCH' });
+    await Promise.all([service.observe(capture), service.observe(capture)]);
+    await assert.rejects(service.observe({ ...capture, status: 'DECLINED' }), { code: 'PAYMENT_MISMATCH' });
+    await service.observe({ ...capture, observationId: 'later-authorization', status: 'AUTHORIZED' });
+    const issued = await service.getOrder(actor, ready.orderId);
+    assert.equal(issued.status, 'TICKETS_READY');
+    assert.equal(issued.paymentStatus, 'CAPTURED');
+    const tickets = await service.getOrderTickets(actor, ready.orderId);
+    assert.equal(tickets.length, 2);
+    for (const ticket of tickets) {
+      assert.equal('qrCredential' in ticket, false);
+      assert.match((await service.getTicket(actor, ticket.ticketId)).qrCredential ?? '', /^EPS-SANDBOX-/u);
+      await assert.rejects(service.getTicket({ sessionId: 'different-sandbox-buyer' }, ticket.ticketId), { code: 'NOT_FOUND' });
+    }
+    await assertStock(event, 0, 1, 0, 2);
+    assert.equal((await read(holdKey(held.reservationId))).reservation.state, 'SOLD');
+    assert.deepEqual(await service.startOrder(actor, input, 'sandbox-start'), issued);
+    assert.equal(sends, 1);
+  });
+
+  await t.test('ambiguous start is never resent and a verified late capture records one refund intent', async () => {
+    const event = { ...fixture('sandbox-late-capture', [2, 0]), saleState: 'OPEN' as const };
+    await publish(event);
+    const actor = { sessionId: 'sandbox-ambiguous-buyer' };
+    await grant(event, actor.sessionId);
+    const held = await ledger().reserve(actor.sessionId, { eventId: event.eventId, ...selection(event, 0, 1) }, 'sandbox-late-hold');
+    let sends = 0;
+    let attemptId = '';
+    const service = sandbox({ async start({ externalOrderId }) {
+      sends++;
+      attemptId = externalOrderId;
+      throw new Error('test processor response timeout');
+    } });
+    const input = { buyer: fakeBuyer, reservationId: held.reservationId, reservationVersion: held.version };
+    const sent = await service.startOrder(actor, input, 'sandbox-late-start');
+    assert.equal(sent.status, 'PAYMENT_VERIFYING');
+    assert.equal((await service.startOrder(actor, input, 'sandbox-late-retry')).orderId, sent.orderId);
+    assert.equal(sends, 1);
+    now = Date.parse(held.expiresAt);
+    assert.equal((await service.getOrder(actor, sent.orderId)).status, 'SUPPORT_REVIEW');
+    assert.equal(await worker().releaseExpired(held.reservationId), true);
+    const capture = { externalOrderId: attemptId, providerId: 'sandbox-id-late', observationId: 'sandbox-capture-after-cutoff',
+      amountMinor: held.totalMinor, currency: 'RON', status: 'CAPTURED' as const };
+    await Promise.all([service.observe(capture), service.observe({ ...capture, observationId: 'sandbox-second-late-delivery' })]);
+    const refund = await read({ pk: `NETOPIA#${attemptId}`, sk: 'REFUND' });
+    assert.equal(refund.reason, 'CAPTURED_AFTER_EXPIRY');
+    assert.equal(refund.amountMinor, held.totalMinor);
+    assert.equal((await service.getOrder(actor, sent.orderId)).status, 'REFUND_PENDING');
+    assert.deepEqual(await service.getOrderTickets(actor, sent.orderId), []);
     await assertStock(event, 0, 2, 0);
   });
 });

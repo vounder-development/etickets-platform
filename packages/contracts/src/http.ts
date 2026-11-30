@@ -68,7 +68,7 @@ const offerSelection = z.strictObject({ offerId: id, offerVersion: version, quan
 const reserve = offerSelection.extend({ eventId: id });
 const reservation = z.object({ reservationId: id, expiresAt: instant, unitPriceMinor: money,
   totalMinor: money, currency: z.literal('RON'), version, eventId: id, offerId: id, offerVersion: version, quantity, accessType: z.string(),
-  checkoutMode: stagingCheckoutMode.optional(), orderId: id.optional(),
+  checkoutMode: stagingCheckoutMode.or(z.literal('NETOPIA_SANDBOX')).optional(), orderId: id.optional(),
 });
 const buyer = z.strictObject({ email, firstName: text, lastName: text });
 const order = z.object({
@@ -78,7 +78,7 @@ const order = z.object({
   totalMinor: money, currency: z.literal('RON'), eventId: id, quantity,
   orderReference: id, eventTitle: z.string(), accessType: z.string(), createdAt: instant,
   paymentRedirectUrl: z.string().optional(), nextPollMs: z.number().optional(),
-  checkoutMode: z.literal('ORDER_PREVIEW').optional(),
+  checkoutMode: z.enum(['ORDER_PREVIEW', 'NETOPIA_SANDBOX']).optional(),
 });
 const ticket = z.object({
   ticketId: id, ticketReference: id, orderId: id.optional(), accessType: z.string(), eventTitle: z.string(), eventId: id, version, assignmentStatus: z.enum(['PENDING', 'INVITED', 'ASSIGNED']),

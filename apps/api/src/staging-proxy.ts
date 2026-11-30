@@ -30,7 +30,8 @@ async function api(request: Request): Promise<Response> {
     const reply = JSON.parse(Buffer.from(response.Payload).toString('utf8')) as StagingReply;
     const responseHeaders = new Headers(reply.headers);
     for (const value of reply.cookies) responseHeaders.append('Set-Cookie', value);
-    return new Response(reply.body, { status: reply.status, headers: responseHeaders });
+    const body = reply.isBase64Encoded ? new Uint8Array(Buffer.from(reply.body, 'base64')) : reply.body;
+    return new Response(body, { status: reply.status, headers: responseHeaders });
   } catch (error) {
     console.error('AWS staging API request failed', { type: error instanceof Error ? error.name : 'unknown' });
     return Response.json({ code: 'UNAVAILABLE', message: 'Mediul de test este momentan indisponibil.', retryable: true }, {
