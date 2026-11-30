@@ -1,5 +1,5 @@
 import { grantTicket, hasTicketGrant, ticketFor } from '../../fulfillment/application/tickets.ts';
-import { changeableTicket } from '../../fulfillment/application/attendee.ts';
+import { attendeeSnapshot, changeableTicket, type AttendeeInvitation } from '../../fulfillment/application/attendee.ts';
 import type { Ticket } from '../../fulfillment/domain/ticket.ts';
 import { duringCooldown, sendResourceLink } from '../../communications/application/mail.ts';
 import { conflict, notFound, normalizedEmail, TicketingError, type Actor } from '../domain/ticketing.ts';
@@ -74,10 +74,11 @@ export function createAccess(runtime: TicketingRuntime) {
       ownedOrder(runtime, actor, orderId);
       return { orderId };
     },
-    invite(actor: Actor, ticketId: string, input: { email: string; version: number }, key: string) {
-      invitationOwner(runtime, actor, ticketId);
+    invite(actor: Actor, ticketId: string, input: AttendeeInvitation, key: string) {
+      const owned = invitationOwner(runtime, actor, ticketId);
       const email = normalizedEmail(input.email);
-      return idempotent(runtime, actor.sessionId, 'invite', key, { ticketId, email, version: input.version }, () => {
+      const attendee = input.attendee ? attendeeSnapshot(owned, { ...input.attendee, email }) : undefined;
+      return idempotent(runtime, actor.sessionId, 'invite', key, { ticketId, email, version: input.version, ...(attendee ? { attendee } : {}) }, () => {
         const ticket = invitationOwner(runtime, actor, ticketId);
         changeableTicket(ticket, input.version);
         if (ticket.attendee || ticket.holderEmail) throw conflict('TICKET_ASSIGNED', 'Biletul are deja un participant.');
@@ -86,13 +87,15 @@ export function createAccess(runtime: TicketingRuntime) {
           runtime.store.invitations.set(previous.id, { ...previous, status: 'REVOKED' });
         }
         const invitationId = runtime.id();
-        const expiresAt = runtime.now() + INVITATION_MS;
+        const createdAt = runtime.now();
+        const expiresAt = createdAt + INVITATION_MS;
         const tokenHash = sendResourceLink(runtime, {
           kind: 'TICKET_INVITATION', purpose: 'TICKET_INVITATION', recipient: email,
           resourceId: invitationId, expiresAt,
         });
         runtime.store.invitations.set(invitationId, { id: invitationId, ticketId, tokenHash, email, expiresAt, status: 'PENDING' });
-        runtime.store.tickets.set(ticketId, { ...ticket, invitationId, version: ticket.version + 1 });
+        runtime.store.tickets.set(ticketId, { ...ticket, invitationId, version: ticket.version + 1,
+          pendingInvitation: { id: invitationId, email, createdAt, expiresAt, ...(attendee ? { attendee } : {}) } });
         return { invitationId };
       });
     },
@@ -107,7 +110,7 @@ export function createAccess(runtime: TicketingRuntime) {
           throw conflict('INVITATION_CHANGED', 'Invitația nu mai este disponibilă pentru revocare.');
         }
         changeableTicket(ticket);
-        const { invitationId: _revoked, ...remaining } = ticket;
+        const { invitationId: _revoked, pendingInvitation: _pendingInvitation, ...remaining } = ticket;
         runtime.store.invitations.set(invitationId, { ...invitation, status: 'REVOKED' });
         runtime.store.tickets.set(ticketId, { ...remaining, version: ticket.version + 1 });
         return ACCEPTED;
@@ -123,7 +126,7 @@ export function createAccess(runtime: TicketingRuntime) {
         if (ticket.invitationId !== invitation.id || ticket.attendee || ticket.holderEmail) throw notFound();
         if (actor.customerId && actor.verifiedEmail?.toLowerCase() !== invitation.email) throw notFound();
         changeableTicket(ticket);
-        const { invitationId: _claimed, ...remaining } = ticket;
+        const { invitationId: _claimed, pendingInvitation, ...remaining } = ticket;
         const credential = runtime.token();
         const updated: Ticket = {
           ...remaining,
@@ -131,6 +134,7 @@ export function createAccess(runtime: TicketingRuntime) {
           holderVersion: ticket.holderVersion + 1,
           holderEmail: invitation.email,
           credential,
+          ...(pendingInvitation?.attendee ? { attendee: pendingInvitation.attendee } : {}),
         };
         runtime.store.scanCredentials.delete(runtime.hash(ticket.credential));
         runtime.store.scanCredentials.set(runtime.hash(credential), ticket.id);

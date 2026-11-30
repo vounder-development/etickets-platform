@@ -57,7 +57,7 @@ function currentInvitation(runtime: TicketingRuntime, ticket: Ticket) {
 
 export function viewableTicket(runtime: TicketingRuntime, ticket: Ticket): Ticket {
   if (!ticket.invitationId || currentInvitation(runtime, ticket)) return ticket;
-  const { invitationId: _expired, ...updated } = ticket;
+  const { invitationId: _expired, pendingInvitation: _pendingInvitation, ...updated } = ticket;
   return updated;
 }
 
@@ -124,8 +124,8 @@ export function processFulfillment(runtime: TicketingRuntime) {
 }
 
 export function createTickets(runtime: TicketingRuntime) {
-  function summary(ticket: Ticket) {
-    return ticketProgress(viewableTicket(runtime, ticket));
+  function summary(ticket: Ticket, actor?: Actor) {
+    return ticketSummary(viewableTicket(runtime, ticket), runtime.now(), Boolean(actor && hasTicketGrant(runtime, actor, ticket)));
   }
 
   return {
@@ -133,7 +133,7 @@ export function createTickets(runtime: TicketingRuntime) {
       return ownedOrder(runtime, actor, orderId).ticketIds.map(id => {
         const ticket = viewableTicket(runtime, ticketFor(runtime, id));
         return {
-          ...ticketSummary(ticket),
+          ...ticketSummary(ticket, runtime.now()),
           orderId,
           invitationsAvailable: true,
           ...(ticket.invitationId ? { invitationId: ticket.invitationId } : {}),
@@ -142,11 +142,12 @@ export function createTickets(runtime: TicketingRuntime) {
     },
     getTicket(actor: Actor, ticketId: string) {
       const ticket = viewableTicket(runtime, ownedTicket(runtime, actor, ticketId));
-      return { ...ticketView(ticket), ...(isBuyer(runtime, actor, ticket) ? { orderId: ticket.orderId } : {}) };
+      return { ...ticketView(ticket, runtime.now(), Boolean(hasTicketGrant(runtime, actor, ticket))),
+        ...(isBuyer(runtime, actor, ticket) ? { orderId: ticket.orderId } : {}) };
     },
     listTickets(actor: Actor) {
       return Array.from(runtime.store.tickets.values()).filter(ticket => canReadTicket(runtime, actor, ticket)).map(ticket => ({
-        ...summary(ticket),
+        ...summary(ticket, actor),
         ...(isBuyer(runtime, actor, ticket) ? { orderId: ticket.orderId } : {}),
       }));
     },
@@ -166,18 +167,18 @@ export function createTickets(runtime: TicketingRuntime) {
         sendReadyMail(runtime, ticket, updated);
         return ticket.id;
       });
-      return summary(ownedTicket(runtime, actor, ticketId));
+      return summary(ownedTicket(runtime, actor, ticketId), actor);
     },
     checkIn(actor: Actor, ticketId: string, input: { version: number; requiredFields?: Readonly<Record<string, string>> }, key: string) {
       ownedTicket(runtime, actor, ticketId);
       idempotent(runtime, actor.sessionId, 'check-in', key, { ticketId, ...input }, () => {
         const ticket = ownedTicket(runtime, actor, ticketId);
-        const updated = checkInTicket(ticket, input);
+        const updated = checkInTicket(ticket, input, Boolean(hasTicketGrant(runtime, actor, ticket)));
         runtime.store.tickets.set(ticket.id, updated);
         sendReadyMail(runtime, ticket, updated);
         return ticket.id;
       });
-      return summary(ownedTicket(runtime, actor, ticketId));
+      return summary(ownedTicket(runtime, actor, ticketId), actor);
     },
     scan(eventId: string, input: { credential: string; scanId: string }): ScanResult {
       const key = tableKey(eventId, input.scanId);

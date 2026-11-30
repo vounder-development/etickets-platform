@@ -63,27 +63,18 @@ input,button{font:inherit}
 </div>
 
 <sc-if value="{{ open }}" hint-placeholder-val="{{ true }}">
-<div role="group" aria-label="Cine folosește biletul" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 4px; border-radius: 12px; background: #171622">
-<button type="button" aria-pressed="{{ isPerson }}" onClick="{{ pickPerson }}" style="{{ personStyle }}">Adaugă participant</button>
-<button type="button" aria-pressed="{{ isInvite }}" onClick="{{ pickInvite }}" style="{{ inviteStyle }}">Trimite invitație</button>
-</div>
-<sc-if value="{{ isPersonB }}" hint-placeholder-val="{{ true }}">
 <div style="display: flex; flex-direction: column; gap: 10px">
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
 <div style="display: flex; flex-direction: column; gap: 6px"><label for="p4f" style="font-size: 14px; font-weight: 600">Prenume</label><input id="p4f" value="Elena" style="height: 48px; padding: 0 12px; background: #171622; color: #F9F4ED; border: 1px solid #4A4662; border-radius: 10px; min-width: 0"></div>
 <div style="display: flex; flex-direction: column; gap: 6px"><label for="p4l" style="font-size: 14px; font-weight: 600">Nume</label><input id="p4l" value="Dobre" style="height: 48px; padding: 0 12px; background: #171622; color: #F9F4ED; border: 1px solid #4A4662; border-radius: 10px; min-width: 0"></div>
 </div>
-<p style="margin: 0; font-size: 13px; color: #BDB6C8">Organizatorul cere doar numele. Brățara se ridică cu un act pe același nume.</p>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="p4e" style="font-size: 14px; font-weight: 600">E-mail</label><input id="p4e" type="email" value="elena.test@exemplu.ro" style="height: 48px; padding: 0 12px; min-width: 0; background: #171622; color: #F9F4ED; border: 1px solid #4A4662; border-radius: 10px"></div>
+<div class="eps-order-required-fields"></div>
 <button type="button" onClick="{{ save }}" style="min-height: 50px; border-radius: 999px; border: 0; background: #FF9276; color: #171622; font-weight: 800; cursor: pointer">Salvează participantul</button>
-</div>
+<sc-if value="{{ canInvite }}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{ sendInvitation }}" style="min-height: 50px; border-radius: 999px; border: 0; background: #FF9276; color: #171622; font-weight: 800; cursor: pointer">Trimite invitația</button>
 </sc-if>
-<sc-if value="{{ isInviteB }}" hint-placeholder-val="{{ false }}">
-<div style="display: flex; flex-direction: column; gap: 10px">
-<div style="display: flex; flex-direction: column; gap: 6px"><label for="p4e" style="font-size: 14px; font-weight: 600">E-mailul persoanei care merge</label><input id="p4e" type="email" value="elena.test@exemplu.ro" style="height: 48px; padding: 0 12px; background: #171622; color: #F9F4ED; border: 1px solid #4A4662; border-radius: 10px"></div>
-<p style="margin: 0; font-size: 13px; color: #BDB6C8">Primește doar acest bilet, fără detaliile plății sau celelalte bilete.</p>
-<button type="button" onClick="{{ save }}" style="min-height: 50px; border-radius: 999px; border: 0; background: #FF9276; color: #171622; font-weight: 800; cursor: pointer">Trimite invitația</button>
 </div>
-</sc-if>
 </sc-if>
 
 <sc-if value="{{ savedPerson }}" hint-placeholder-val="{{ false }}">
@@ -110,18 +101,15 @@ input,button{font:inherit}
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1300}}'>
 class Component extends DCLogic {
   constructor(p) { super(p); this.state = { mode: 'person', saved: false, resent: false }; }
-  seg(on) { return 'min-height: 44px; border-radius: 9px; border: 0; font-weight: 700; cursor: pointer; ' + (on ? 'background: #F9F4ED; color: #171622' : 'background: transparent; color: #F9F4ED'); }
   renderVals() {
     const s = this.state;
     const person = s.mode === 'person';
     return {
       open: !s.saved,
       savedPerson: s.saved && person, savedInvite: s.saved && !person,
-      isPerson: String(person), isInvite: String(!person), isPersonB: person, isInviteB: !person,
-      personStyle: this.seg(person), inviteStyle: this.seg(!person),
-      pickPerson: () => this.setState({ mode: 'person' }),
-      pickInvite: () => this.setState({ mode: 'invite' }),
+      canInvite: true,
       save: () => this.setState({ saved: true }),
+      sendInvitation: () => this.setState({ mode: 'invite', saved: true }),
       resendIdle: !s.resent, resendDone: s.resent,
       resend: () => this.setState({ resent: true })
     };

@@ -1,8 +1,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { AccessMail, AccessPurpose } from '../../communications/domain/access-mail.ts';
-import { changeableTicket } from '../../fulfillment/application/attendee.ts';
-import type { Ticket } from '../../fulfillment/domain/ticket.ts';
-import { conflict, notFound, TicketingError, type Actor } from '../domain/ticketing.ts';
+import { attendeeSnapshot, changeableTicket, type AttendeeInvitation } from '../../fulfillment/application/attendee.ts';
+import type { Attendee, Ticket } from '../../fulfillment/domain/ticket.ts';
+import { conflict, normalizedEmail, notFound, TicketingError, type Actor } from '../domain/ticketing.ts';
 import type { PersistentOrder } from './persistent-orders.ts';
 
 export type AccessProof = Pick<AccessMail, 'purpose' | 'resourceId' | 'recipient' | 'expiresAt' | 'invitationId' | 'holderVersion'>;
@@ -33,6 +33,9 @@ const linkAge = 30 * minute;
 const invitationAge = 2 * 24 * 60 * minute;
 const changed = () => conflict('TICKET_CHANGED', 'Biletul a fost deja modificat.');
 const accepted = { accepted: true } as const;
+const attendeeSignature = (attendee?: Attendee) => attendee
+  ? JSON.stringify([attendee.firstName, attendee.lastName, attendee.email, Object.entries(attendee.requiredFields ?? {}).sort()])
+  : '';
 
 export function createPurchaseAccess(store: PurchaseAccessStore, {
   clock, ownTicket, ownOrder,
@@ -63,13 +66,7 @@ export function createPurchaseAccess(store: PurchaseAccessStore, {
     const ticket = await store.readTicket(ticketId);
     if (!ticket) return actor;
     const buyer = await scopeOrder(actor, ticket.orderId);
-    if (buyerOnly || buyer.orderGrant || !ticket.holderEmail) return buyer;
-    try {
-      await ownTicket(buyer, ticketId);
-      return buyer;
-    } catch (error) {
-      if (!(error instanceof TicketingError) || error.code !== 'NOT_FOUND') throw error;
-    }
+    if (buyerOnly || !ticket.holderEmail) return buyer;
     const matches = (grant: AccessGrant | undefined) => grant?.holderVersion === ticket.holderVersion && grant.expiresAt > clock();
     const guest = await store.readGrant(guestScope(actor.sessionId), 'TICKET', ticketId);
     const account = actor.customerId && actor.verifiedEmail === ticket.holderEmail
@@ -117,20 +114,30 @@ export function createPurchaseAccess(store: PurchaseAccessStore, {
       }
       return accepted;
     },
-    async invite(actor: Actor, ticketId: string, input: { email: string; version: number }, key: string) {
+    async invite(actor: Actor, ticketId: string, input: AttendeeInvitation, key: string) {
       const ticket = await ownTicket(await scopeTicket(actor, ticketId, true), ticketId);
       const id = accessHash(JSON.stringify([actor.sessionId, ticketId, key])).slice(0, 40);
-      if (ticket.pendingInvitation?.id === id && ticket.pendingInvitation.email === input.email) return { invitationId: id };
+      const email = normalizedEmail(input.email);
+      const attendee = input.attendee ? attendeeSnapshot(ticket, { ...input.attendee, email }) : undefined;
+      const signature = attendeeSignature(attendee);
+      const replayed = (pending?: Ticket['pendingInvitation']) => {
+        if (pending?.id !== id) return false;
+        if (pending.email !== email || attendeeSignature(pending.attendee) !== signature) {
+          throw conflict('IDEMPOTENCY_CONFLICT', 'Cheia a fost folosită cu alte date.');
+        }
+        return true;
+      };
+      if (replayed(ticket.pendingInvitation)) return { invitationId: id };
       changeableTicket(ticket, input.version);
       const now = clock();
       if (ticket.attendee || ticket.holderEmail || (ticket.pendingInvitation && ticket.pendingInvitation.expiresAt > now)) {
         throw conflict('TICKET_ASSIGNED', 'Biletul are deja un participant sau o invitație activă.');
       }
-      const pendingInvitation = { id, email: input.email, createdAt: now, expiresAt: now + invitationAge };
+      const pendingInvitation = { id, email, createdAt: now, expiresAt: now + invitationAge, ...(attendee ? { attendee } : {}) };
       const mail: AccessMail = { id, purpose: 'TICKET_INVITATION', resourceId: ticketId, reference: ticketId,
-        recipient: input.email, createdAt: now, expiresAt: pendingInvitation.expiresAt, invitationId: id };
+        recipient: email, createdAt: now, expiresAt: pendingInvitation.expiresAt, invitationId: id };
       const updated = await store.changeTicket({ current: ticket, next: { ...ticket, pendingInvitation, invitationId: id, version: ticket.version + 1 } }, mail);
-      if (!updated && (await store.readTicket(ticketId))?.pendingInvitation?.id !== id) {
+      if (!updated && !replayed((await store.readTicket(ticketId))?.pendingInvitation)) {
         if (await store.throttled('INVITE#' + ticketId, now)) {
           throw new TicketingError(429, 'RATE_LIMITED', 'Poți trimite o altă invitație pentru acest bilet după un minut.', true);
         }
@@ -188,7 +195,8 @@ export function createPurchaseAccess(store: PurchaseAccessStore, {
         changeableTicket(ticket);
         const { pendingInvitation: _pending, invitationId: _id, ...remaining } = ticket;
         change = { current: ticket, next: { ...remaining, holderEmail: invitation.email, holderVersion: ticket.holderVersion + 1,
-          version: ticket.version + 1, credential: `EPS-${randomBytes(32).toString('base64url')}` } };
+          version: ticket.version + 1, credential: `EPS-${randomBytes(32).toString('base64url')}`,
+          ...(invitation.attendee ? { attendee: invitation.attendee } : {}) } };
       } else if (ticket.holderEmail !== proof.recipient || ticket.holderVersion !== proof.holderVersion) throw notFound();
       const grant = { kind: 'TICKET' as const, resourceId: ticket.id, holderVersion: change?.next.holderVersion ?? ticket.holderVersion,
         expiresAt: rotation.expiresAt };

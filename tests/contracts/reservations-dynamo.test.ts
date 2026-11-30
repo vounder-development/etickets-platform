@@ -685,7 +685,14 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     await assert.rejects(service.invite(recovery, ticket.ticketId, { email: inviteEmail, version: newVersion }, 'invite-early'),
       { code: 'RATE_LIMITED' });
     now += 60_000;
-    const second = await service.invite(recovery, ticket.ticketId, { email: inviteEmail, version: newVersion }, 'invite-two');
+    const namedInvitation = { email: inviteEmail, version: newVersion, attendee: { firstName: 'Elena', lastName: 'Dobre' } };
+    const second = await service.invite(recovery, ticket.ticketId, namedInvitation, 'invite-two');
+    assert.deepEqual(await service.invite(recovery, ticket.ticketId, namedInvitation, 'invite-two'), second);
+    await assert.rejects(service.invite(recovery, ticket.ticketId,
+      { ...namedInvitation, attendee: { ...namedInvitation.attendee, lastName: 'Ionescu' } }, 'invite-two'), { code: 'IDEMPOTENCY_CONFLICT' });
+    const [pendingTicket] = await orderService.getOrderTickets(scopedBuyer, order.orderId);
+    assert.deepEqual(pendingTicket.invitationAttendee, namedInvitation.attendee);
+    assert.equal(pendingTicket.invitationEmail, 'g•••@example.test');
     await flush();
     const newMail = outbound.get(second.invitationId)!;
     assert.equal(newMail.recipient, inviteEmail);
@@ -699,7 +706,30 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal(claims.filter(result => result.status === 'fulfilled').length, 1);
     assert.deepEqual(await service.accountTickets(guest), [ticket.ticketId]);
     const invited = await service.scopeTicket(guest, ticket.ticketId);
-    assert.equal((await orderService.getTicket(invited, ticket.ticketId)).orderId, undefined);
+    const participantTicket = await orderService.getTicket(invited, ticket.ticketId);
+    assert.equal(participantTicket.orderId, undefined);
+    assert.equal(participantTicket.attendeeEditable, true);
+    assert.deepEqual(participantTicket.attendee, { ...namedInvitation.attendee, email: inviteEmail });
+    const [buyerTicket] = await orderService.getOrderTickets(scopedBuyer, order.orderId);
+    assert.ok(buyerTicket.invitationClaimed);
+    assert.equal(buyerTicket.attendeeEditable, false);
+    assert.equal(buyerTicket.attendee?.email, undefined);
+    assert.equal((await orderService.getTicket(scopedBuyer, ticket.ticketId)).attendeeEditable, false);
+    const actions = createPersistentTicketActions(createDynamoTicketMutationStore({ commerceTableName, client }),
+      { clock, ownedTicket: orderService.ownedTicket });
+    const edit = { firstName: 'Elena', lastName: 'Ionescu', email: 'contact@example.test', version: buyerTicket.version };
+    await assert.rejects(actions.assignAttendee(scopedBuyer, ticket.ticketId, edit, 'buyer-tries-to-reassign'), { code: 'TICKET_CLAIMED' });
+    await assert.rejects(actions.checkIn(scopedBuyer, ticket.ticketId, { version: buyerTicket.version }, 'buyer-tries-to-check-in'), { code: 'TICKET_CLAIMED' });
+    const updatedByHolder = await actions.assignAttendee(invited, ticket.ticketId, edit, 'holder-updates-contact');
+    assert.equal(updatedByHolder.attendee?.email, edit.email);
+    assert.equal((await service.scopeTicket(guest, ticket.ticketId)).ticketGrant?.holderVersion, invited.ticketGrant?.holderVersion);
+    const direct = await actions.assignAttendee(scopedBuyer, sibling.ticketId, { ...edit, version: sibling.version }, 'direct-attendee');
+    assert.equal(direct.attendee?.email, edit.email);
+    await assert.rejects(actions.assignAttendee(scopedBuyer, sibling.ticketId,
+      { ...edit, email: inviteEmail, version: sibling.version }, 'direct-attendee'), { code: 'IDEMPOTENCY_CONFLICT' });
+    const legacy = await actions.assignAttendee(scopedBuyer, sibling.ticketId,
+      { firstName: edit.firstName, lastName: edit.lastName, version: direct.version }, 'direct-legacy-attendee');
+    assert.equal(legacy.attendee?.email, edit.email);
     await assert.rejects(orderService.getOrder(invited, order.orderId), { code: 'NOT_FOUND' });
     await assert.rejects(orderService.getTicket(invited, sibling.ticketId), { code: 'NOT_FOUND' });
     await service.requestTicket({ email: inviteEmail, ticketReference: ticket.ticketId });

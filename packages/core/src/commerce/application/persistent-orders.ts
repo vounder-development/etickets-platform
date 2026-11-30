@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { ticketSummary, ticketView, type Ticket } from '../../fulfillment/domain/ticket.ts';
+import { hasCurrentHolderGrant, ticketSummary, ticketView, type Ticket } from '../../fulfillment/domain/ticket.ts';
 import type { OfferStockKey, ReservationStock } from './persistent-reservations.ts';
 import { totalMinor, type Buyer, type Reservation, type Selection } from '../domain/models.ts';
 import { TicketingError, conflict, invalid, normalizedEmail, normalizedName, normalizedPhone, notFound, type Actor } from '../domain/ticketing.ts';
@@ -117,7 +117,7 @@ export function createPersistentOrders(store: PersistentOrderStore, {
     if (!prototype || !idPattern.test(ticketId)) throw notFound();
     const ticket = await prototype.readTicket(ticketId);
     if (!ticket) throw notFound();
-    if (actor.ticketGrant?.ticketId === ticketId && actor.ticketGrant.holderVersion === ticket.holderVersion && ticket.holderEmail) return ticket;
+    if (hasCurrentHolderGrant(ticket, actor.ticketGrant)) return ticket;
     const order = await ownedOrder(actor, ticket.orderId);
     if (order.status !== 'TICKETS_READY' || !order.ticketIds.includes(ticket.id)) throw notFound();
     return ticket;
@@ -125,7 +125,8 @@ export function createPersistentOrders(store: PersistentOrderStore, {
 
   async function getTicket(actor: Actor, ticketId: string) {
     const ticket = await ownedTicket(actor, ticketId);
-    return { ...ticketView(ticket, clock()), ...(actor.ticketGrant?.ticketId === ticketId ? {} : { orderId: ticket.orderId }) };
+    const asHolder = hasCurrentHolderGrant(ticket, actor.ticketGrant);
+    return { ...ticketView(ticket, clock(), asHolder), ...(asHolder ? {} : { orderId: ticket.orderId }) };
   }
 
   async function startOrder(actor: Actor, input: StartOrderInput, idempotencyKey: string) {

@@ -1731,11 +1731,17 @@ export interface operations {
                         invitationClaimed?: true;
                         inviteAllowed?: boolean;
                         qrImage?: string;
+                        invitationAttendee?: {
+                            firstName: string;
+                            lastName: string;
+                        };
                         attendeeEditable?: boolean;
                         requiredAttendeeFields?: string[];
                         attendee?: {
                             firstName: string;
                             lastName: string;
+                            /** Format: email */
+                            email?: string;
                             requiredFields?: {
                                 [key: string]: string;
                             };
@@ -1949,11 +1955,17 @@ export interface operations {
                         invitationClaimed?: true;
                         inviteAllowed?: boolean;
                         qrImage?: string;
+                        invitationAttendee?: {
+                            firstName: string;
+                            lastName: string;
+                        };
                         attendeeEditable?: boolean;
                         requiredAttendeeFields?: string[];
                         attendee?: {
                             firstName: string;
                             lastName: string;
+                            /** Format: email */
+                            email?: string;
                             requiredFields?: {
                                 [key: string]: string;
                             };
@@ -2018,11 +2030,17 @@ export interface operations {
                         invitationClaimed?: true;
                         inviteAllowed?: boolean;
                         qrImage?: string;
+                        invitationAttendee?: {
+                            firstName: string;
+                            lastName: string;
+                        };
                         attendeeEditable?: boolean;
                         requiredAttendeeFields?: string[];
                         attendee?: {
                             firstName: string;
                             lastName: string;
+                            /** Format: email */
+                            email?: string;
                             requiredFields?: {
                                 [key: string]: string;
                             };
@@ -2063,10 +2081,12 @@ export interface operations {
                 "application/json": {
                     firstName: string;
                     lastName: string;
-                    version: number;
                     requiredFields?: {
                         [key: string]: string;
                     };
+                    /** Format: email */
+                    email?: string;
+                    version: number;
                 };
             };
         };
@@ -2101,11 +2121,17 @@ export interface operations {
                         invitationClaimed?: true;
                         inviteAllowed?: boolean;
                         qrImage?: string;
+                        invitationAttendee?: {
+                            firstName: string;
+                            lastName: string;
+                        };
                         attendeeEditable?: boolean;
                         requiredAttendeeFields?: string[];
                         attendee?: {
                             firstName: string;
                             lastName: string;
+                            /** Format: email */
+                            email?: string;
                             requiredFields?: {
                                 [key: string]: string;
                             };
@@ -2147,6 +2173,13 @@ export interface operations {
                     /** Format: email */
                     email: string;
                     version: number;
+                    attendee?: {
+                        firstName: string;
+                        lastName: string;
+                        requiredFields?: {
+                            [key: string]: string;
+                        };
+                    };
                 };
             };
         };
@@ -2416,11 +2449,17 @@ export interface operations {
                         invitationClaimed?: true;
                         inviteAllowed?: boolean;
                         qrImage?: string;
+                        invitationAttendee?: {
+                            firstName: string;
+                            lastName: string;
+                        };
                         attendeeEditable?: boolean;
                         requiredAttendeeFields?: string[];
                         attendee?: {
                             firstName: string;
                             lastName: string;
+                            /** Format: email */
+                            email?: string;
                             requiredFields?: {
                                 [key: string]: string;
                             };

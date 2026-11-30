@@ -188,7 +188,9 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
             return [];
           }
         }));
-        return json([...purchases.flat(), ...invited.flat()]);
+        const own = purchases.flat();
+        const ticketIds = new Set(own.flatMap(item => 'ticketId' in item ? [item.ticketId] : []));
+        return json([...own, ...invited.flat().filter(item => !ticketIds.has(item.ticketId))]);
       }
       const actor = session ? { ...accountActor, sessionId: session.sessionId } : accountActor;
       if (!actor) throw new TicketingError(401, 'SESSION_REQUIRED', 'Reîncarcă pagina pentru a continua.');

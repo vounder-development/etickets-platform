@@ -69,33 +69,21 @@ input,button{font:inherit}
 </div>
 
 <sc-if value="{{ open }}" hint-placeholder-val="{{ true }}">
-<sc-if value="{{ showTear }}" hint-placeholder-val="{{ true }}">
-<div style="position: relative; display: flex; height: 92px; user-select: none">
-<div style="flex: 1; min-width: 0; padding: 12px 14px; border-radius: 14px 0 0 14px; background: #111217; border: 1px solid #2B2E38; border-right: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px"><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; font-weight: 700; color: #8E97A4">BILET 4 · GOLDEN CIRCLE</span><span style="font-weight: 700">Rupe cotorul ca să-l trimiți</span><span style="font-size: 13px; color: #B9C1CB">Trage spre dreapta sau apasă pe cotor</span></div>
-<button type="button" aria-label="Trimite biletul 4 prin invitație" class="{{ stubClass }}" onPointerDown="{{ tDown }}" onPointerMove="{{ tMove }}" onPointerUp="{{ tUp }}" onPointerCancel="{{ tUp }}" onClick="{{ tClick }}" style="{{ stubStyle }}"><span style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 18px; letter-spacing: -0.04em">trage</span><svg width="28" height="18" viewBox="0 0 28 18" fill="none" stroke="#EF233C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9h22M17 2l7 7-7 7"></path></svg></button>
-</div>
-</sc-if>
-<div role="group" aria-label="Cine folosește biletul" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 4px; border-radius: 12px; background: #111217">
-<button type="button" aria-pressed="{{ isPerson }}" onClick="{{ pickPerson }}" style="{{ personStyle }}">Adaugă participant</button>
-<button type="button" aria-pressed="{{ isInvite }}" onClick="{{ pickInvite }}" style="{{ inviteStyle }}">Trimite invitație</button>
-</div>
-<sc-if value="{{ isPersonB }}" hint-placeholder-val="{{ true }}">
 <div style="display: flex; flex-direction: column; gap: 10px">
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
 <div style="display: flex; flex-direction: column; gap: 6px"><label for="p4f" style="font-size: 14px; font-weight: 600">Prenume</label><input id="p4f" value="Elena" style="height: 48px; padding: 0 12px; background: #111217; color: #DFE5EB; border: 1px solid #3A3E4A; border-radius: 10px; min-width: 0"></div>
 <div style="display: flex; flex-direction: column; gap: 6px"><label for="p4l" style="font-size: 14px; font-weight: 600">Nume</label><input id="p4l" value="Dobre" style="height: 48px; padding: 0 12px; background: #111217; color: #DFE5EB; border: 1px solid #3A3E4A; border-radius: 10px; min-width: 0"></div>
 </div>
-<p style="margin: 0; font-size: 13px; color: #8E97A4">Organizatorul cere doar numele. Brățara se ridică cu un act pe același nume.</p>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="p4e" style="font-size: 14px; font-weight: 600">E-mail</label><input id="p4e" type="email" value="elena.test@exemplu.ro" style="height: 48px; padding: 0 12px; min-width: 0; background: #111217; color: #DFE5EB; border: 1px solid #3A3E4A; border-radius: 10px"></div>
+<div class="eps-order-required-fields"></div>
+<sc-if value="{{ showTear }}" hint-placeholder-val="{{ true }}">
+<div style="position: relative; display: flex; min-height: 92px; user-select: none">
+<div style="flex: 1; min-width: 0; padding: 12px 14px; border-radius: 14px 0 0 14px; background: #111217; border: 1px solid #2B2E38; border-right: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px"><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; font-weight: 700; color: #8E97A4">BILET 4 · GOLDEN CIRCLE</span><span style="font-weight: 700">{{ tearTitle }}</span><span style="font-size: 13px; color: #B9C1CB">Trage spre dreapta sau apasă pe cotor</span></div>
+<button type="button" aria-label="{{ tearLabel }}" disabled="{{ saving }}" class="{{ stubClass }}" onPointerDown="{{ tDown }}" onPointerMove="{{ tMove }}" onPointerUp="{{ tUp }}" onPointerCancel="{{ tCancel }}" onClick="{{ tClick }}" style="{{ stubStyle }}"><span style="font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 18px; letter-spacing: -0.04em">trage</span><svg width="28" height="18" viewBox="0 0 28 18" fill="none" stroke="#EF233C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9h22M17 2l7 7-7 7"></path></svg></button>
+</div>
+</sc-if>
 <button type="button" onClick="{{ save }}" style="min-height: 50px; border-radius: 999px; border: 0; background: #DFE5EB; color: #111217; font-weight: 800; cursor: pointer">Salvează participantul</button>
 </div>
-</sc-if>
-<sc-if value="{{ isInviteB }}" hint-placeholder-val="{{ false }}">
-<div style="display: flex; flex-direction: column; gap: 10px">
-<div style="display: flex; flex-direction: column; gap: 6px"><label for="p4e" style="font-size: 14px; font-weight: 600">E-mailul persoanei care merge</label><input id="p4e" type="email" value="elena.test@exemplu.ro" style="height: 48px; padding: 0 12px; background: #111217; color: #DFE5EB; border: 1px solid #3A3E4A; border-radius: 10px"></div>
-<p style="margin: 0; font-size: 13px; color: #8E97A4">Primește doar acest bilet, fără detaliile plății sau celelalte bilete.</p>
-<button type="button" onClick="{{ save }}" style="min-height: 50px; border-radius: 999px; border: 0; background: #DFE5EB; color: #111217; font-weight: 800; cursor: pointer">Trimite invitația</button>
-</div>
-</sc-if>
 </sc-if>
 
 <sc-if value="{{ savedPerson }}" hint-placeholder-val="{{ false }}">
@@ -122,26 +110,57 @@ input,button{font:inherit}
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1300}}'>
 class Component extends DCLogic {
   constructor(p) { super(p); this.state = { mode: 'person', saved: false, resent: false, tx: 0, drag: false, torn: false }; }
-  tear() { if (this.state.torn) return; this.setState({ torn: true, drag: false, tx: 140 }); setTimeout(() => this.setState({ mode: 'invite' }), 380); }
-  seg(on) { return 'min-height: 44px; border-radius: 9px; border: 0; font-weight: 700; cursor: pointer; ' + (on ? 'background: #DFE5EB; color: #111217' : 'background: transparent; color: #DFE5EB'); }
+  tear() {
+    if (this.state.torn) return;
+    this.setState({ torn: true, drag: false, tx: 140 });
+    this._tearTimer = setTimeout(() => this.setState({ mode: 'invite', saved: true }), 520);
+  }
+  componentWillUnmount() { clearTimeout(this._tearTimer); }
   renderVals() {
     const s = this.state;
     const person = s.mode === 'person';
     return {
       open: !s.saved,
       savedPerson: s.saved && person, savedInvite: s.saved && !person,
-      isPerson: String(person), isInvite: String(!person), isPersonB: person, isInviteB: !person,
-      personStyle: this.seg(person), inviteStyle: this.seg(!person),
-      pickPerson: () => this.setState({ mode: 'person' }),
-      pickInvite: () => this.setState({ mode: 'invite' }),
       save: () => this.setState({ saved: true }),
-      showTear: this.state.mode !== 'invite',
+      saving: s.torn, showTear: true,
+      tearTitle: 'Rupe cotorul ca să trimiți invitația',
+      tearLabel: 'Salvează și trimite invitația',
       stubClass: this.state.torn ? 'fall' : (this.state.drag ? '' : 'nudge'),
       stubStyle: '--tx: ' + this.state.tx + 'px; width: 104px; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; border-left: 2px dashed #111217; border-radius: 0 14px 14px 0; background: #DFE5EB; color: #111217; cursor: grab; touch-action: none; transform-origin: 0% 100%; transform: translateX(' + this.state.tx + 'px) rotate(' + (this.state.tx / 10).toFixed(1) + 'deg); transition: ' + (this.state.drag ? 'none' : 'transform .35s cubic-bezier(.2,.8,.2,1)'),
-      tDown: (e) => { if (this.state.torn) return; this._x0 = e.clientX; this._moved = false; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {} this.setState({ drag: true }); },
-      tMove: (e) => { if (!this.state.drag) return; const dx = Math.max(0, Math.min(150, e.clientX - this._x0)); if (dx > 4) this._moved = true; this.setState({ tx: dx }); },
-      tUp: () => { if (!this.state.drag) return; if (this.state.tx > 90) this.tear(); else this.setState({ drag: false, tx: 0 }); },
-      tClick: () => { if (this._moved) { this._moved = false; return; } this.tear(); },
+      tDown: (e) => {
+        if (this.state.torn || this._pointer !== undefined || e.button !== 0) return;
+        this._pointer = e.pointerId;
+        this._x0 = e.clientX;
+        this._moved = false;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+        this.setState({ drag: true });
+      },
+      tMove: (e) => {
+        if (this._pointer !== e.pointerId) return;
+        const dx = e.clientX - this._x0;
+        if (Math.abs(dx) > 4) this._moved = true;
+        this.setState({ tx: Math.max(0, Math.min(150, dx)) });
+      },
+      tUp: (e, complete = () => this.tear()) => {
+        if (this._pointer !== e.pointerId) return;
+        this._pointer = undefined;
+        if (e.clientX - this._x0 >= 60) {
+          this._moved = true;
+          complete();
+        } else this.setState({ drag: false, tx: 0 });
+      },
+      tCancel: (e) => {
+        if (this._pointer !== e.pointerId) return;
+        this._pointer = undefined;
+        this._moved = false;
+        this.setState({ drag: false, tx: 0 });
+      },
+      tClick: (e, complete = () => this.tear()) => {
+        const afterDrag = e.detail > 0 && this._moved;
+        this._moved = false;
+        if (!afterDrag) complete();
+      },
       resendIdle: !s.resent, resendDone: s.resent,
       resend: () => this.setState({ resent: true })
     };

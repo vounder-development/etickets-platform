@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { ticketSummary, ticketView, type Ticket } from '../../fulfillment/domain/ticket.ts';
+import { hasCurrentHolderGrant, ticketSummary, ticketView, type Ticket } from '../../fulfillment/domain/ticket.ts';
 import type { Buyer, Reservation } from '../domain/models.ts';
 import { conflict, invalid, notFound, type Actor } from '../domain/ticketing.ts';
 import type { createPersistentOrders, PersistentOrder, StartOrderInput } from './persistent-orders.ts';
@@ -231,7 +231,7 @@ export function createSandboxPayments({ orders, store, gateway, clock, id, redir
     if (!idPattern.test(ticketId)) throw notFound();
     const ticket = await store.readTicket(ticketId);
     if (!ticket) throw notFound();
-    if (actor.ticketGrant?.ticketId === ticketId && actor.ticketGrant.holderVersion === ticket.holderVersion && ticket.holderEmail) return ticket;
+    if (hasCurrentHolderGrant(ticket, actor.ticketGrant)) return ticket;
     const order = await ownedOrder(actor, ticket.orderId);
     const payment = await store.readPayment(order.attemptId);
     if (payment?.state !== 'CAPTURED' || !payment.ticketIds?.includes(ticketId)) throw notFound();
@@ -240,7 +240,8 @@ export function createSandboxPayments({ orders, store, gateway, clock, id, redir
 
   async function getTicket(actor: Actor, ticketId: string) {
     const ticket = await ownedTicket(actor, ticketId);
-    return { ...ticketView(ticket, clock()), ...(actor.ticketGrant?.ticketId === ticketId ? {} : { orderId: ticket.orderId }) };
+    const asHolder = hasCurrentHolderGrant(ticket, actor.ticketGrant);
+    return { ...ticketView(ticket, clock(), asHolder), ...(asHolder ? {} : { orderId: ticket.orderId }) };
   }
 
   return { startOrder, getOrder, observe, getOrderTickets, getTicket, ownedTicket };

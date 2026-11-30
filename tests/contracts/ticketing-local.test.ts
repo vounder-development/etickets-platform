@@ -164,6 +164,14 @@ test('an invitation grants only its ticket, checks version and allows exactly on
   assert.throws(() => ticketing.getOrder(participant, order.orderId), errorCode('NOT_FOUND'));
   assert.throws(() => ticketing.getTicket(participant, second.ticketId), errorCode('NOT_FOUND'));
   const accepted = ticketing.getTicket(participant, first.ticketId);
+  assert.equal(accepted.attendeeEditable, true);
+  const [buyerTicket] = ticketing.getOrderTickets(purchaser, order.orderId);
+  assert.equal(buyerTicket?.attendeeEditable, false);
+  assert.equal(buyerTicket?.invitationClaimed, true);
+  assert.throws(() => ticketing.assignAttendee(purchaser, first.ticketId,
+    { firstName: 'Ana', lastName: 'Pop', email: 'buyer@example.com', version: accepted.version }, 'buyer-edit'), errorCode('TICKET_CLAIMED'));
+  assert.throws(() => ticketing.checkIn(purchaser, first.ticketId,
+    { version: accepted.version }, 'buyer-check-in'), errorCode('TICKET_CLAIMED'));
   assert.ok(!('qrCredential' in accepted));
   assert.ok(!('orderId' in accepted));
   const participantTickets = ticketing.listTickets(participant);

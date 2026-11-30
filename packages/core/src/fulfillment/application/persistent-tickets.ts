@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { conflict, type Actor } from '../../commerce/domain/ticketing.ts';
 import { assignTicketAttendee, checkInTicket, type AttendeeUpdate, type OnlineCheckIn } from './attendee.ts';
-import { ticketSummary, type Ticket } from '../domain/ticket.ts';
+import { hasCurrentHolderGrant, ticketSummary, type Ticket } from '../domain/ticket.ts';
 
 type MutationKey = { ticketId: string; receiptId: string };
 type TicketAction = 'attendee' | 'check-in';
@@ -25,11 +25,13 @@ export function createPersistentTicketActions(store: TicketMutationStore, {
       const current = await ownedTicket(actor, ticketId);
       if (receipt !== undefined) {
         if (receipt !== fingerprint) throw conflict('IDEMPOTENCY_CONFLICT', 'Cheia a fost folosită cu alte date.');
-        return ticketSummary(current, clock());
+        return ticketSummary(current, clock(), hasCurrentHolderGrant(current, actor.ticketGrant));
       }
       const updated = apply(current);
       if (await store.update({ key, fingerprint, current, updated, now: clock(), action,
-        actorHash: digest([actor.customerId ?? actor.sessionId]) })) return ticketSummary(updated, clock());
+        actorHash: digest([actor.customerId ?? actor.sessionId]) })) {
+        return ticketSummary(updated, clock(), hasCurrentHolderGrant(updated, actor.ticketGrant));
+      }
     }
     throw conflict('TICKET_CHANGED', 'Biletul a fost deja modificat.');
   }
@@ -37,11 +39,12 @@ export function createPersistentTicketActions(store: TicketMutationStore, {
   return {
     assignAttendee(actor: Actor, ticketId: string, input: AttendeeUpdate, key: string) {
       return mutate(actor, ticketId, key, 'attendee', input, ticket => assignTicketAttendee(ticket, input, credential,
-        actor.ticketGrant?.ticketId === ticketId && actor.ticketGrant.holderVersion === ticket.holderVersion),
-        [input.firstName, input.lastName]);
+        hasCurrentHolderGrant(ticket, actor.ticketGrant)),
+        [input.firstName, input.lastName, ...(input.email === undefined ? [] : [input.email])]);
     },
     checkIn(actor: Actor, ticketId: string, input: OnlineCheckIn, key: string) {
-      return mutate(actor, ticketId, key, 'check-in', input, ticket => checkInTicket(ticket, input));
+      return mutate(actor, ticketId, key, 'check-in', input, ticket => checkInTicket(ticket, input,
+        hasCurrentHolderGrant(ticket, actor.ticketGrant)));
     },
   };
 }

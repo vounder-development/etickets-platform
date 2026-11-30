@@ -3508,6 +3508,26 @@
                       "qrImage": {
                         "type": "string"
                       },
+                      "invitationAttendee": {
+                        "type": "object",
+                        "properties": {
+                          "firstName": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 250
+                          },
+                          "lastName": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 250
+                          }
+                        },
+                        "required": [
+                          "firstName",
+                          "lastName"
+                        ],
+                        "additionalProperties": false
+                      },
                       "attendeeEditable": {
                         "type": "boolean"
                       },
@@ -3529,6 +3549,12 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 250
+                          },
+                          "email": {
+                            "type": "string",
+                            "maxLength": 254,
+                            "format": "email",
+                            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                           },
                           "requiredFields": {
                             "type": "object",
@@ -4099,6 +4125,26 @@
                       "qrImage": {
                         "type": "string"
                       },
+                      "invitationAttendee": {
+                        "type": "object",
+                        "properties": {
+                          "firstName": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 250
+                          },
+                          "lastName": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 250
+                          }
+                        },
+                        "required": [
+                          "firstName",
+                          "lastName"
+                        ],
+                        "additionalProperties": false
+                      },
                       "attendeeEditable": {
                         "type": "boolean"
                       },
@@ -4120,6 +4166,12 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 250
+                          },
+                          "email": {
+                            "type": "string",
+                            "maxLength": 254,
+                            "format": "email",
+                            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                           },
                           "requiredFields": {
                             "type": "object",
@@ -4308,6 +4360,26 @@
                     "qrImage": {
                       "type": "string"
                     },
+                    "invitationAttendee": {
+                      "type": "object",
+                      "properties": {
+                        "firstName": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 250
+                        },
+                        "lastName": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 250
+                        }
+                      },
+                      "required": [
+                        "firstName",
+                        "lastName"
+                      ],
+                      "additionalProperties": false
+                    },
                     "attendeeEditable": {
                       "type": "boolean"
                     },
@@ -4329,6 +4401,12 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 250
+                        },
+                        "email": {
+                          "type": "string",
+                          "maxLength": 254,
+                          "format": "email",
+                          "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                         },
                         "requiredFields": {
                           "type": "object",
@@ -4448,12 +4526,6 @@
                     "minLength": 1,
                     "maxLength": 250
                   },
-                  "version": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "exclusiveMinimum": true,
-                    "maximum": 9007199254740991
-                  },
                   "requiredFields": {
                     "type": "object",
                     "additionalProperties": {
@@ -4461,6 +4533,18 @@
                       "minLength": 1,
                       "maxLength": 250
                     }
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -4574,6 +4658,26 @@
                     "qrImage": {
                       "type": "string"
                     },
+                    "invitationAttendee": {
+                      "type": "object",
+                      "properties": {
+                        "firstName": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 250
+                        },
+                        "lastName": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 250
+                        }
+                      },
+                      "required": [
+                        "firstName",
+                        "lastName"
+                      ],
+                      "additionalProperties": false
+                    },
                     "attendeeEditable": {
                       "type": "boolean"
                     },
@@ -4595,6 +4699,12 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 250
+                        },
+                        "email": {
+                          "type": "string",
+                          "maxLength": 254,
+                          "format": "email",
+                          "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                         },
                         "requiredFields": {
                           "type": "object",
@@ -4715,6 +4825,34 @@
                     "minimum": 0,
                     "exclusiveMinimum": true,
                     "maximum": 9007199254740991
+                  },
+                  "attendee": {
+                    "type": "object",
+                    "properties": {
+                      "firstName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 250
+                      },
+                      "lastName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 250
+                      },
+                      "requiredFields": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 250
+                        }
+                      }
+                    },
+                    "required": [
+                      "firstName",
+                      "lastName"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -5407,6 +5545,26 @@
                     "qrImage": {
                       "type": "string"
                     },
+                    "invitationAttendee": {
+                      "type": "object",
+                      "properties": {
+                        "firstName": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 250
+                        },
+                        "lastName": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 250
+                        }
+                      },
+                      "required": [
+                        "firstName",
+                        "lastName"
+                      ],
+                      "additionalProperties": false
+                    },
                     "attendeeEditable": {
                       "type": "boolean"
                     },
@@ -5428,6 +5586,12 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 250
+                        },
+                        "email": {
+                          "type": "string",
+                          "maxLength": 254,
+                          "format": "email",
+                          "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                         },
                         "requiredFields": {
                           "type": "object",

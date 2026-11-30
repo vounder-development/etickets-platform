@@ -4,7 +4,8 @@ const text = z.string().trim().min(1).max(250);
 const id = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
 const instant = z.iso.datetime({ offset: true });
 const date = z.union([z.iso.date(), instant]);
-const email = z.email().max(254).transform(value => value.toLowerCase());
+const emailAddress = z.email().max(254);
+const email = emailAddress.transform(value => value.toLowerCase());
 const version = z.number().int().positive();
 const quantity = z.number().int().min(1).max(8);
 const discoveryQuantity = z.number().int().min(1).max(12);
@@ -90,11 +91,13 @@ const ticket = z.object({
   admissionStatus: z.enum(['ACTION_REQUIRED', 'READY', 'CHECKED_IN', 'VOID']), nextAction: z.string(),
   invitationId: id.optional(), invitationsAvailable: z.boolean().optional(), invitationEmail: z.string().optional(),
   invitationExpiresAt: instant.optional(), invitationClaimed: z.literal(true).optional(), inviteAllowed: z.boolean().optional(), qrImage: z.string().optional(),
+  invitationAttendee: z.object({ firstName: text, lastName: text }).optional(),
   attendeeEditable: z.boolean().optional(), requiredAttendeeFields: z.array(z.string()).optional(),
-  attendee: z.object({ firstName: text, lastName: text, requiredFields: z.record(z.string(), text).optional() }).optional()
+  attendee: z.object({ firstName: text, lastName: text, email: emailAddress.optional(), requiredFields: z.record(z.string(), text).optional() }).optional()
 });
 const token = z.string().min(32).max(200).regex(/^[A-Za-z0-9_-]+$/);
-const attendee = z.strictObject({ firstName: text, lastName: text, version, requiredFields: z.record(z.string(), text).optional() });
+const attendeeDetails = z.strictObject({ firstName: text, lastName: text, requiredFields: z.record(z.string(), text).optional() });
+const attendee = attendeeDetails.extend({ email: email.optional(), version });
 const confirm = z.union([z.strictObject({ token }), z.strictObject({ intent: id })]);
 const ok = z.object({ accepted: z.literal(true) });
 const anyObject = z.record(z.string(), z.unknown());
@@ -158,7 +161,7 @@ export const routes = {
   ticket: { method: 'GET', path: '/tickets/{ticketId}', session: true, response: ticket },
   assign: { method: 'PATCH', path: '/tickets/{ticketId}/attendee', action: true, body: attendee, response: ticket },
   invite: { method: 'POST', path: '/tickets/{ticketId}/invitations', status: 201, action: true,
-    body: z.strictObject({ email, version }), response: z.object({ invitationId: id }) },
+    body: z.strictObject({ email, version, attendee: attendeeDetails.optional() }), response: z.object({ invitationId: id }) },
   revokeInvite: { method: 'DELETE', path: '/tickets/{ticketId}/invitations/{invitationId}', action: true, response: ok },
   claimInvite: { method: 'POST', path: '/session/ticket-invitation-claims', action: true, body: confirm, response: z.object({ ticketId: id }) },
   requestTicketLink: { method: 'POST', path: '/session/ticket-links', action: true, status: 202,
