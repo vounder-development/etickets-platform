@@ -1,6 +1,7 @@
 import { Children, createElement as h } from "react";
 import { ApiError, clearFragment, mutate, request, resourceLink, session } from "./api";
 import { commerceApi } from "./api-client";
+import { eventDates, eventPlace } from "./catalog-view";
 import { eventPath, input, money, orderHref, orderPath, plainText, presentDate, report, segment, ticketHref, ticketPath, value } from "./view-data.mjs";
 
 const activeTicket = (board) => board.resources.tickets?.find((ticket) => ticket.ticketId === board.resources.editTicketId);
@@ -38,8 +39,8 @@ const orderActionHref = (order) => order.status === "TICKETS_READY"
   ? orderHref(order.orderId)
   : resourceLink("/payment-verification/", { id: order.orderId });
 
-function signIn(path = "/cont/") {
-  return resourceLink("/v1/auth/login", { returnTo: path });
+function signIn(path = "/cont/", mode) {
+  return resourceLink("/v1/auth/login", { returnTo: path, mode });
 }
 
 function entryData(ticket) {
@@ -50,12 +51,17 @@ function fullName(attendee) {
   return attendee ? `${attendee.firstName} ${attendee.lastName}` : undefined;
 }
 
-async function mountAccount(board) {
+async function mountAccount(board, query) {
+  const authFailed = query.get("auth") === "failed";
+  if (authFailed) {
+    query.delete("auth");
+    window.history.replaceState(null, "", resourceLink("/cont/", Object.fromEntries(query)));
+  }
   try {
     await session();
     const profile = await request("/me", board.abort.signal);
     if (!profile.customerId) {
-      board.updateResources({ guest: true, profile });
+      board.updateResources({ guest: true, profile, authFailed });
       return;
     }
     const [orders, tickets] = await Promise.all([
@@ -65,9 +71,12 @@ async function mountAccount(board) {
     const eventIds = [...new Set([...orders, ...tickets].map(({ eventId }) => eventId).filter(Boolean))];
     const eventResults = await Promise.allSettled(eventIds.map((id) => request(eventPath(id), board.abort.signal)));
     const events = Object.fromEntries(eventResults.flatMap((result) => result.status === "fulfilled" ? [[result.value.eventId, result.value]] : []));
-    board.updateResources({ profile, accountOrders: orders, accountTickets: tickets, events });
+    const upcoming = tickets.filter(ticket => ticket.admissionStatus !== "VOID")
+      .map(ticket => events[ticket.eventId]).filter(event => event && Date.parse(event.startAt) > Date.now())
+      .sort((first, second) => Date.parse(first.startAt) - Date.parse(second.startAt))[0];
+    board.updateResources({ profile, accountOrders: orders, accountTickets: tickets, events, upcoming });
   } catch (error) {
-    if (error instanceof ApiError && [401, 403].includes(error.status)) board.updateResources({ guest: true });
+    if (error instanceof ApiError && [401, 403].includes(error.status)) board.updateResources({ guest: true, authFailed });
     else report(board, error, true);
   }
 }
@@ -186,7 +195,7 @@ function startHold(board) {
 export function mountTickets(board, query) {
   const id = query.get("id");
   switch (board.props.route) {
-    case "cont": void mountAccount(board); break;
+    case "cont": void mountAccount(board, query); break;
     case "order":
       if (id) void readOrder(board, id);
       else board.updateResources({ error: "Deschide comanda din cont sau din e-mailul EPS.", block: true });
@@ -207,16 +216,23 @@ export function mountTickets(board, query) {
 
 export function ticketStatus(board) {
   const { route } = board.props;
-  const { accountOrders, guest, ticket, tickets, error, block, inviteLoaded } = board.resources;
+  const { accountOrders, guest, profile, authFailed, ticket, tickets, error, block, inviteLoaded } = board.resources;
   if (!["ticket", "gate-ticket", "order", "cont", "ticket-invitation"].includes(route)) return null;
+  if (route === "cont") {
+    const heading = "Contul meu";
+    if (guest) return {
+      block: true, heading, error: authFailed,
+      message: authFailed ? "Conectarea nu a putut fi finalizată. Încearcă din nou." : "Conectează-te pentru a vedea comenzile și biletele tale.",
+      href: signIn(), action: "Intră în cont",
+      secondaryHref: profile?.orderRecoveryAvailable ? "/find-order/" : signIn("/cont/", "signup"),
+      secondaryAction: profile?.orderRecoveryAvailable ? "Găsește comanda" : "Creează un cont",
+    };
+    if (error && block) return { block: true, heading, error: true, message: error, href: "/cont/", action: "Încearcă din nou" };
+    return accountOrders ? null : { block: true, heading, message: "Încărcăm contul…" };
+  }
   if (error && block) {
     return { block: true, error, message: error, href: "/find-order/", action: "Găsește comanda sau biletul" };
   }
-  if (route === "cont" && guest) {
-    return { block: true, message: "Conectează-te pentru a vedea comenzile și biletele tale.",
-      href: signIn(), action: "Intră în cont", secondaryHref: "/find-order/", secondaryAction: "Găsește comanda" };
-  }
-  if (route === "cont" && !accountOrders) return { block: true, message: "Încărcăm contul…" };
   if (route === "order" && !tickets) return { block: true, message: "Încărcăm biletele comenzii…" };
   if (["ticket", "gate-ticket"].includes(route) && !ticket) return { block: true, message: "Încărcăm biletul…" };
   if (route === "ticket-invitation" && !inviteLoaded) return { block: true, message: "Se deschide invitația…" };
@@ -224,7 +240,7 @@ export function ticketStatus(board) {
 }
 
 function accountValues(board, values) {
-  const { accountTickets, accountOrders, events } = board.resources;
+  const { accountTickets, accountOrders, events, upcoming } = board.resources;
   if (!accountTickets || !values.cards) return values;
   const ownedOrders = new Set(accountOrders.map(({ orderId }) => orderId));
   const sel = Math.min(board.state.sel, accountTickets.length - 1);
@@ -257,7 +273,21 @@ function accountValues(board, values) {
     action: "Deschide comanda",
     href: orderActionHref(order),
   }));
-  return { ...values, cards, sel: cards[sel] ?? {}, orders };
+  const countdown = upcoming ? accountCountdown(upcoming, board.state.now) : {};
+  return { ...values, ...countdown, cards, sel: cards[sel] ?? {}, orders };
+}
+
+function accountCountdown(event, now) {
+  const seconds = Math.max(0, Math.floor((Date.parse(event.startAt) - now) / 1000));
+  const days = Math.floor(seconds / 86_400);
+  const hours = Math.floor(seconds / 3_600) % 24;
+  const minutes = Math.floor(seconds / 60) % 60;
+  const unit = (amount, length, label) => ({ label, digits: Array.from(String(amount).padStart(length, "0"),
+    (ch, index) => ({ ch, key: `${label}${index}${ch}` })) });
+  return {
+    countLabel: `Până la ${event.name}, ${days} zile, ${hours} ore și ${minutes} minute`,
+    units: [unit(days, 3, "ZILE"), unit(hours, 2, "ORE"), unit(minutes, 2, "MIN"), unit(seconds % 60, 2, "SEC")],
+  };
 }
 
 export function ticketValues(board, values) {
@@ -391,18 +421,45 @@ export function ticketElement(board, tag, props, _scope, children) {
     if (tag === "p" && text.includes("Cere-i Ioanei")) return { props, children: ["Linkul nu mai este valabil. Cere expeditorului să trimită o invitație nouă."] };
   }
   if (route === "cont" && accountOrders && accountTickets) {
+    const { upcoming } = board.resources;
     if (tag === "header" && board.artboardName === "V2-Cont") {
       const logout = Children.toArray(children).find((child) => child.type === "a" && plainText(child.props.children) === "Deconectează-te");
       return { tag: "div", props: { ...props, style: { ...props.style, justifyContent: "flex-end" } }, children: [logout] };
     }
+    if (tag === "main") props.className = "eps-account-main";
     if (props.id === "hi") return { props, children: ["Contul meu"] };
-    if (tag === "p" && text.startsWith("ioana.test@exemplu.ro")) return { props, children: [profile.email] };
-    if (tag === "section" && ["Biletul selectat", "Următorul tău eveniment"].includes(props["aria-label"]) && !accountTickets.length) return null;
-    if (tag === "div" && props.className === "fan" && !accountTickets.length) return { props, children: ["Nu ai încă bilete."] };
-    if (tag === "span" && text === "5 BILETE · 2 EVENIMENTE") return { props, children: [`${accountTickets.length} BILETE`] };
+    if (tag === "p" && text.startsWith("ioana.test@exemplu.ro")) {
+      const badge = Children.toArray(children).find(child => child?.type === "span");
+      return { props: { ...props, className: "eps-account-email" }, children: [profile.email, " · ", badge] };
+    }
+    if (props.href === "/find-order/" && !profile.orderRecoveryAvailable) return null;
+    if (tag === "div" && props.style?.minHeight === "340px" && board.artboardName === "V2-Cont") {
+      return upcoming ? { props: { ...props, className: "eps-account-upcoming" }, children } : null;
+    }
+    if (tag === "span" && text === "tideline 2027") return { props, children: [upcoming?.name] };
+    if (tag === "span" && text.startsWith("Porțile se deschid vineri")) {
+      return { props, children: upcoming ? [`${eventDates(upcoming)} · ${eventPlace(upcoming)}`] : [] };
+    }
+    if (tag === "img" && props.style?.position === "absolute" && props.style?.opacity === ".55") {
+      return upcoming?.image ? { props: { ...props, src: upcoming.image }, children } : null;
+    }
+    if (tag === "aside" && props["aria-live"] === "polite" && !accountTickets.length) return null;
+    if (tag === "div" && props.className === "fan" && !accountTickets.length) {
+      return { tag: "p", props: { className: "eps-account-empty" }, children: ["Nu ai încă bilete."] };
+    }
+    if (tag === "section" && props["aria-labelledby"] === "orders" && !accountOrders.length) {
+      const heading = Children.toArray(children).find(child => child?.type === "h2");
+      return { props, children: [heading, h("p", { key: "empty-orders", className: "eps-account-empty" }, "Nu ai încă comenzi.")] };
+    }
+    if (tag === "span" && text === "5 BILETE · 2 EVENIMENTE") {
+      return accountTickets.length ? { props, children: [`${accountTickets.length} ${accountTickets.length === 1 ? "BILET" : "BILETE"}`] } : null;
+    }
     if (text === "Deconectează-te" || text === "Ieși din cont") props.onClick = async (e) => {
       e.preventDefault();
-      try { await mutate("/auth/logout", {}, { signal: board.abort.signal }); window.location.assign("/"); }
+      try {
+        const { redirectUrl } = await mutate("/auth/logout", {}, { signal: board.abort.signal });
+        window.location.assign(redirectUrl ?? "/");
+      }
       catch (error) { report(board, error); }
     };
   }

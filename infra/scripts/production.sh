@@ -113,6 +113,7 @@ case "$command" in
       -var="aws_account_id=$account" -var="aws_region=$region" \
       -var="web_build_dir=$build_dir/site" -var="api_package_path=$build_dir/api.zip" \
       -var="hold_expiry_package_path=$build_dir/hold-expiry.zip" \
+      -var="account_package_path=$build_dir/account.zip" \
       -out="$build_dir/prod.tfplan"
     ;;
   apply)
@@ -120,6 +121,7 @@ case "$command" in
     site_url=$(terraform -chdir="$prod_dir" output -raw site_url)
     origin_url=$(terraform -chdir="$prod_dir" output -raw origin_url)
     api_origin_url=$(terraform -chdir="$prod_dir" output -raw catalog_function_url)
+    account_origin_url=$(terraform -chdir="$prod_dir" output -raw account_function_url)
     curl -fSs --max-time 15 --retry 4 --retry-all-errors -o /dev/null "$site_url/"
     curl -fSs --max-time 15 --retry 4 --retry-all-errors -o /dev/null "$site_url/evenimente/"
     missing_status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$site_url/__eps-missing-check__/")
@@ -129,7 +131,8 @@ case "$command" in
       exit 1
     fi
     node infra/scripts/smoke-catalog.mjs "$site_url" "$api_origin_url"
-    printf 'Verified %s and its private S3 and catalog origins.\n' "$site_url"
+    node infra/scripts/smoke-account.mjs "$site_url" "$account_origin_url"
+    printf 'Verified %s and its private S3, catalog and account origins.\n' "$site_url"
     ;;
   catalog-plan|publish-catalog)
     mode=plan

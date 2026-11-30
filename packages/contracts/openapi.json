@@ -2597,6 +2597,17 @@
               "type": "string",
               "maxLength": 250
             }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "signup"
+              ]
+            }
           }
         ],
         "security": [],
@@ -2755,6 +2766,11 @@
                       "enum": [
                         true
                       ]
+                    },
+                    "redirectUrl": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "format": "uri"
                     }
                   },
                   "required": [
@@ -2824,6 +2840,12 @@
                     },
                     "email": {
                       "type": "string"
+                    },
+                    "orderRecoveryAvailable": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
                     }
                   },
                   "additionalProperties": false

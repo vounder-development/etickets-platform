@@ -87,6 +87,19 @@ resource "aws_cloudfront_distribution" "site" {
     }
   }
 
+  origin {
+    origin_id                = "account-api"
+    domain_name              = var.account_origin_hostname
+    origin_access_control_id = aws_cloudfront_origin_access_control.api.id
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+  }
+
   default_cache_behavior {
     target_origin_id           = "private-s3"
     allowed_methods            = ["GET", "HEAD"]
@@ -99,6 +112,21 @@ resource "aws_cloudfront_distribution" "site" {
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.routes.arn
+    }
+  }
+
+  dynamic "ordered_cache_behavior" {
+    for_each = ["/v1/auth/*", "/v1/session", "/v1/me", "/v1/me/*"]
+    content {
+      path_pattern               = ordered_cache_behavior.value
+      target_origin_id           = "account-api"
+      allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+      cached_methods             = ["GET", "HEAD"]
+      viewer_protocol_policy     = "https-only"
+      cache_policy_id            = data.aws_cloudfront_cache_policy.disabled.id
+      origin_request_policy_id   = aws_cloudfront_origin_request_policy.account.id
+      response_headers_policy_id = aws_cloudfront_response_headers_policy.site.id
+      compress                   = true
     }
   }
 

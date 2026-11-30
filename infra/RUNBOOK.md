@@ -6,6 +6,8 @@
 
 Pentru erori de catalog, caută `correlationId` din răspuns în grupul CloudWatch `/aws/lambda/eps-prod-catalog`. Verifică versiunea aliasului `live` și permisiunile de citire pe partițiile publice ale tabelei. Un `200` cu lista goală este așteptat înaintea primei publicări. Un `403` de la Function URL fără semnătură este așteptat. [Accesul CloudFront la funcții Lambda](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda.html)
 
+Pentru erori la cont, caută `correlationId` în `/aws/lambda/eps-prod-account`. Callbackul Cognito trebuie să coincidă cu originea HTTPS configurată pentru cont. Dacă distribuția CloudFront implicită este reconstruită, actualizează `account_public_origin` la noul hostname. Verificarea de deploy trece prin CloudFront și confirmă redirectul și protecția Function URL. Pentru livrarea e-mailurilor, verifică setările și limita expeditorului implicit Cognito. [Limitele Cognito](https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html)
+
 ## Expirarea rezervărilor
 
 EventBridge Scheduler invocă aliasul `live` al funcției `eps-prod-hold-expiry` în fiecare minut. Verifică execuțiile recente în `/aws/lambda/eps-prod-hold-expiry` și alarma CloudWatch `eps-prod-hold-expiry-errors`. Dacă lipsesc execuțiile, verifică programarea din grupul `eps-prod-hold-expiry`. Pentru erori DynamoDB, verifică starea `ACTIVE` a indexului `hold-due` și politica rolului workerului. Următoarea execuție preia rezervările expirate rămase în index.

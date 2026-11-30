@@ -69,6 +69,12 @@ make publish-catalog CATALOG_KIND=priced CATALOG_FILE=path.json
 
 Catalogul afișează disponibilitatea citită pentru versiunea publicată. Dacă stocul lipsește sau este indisponibil, disponibilitatea publică este zero. Deschiderea vânzărilor necesită integrarea admiterii și checkoutului de producție.
 
+## Contul cumpărătorului
+
+În producție, `/cont/` deschide autentificarea, înregistrarea și recuperarea parolei în Amazon Cognito Managed Login. Cognito verifică adresa prin e-mail, iar EPS păstrează sesiunea și identificatorul contului în DynamoDB. Comenzile și biletele au liste separate și se vor popula prin fluxul de cumpărare și emitere.
+
+În profilul local, autentificarea și recuperarea comenzii folosesc în continuare simulatorul. E-mailurile de verificare Cognito din producție folosesc expeditorul implicit al serviciului.
+
 ## Starea livrării
 
 | Componentă | Stadiu |
@@ -78,6 +84,7 @@ Catalogul afișează disponibilitatea citită pentru versiunea publicată. Dacă
 | Catalog AWS | Publicare cu SSO, stoc persistent pe versiune de ofertă și citire publică prin CloudFront |
 | API Gateway regional | Așteaptă un domeniu pentru origine și certificat ACM regional |
 | Rezervări pe stoc | Tranzacții verificate cu DynamoDB Local și worker AWS pentru expirare. Accesul cumpărătorului se activează cu fluxul de checkout |
-| Cognito, Valkey, SES, SQS și workeri de plată și emitere | Integrarea în AWS rămâne deschisă |
+| Cont cumpărător | Autentificare cu Cognito, sesiune durabilă și pagină de cont |
+| Valkey, SES, SQS și workeri de plată și emitere | Integrarea în AWS rămâne deschisă |
 | Plăți live | Necesită adaptorul NETOPIA, POS aprobat și validarea IPN și refund în sandbox |
 | Acceptarea de capacitate și recuperare | Necesită un staging dedicat și măsurători conform blueprintului |

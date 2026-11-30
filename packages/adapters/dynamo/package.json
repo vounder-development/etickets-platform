@@ -7,7 +7,8 @@
     "./catalog-reader": "./src/catalog-read.ts",
     "./inventory": "./src/inventory.ts",
     "./reservations": "./src/reservations.ts",
-    "./hold-expiry": "./src/hold-expiry.ts"
+    "./hold-expiry": "./src/hold-expiry.ts",
+    "./accounts": "./src/accounts.ts"
   },
   "scripts": { "typecheck": "tsc -p tsconfig.json" },
   "dependencies": {

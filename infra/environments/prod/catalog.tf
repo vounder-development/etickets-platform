@@ -21,6 +21,7 @@ module "persistence" {
 
   table_name          = "eps-prod-catalog"
   commerce_table_name = "eps-prod-commerce"
+  accounts_table_name = "eps-prod-accounts"
 }
 
 module "compute" {
@@ -37,6 +38,13 @@ module "compute" {
   hold_expiry_name         = "eps-prod-hold-expiry"
   hold_expiry_package_path = var.hold_expiry_package_path
   hold_due_index_name      = module.persistence.hold_due_index_name
+
+  account_name         = "eps-prod-account"
+  account_package_path = var.account_package_path
+  account_origin       = local.account_origin
+  accounts_table_name  = module.persistence.accounts_table_name
+  accounts_table_arn   = module.persistence.accounts_table_arn
+  account_cognito      = module.identity_and_delivery.cognito
 }
 
 resource "aws_lambda_permission" "cloudfront_url" {

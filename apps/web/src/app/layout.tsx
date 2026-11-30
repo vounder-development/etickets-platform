@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./shell.css";
+import "./account.css";
 
 export const metadata: Metadata = {
   title: "EPS",

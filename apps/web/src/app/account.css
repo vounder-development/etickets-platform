@@ -1,0 +1,68 @@
+.eps-account .eps-message h1 {
+  margin: 0;
+  color: #dfe5eb;
+  font: 800 clamp(34px, 6vw, 64px)/1.05 Unbounded, "Arial Black", sans-serif;
+  letter-spacing: -.055em;
+}
+
+.eps-account .eps-message > a {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  padding-inline: 22px;
+  border-radius: 999px;
+  background: #dfe5eb;
+  color: #111217;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.eps-account-empty {
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #2b2e38;
+  border-radius: 22px;
+  background: #1a1c23;
+  color: #b9c1cb;
+}
+
+.eps-account-main #hi, .eps-account-email {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .eps-account-main {
+    padding: 24px 16px 60px !important;
+    gap: 24px !important;
+  }
+
+  .eps-account-main #hi {
+    font-size: clamp(34px, 10vw, 52px) !important;
+  }
+
+  .eps-account-main h2 {
+    font-size: clamp(26px, 8vw, 40px) !important;
+  }
+
+  .eps-account-upcoming [role="timer"] > div > span:first-child {
+    font-size: clamp(22px, 7vw, 40px) !important;
+  }
+
+  .eps-account-main .fan {
+    display: flex;
+    gap: 12px;
+    height: auto;
+    overflow-x: auto;
+    padding: 8px;
+    scroll-snap-type: x mandatory;
+  }
+
+  .eps-account-main .fcard {
+    position: relative;
+    inset: auto;
+    flex: none;
+    margin: 0;
+    scroll-snap-align: start;
+    transform: none !important;
+  }
+}

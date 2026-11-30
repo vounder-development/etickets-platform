@@ -141,7 +141,7 @@ export function createApi(platform: LocalPlatform, origin: string) {
           result = accepted;
           break;
         }
-        case 'me': result = { customerId: session().customerId, email: session().verifiedEmail }; break;
+        case 'me': result = { customerId: session().customerId, email: session().verifiedEmail, orderRecoveryAvailable: true }; break;
         case 'myOrders': result = ticketing.listOrders(actor()); break;
         case 'myTickets': result = ticketing.listTickets(actor()); break;
         case 'requestOrderLink': {

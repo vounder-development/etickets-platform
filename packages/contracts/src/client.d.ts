@@ -1327,6 +1327,7 @@ export interface operations {
         parameters: {
             query?: {
                 returnTo?: string;
+                mode?: "signup";
             };
             header?: never;
             path?: never;
@@ -1417,6 +1418,8 @@ export interface operations {
                     "application/json": {
                         /** @enum {boolean} */
                         accepted: true;
+                        /** Format: uri */
+                        redirectUrl?: string;
                     };
                 };
             };
@@ -1454,6 +1457,8 @@ export interface operations {
                     "application/json": {
                         customerId?: string;
                         email?: string;
+                        /** @enum {boolean} */
+                        orderRecoveryAvailable?: true;
                     };
                 };
             };
