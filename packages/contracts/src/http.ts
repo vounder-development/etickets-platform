@@ -29,6 +29,9 @@ const publicEvent = event.omit({ officialUrl: true }).extend({
   programmeOnly: z.literal(true).optional(),
   offers: z.array(offer.extend({ currency: z.literal('RON'), availability: money }))
 });
+const publicEventDetail = publicEvent.extend({
+  ticketOptions: z.array(z.strictObject({ name: text, description: text })).min(1).optional(),
+});
 const publicFacets = z.object({
   types: z.array(z.object({ value: type, count: z.number().int().positive() })),
   genres: z.array(z.object({ value: text, count: z.number().int().positive() }))
@@ -105,7 +108,7 @@ interface Route {
 
 export const routes = {
   events: { method: 'GET', path: '/events', query: eventQuery, response: eventList },
-  event: { method: 'GET', path: '/events/{eventId}', response: publicEvent },
+  event: { method: 'GET', path: '/events/{eventId}', response: publicEventDetail },
   recommend: { method: 'POST', path: '/discovery/recommendations', body: preferences, response: recommendations },
   session: { method: 'GET', path: '/session', session: true, response: z.object({ csrfToken: z.string() }) },
   queue: { method: 'GET', path: '/events/{eventId}/queue', session: true, response: queue },

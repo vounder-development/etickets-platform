@@ -500,6 +500,38 @@ a.eps-programme-link {
   margin-inline: auto;
 }
 
+.eps-ticket-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eps-ticket-options li {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 22px 22px 18px;
+  border: 2px solid #2b2e38;
+  border-radius: 24px;
+  background: #1a1c23;
+  overflow-wrap: anywhere;
+}
+
+.eps-ticket-options h3 {
+  margin: 0;
+  font: 700 24px/1.05 Unbounded, "Arial Black", sans-serif;
+  letter-spacing: -.03em;
+}
+
+.eps-ticket-options p {
+  margin: 0;
+  color: #b9c1cb;
+  font-size: 15px;
+}
+
 .eps-event-preview {
   display: flex;
   flex: 1 1 340px;
@@ -714,6 +746,27 @@ a.eps-programme-link {
 }
 
 @media (max-width: 767px) {
+  .eps-ticket-options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .eps-ticket-options li {
+    gap: 2px;
+    padding: 14px 14px 14px 16px;
+    border-radius: 18px;
+  }
+
+  .eps-ticket-options h3 {
+    font: inherit;
+    font-weight: 700;
+    letter-spacing: normal;
+  }
+
+  .eps-ticket-options p {
+    font-size: 14px;
+  }
+
   .eps-event-programme h2 {
     font-size: clamp(26px, 8vw, 44px);
   }

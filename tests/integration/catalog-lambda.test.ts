@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { routes } from '../../packages/contracts/src/http.ts';
 import { catalogHandler } from '../../apps/api/src/catalog-lambda.ts';
 import { createLocalCatalog, eventFacets, listEvents, type EventQuery } from '../../packages/core/src/catalog/application/catalog.ts';
-import { isPublishable, type EventDetails, type PublicEvent } from '../../packages/core/src/catalog/domain/event.ts';
+import { isPublishable, type EventDetails, type PublicEvent, type PublicEventDetail } from '../../packages/core/src/catalog/domain/event.ts';
 import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
 import { createProductionCatalog } from '../../packages/bootstrap/src/aws-catalog.ts';
 
@@ -147,6 +148,38 @@ test('official programme entries publish without inventing an EPS offer', async 
   assert.equal(detail.datePrecision, 'DAY');
   assert.deepEqual(detail.offers, []);
   assert.equal(detail.saleState, 'CLOSED');
+});
+
+test('event detail serves announced ticket types without treating them as live EPS offers', async () => {
+  const beach = JSON.parse(await readFile(new URL('../../catalog/beach-please-2027.json', import.meta.url), 'utf8'))[0] as EventDetails;
+  const nibiru = JSON.parse(await readFile(new URL('../../catalog/nibiru-2027.json', import.meta.url), 'utf8')) as EventDetails[];
+  const concert = nibiru.find(({ eventId }) => eventId === 'bdlp-nibiru-beer-garden-24-iunie-2027')!;
+  const centerStage = nibiru.find(({ eventId }) => eventId === 'irina-rimes-nibiru-center-stage-2027-06-24')!;
+  const events = [beach, concert, centerStage];
+  const handler = catalogHandler(createProductionCatalog({
+    async listPublished() { return { items: events }; },
+    async getFacets() { return eventFacets(events); },
+    async findPublished(reference) { return events.find(event => event.slug === reference || event.eventId === reference); },
+  }));
+  const get = (id: string) => handler({ httpMethod: 'GET', path: `/v1/events/${id}` });
+
+  const details = await Promise.all(events.map(async ({ slug }) => {
+    const response = await get(slug);
+    assert.equal(response.statusCode, 200);
+    const detail = JSON.parse(response.body) as PublicEventDetail;
+    assert.equal(routes.event.response.safeParse(detail).success, true);
+    assert.equal(detail.programmeOnly, true);
+    assert.deepEqual(detail.offers, []);
+    assert.equal(detail.officialUrl, undefined);
+    return detail;
+  }));
+  assert.deepEqual(details[0].ticketOptions?.map(({ name }) => name), [
+    'General Access', 'General Access Plus', 'Golden Circle', 'VIP', 'Ultra VIP', 'Ultra VIP + Golden Circle',
+  ]);
+  assert.deepEqual(details[1].ticketOptions?.map(({ name }) => name), ['Cat. C', 'Cat. B', 'Cat. A']);
+  assert.equal(details[2].ticketOptions, undefined);
+  const listing = JSON.parse((await handler({ httpMethod: 'GET', path: '/v1/events' })).body);
+  assert.ok(listing.items.every((event: PublicEventDetail) => event.ticketOptions === undefined));
 });
 
 test('catalog facets are opt-in and genres are scoped to the selected published type', async () => {

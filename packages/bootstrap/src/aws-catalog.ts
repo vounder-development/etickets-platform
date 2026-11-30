@@ -1,6 +1,7 @@
+import announcedTicketOptions from '../../../catalog/ticket-options.json' with { type: 'json' };
 import { publicEvent } from '../../core/src/catalog/application/catalog.ts';
 import type { EventFacets, EventQuery } from '../../core/src/catalog/application/catalog.ts';
-import type { EventDetails } from '../../core/src/catalog/domain/event.ts';
+import type { EventDetails, PublicEventDetail } from '../../core/src/catalog/domain/event.ts';
 import { programmeGenres, recommend, recommendProgramme } from '../../core/src/discovery/application/recommend.ts';
 import type { Preferences } from '../../core/src/discovery/application/recommend.ts';
 
@@ -15,6 +16,9 @@ type Availability = (eventId: string, offerId: string, offerVersion: number) => 
 interface InventoryReader {
   getAvailability(events: readonly EventDetails[]): Promise<Availability>;
 }
+
+const ticketOptions = new Map(announcedTicketOptions.flatMap(({ eventIds, options }) =>
+  eventIds.map(eventId => [eventId, options] as const)));
 
 export function createProductionCatalog(repository: PublishedCatalog, clock = Date.now, inventory?: InventoryReader) {
   async function project(events: readonly EventDetails[], now = clock()) {
@@ -33,7 +37,7 @@ export function createProductionCatalog(repository: PublishedCatalog, clock = Da
         const stock = availability?.(event.eventId, offer.offerId, offer.version);
         if (typeof stock === 'number' && Number.isSafeInteger(stock) && stock >= 0) offer.availability = stock;
       }
-      // Checkout still needs a production stock writer before sales can open.
+      // Sales open only when the production purchase flow is available.
       if (view.saleState === 'OPEN' || view.saleState === 'QUEUED') view.saleState = 'PAUSED';
       return view;
     });
@@ -45,9 +49,12 @@ export function createProductionCatalog(repository: PublishedCatalog, clock = Da
       const page = await repository.listPublished(query);
       return { ...page, items: await project(page.items) };
     },
-    async getEvent(id: string) {
+    async getEvent(id: string): Promise<PublicEventDetail | undefined> {
       const event = await repository.findPublished(id);
-      return event ? (await project([event]))[0] : undefined;
+      if (!event) return undefined;
+      const [detail] = await project([event]);
+      const options = detail.programmeOnly ? ticketOptions.get(event.eventId) : undefined;
+      return options ? { ...detail, ticketOptions: options } : detail;
     },
     async recommend(preferences: Preferences) {
       const now = clock();

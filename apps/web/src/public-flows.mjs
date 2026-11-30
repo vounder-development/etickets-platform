@@ -115,6 +115,15 @@ function eventAccess(event) {
   return access.map((info, index) => h("p", { key: `access-${index}`, style: { ...detailCard, margin: 0 } }, info));
 }
 
+function programmeTickets(options) {
+  return h("ul", { key: "ticket-options", className: "eps-ticket-options", "aria-label": "Tipuri de bilete" },
+    options.map(({ name, description }, index) => h("li", { key: `${index}:${name}` },
+      h("h3", null, name),
+      description && h("p", null, description),
+    )),
+  );
+}
+
 function eventElement(board, tag, props, scope, children) {
   const mobile = board.artboardName === "V2-Mobil-Eveniment";
   if (board.artboardName === "V2-Eveniment" && tag === "div" &&
@@ -128,22 +137,29 @@ function eventElement(board, tag, props, scope, children) {
       return { props: { ...props, style: { ...style, width: "100%", height: "auto", overflow: "visible" } }, children };
     }
     if (style?.overflowY === "auto") {
-      return { props: { ...props, style: { paddingBottom: !event || selected ? 110 : 0 } }, children };
+      return { props: { ...props, style: { paddingBottom: selected ? 110 : 0 } }, children };
     }
     if (style?.position === "absolute" && style.bottom?.startsWith("calc(10px")) {
-      if (event && !selected) return null;
+      if (!selected) return null;
       return { props: { ...props, className: "eps-mobile-event-purchase", style: { ...style, position: "fixed" } }, children };
     }
   }
   if (mobile && tag === "header") {
     return { tag: "div", props: { ...props, style: { ...props.style, justifyContent: "flex-end" } }, children };
   }
-  if (!event) return props["aria-labelledby"] === "lu" ? null : { props, children };
+  const section = props["aria-labelledby"];
+  const text = plainText(children);
+  const prototypePrice = text === "DE LA 159 LEI · TAXE INCLUSE";
+  if (!event) {
+    const offerContent = props.id === "oferte" || section === "mo2" || props.href === "#oferte" || props.href === "/queue/";
+    const saleStatus = tag === "li" && /^●\s*În vânzare$/.test(text);
+    return offerContent || saleStatus || prototypePrice || section === "lu" ? null : { props, children };
+  }
   const programmeArtwork = hasProgrammeArtwork(event);
   const status = eventStatus(event);
   const programme = event.programmeOnly;
+  const ticketOptions = programme && event.ticketOptions?.length ? event.ticketOptions : undefined;
   const programmeId = programmeAnchor(mobile);
-  const text = plainText(children);
   if (props.href === "/queue/") {
     if (!selected) {
       if (mobile) return null;
@@ -162,10 +178,17 @@ function eventElement(board, tag, props, scope, children) {
   if (props["data-eps-click"] === "dec") props.disabled = !selected || quantity <= 1;
   if (props.href === "#oferte" && programme) {
     const arrow = Children.toArray(children).find((child) => child?.type === "svg");
-    return { props: { ...props, href: `#${programmeId}` }, children: ["Program și artiști", arrow] };
+    return ticketOptions
+      ? { props, children: ["Vezi biletele", arrow] }
+      : { props: { ...props, href: `#${programmeId}` }, children: ["Program și artiști", arrow] };
   }
   if (props.href === "#oferte" && !selected) return null;
-  if (props.id === "oferte" && programme) return null;
+  if (props.id === "oferte" && programme) {
+    if (!ticketOptions) return null;
+    const headingRow = Children.toArray(children).find((child) => child?.type === "div");
+    const heading = Children.toArray(headingRow?.props.children).find((child) => child?.type === "h2");
+    return { props, children: [heading, programmeTickets(ticketOptions)] };
+  }
   if (tag === "h1") {
     const fontSize = mobile ? "clamp(32px, 15vw, 58px)" : "clamp(48px, 8vw, 150px)";
     const artworkHeading = mobile && programmeArtwork
@@ -193,11 +216,10 @@ function eventElement(board, tag, props, scope, children) {
     }
   }
   if (tag === "figcaption") return { props, children: [eventPlace(event)] };
-  if (!selected && props.id === "mo2") return { props, children: [programme ? "detalii" : "bilete"] };
+  if (!selected && props.id === "mo2") return { props, children: [programme && !ticketOptions ? "detalii" : "bilete"] };
   if (!selected && text === "TAXE INCLUSE") return null;
   if (text === "09—12.07 · VADU") return { props, children: [`${eventDates(event)} · ${event.city}`] };
-  if (text === "DE LA 159 LEI · TAXE INCLUSE") return programme ? null : { props, children: [eventPrice(event).toUpperCase()] };
-  const section = props["aria-labelledby"];
+  if (prototypePrice) return programme ? null : { props, children: [eventPrice(event).toUpperCase()] };
   const hasProgramme = programme || event.lineup.length || event.schedule.length;
   if (section === "lu") {
     return hasProgramme ? { props: programmeProps(programmeId), children: programmeContent(event, programmeId, mobile) } : null;
@@ -219,7 +241,7 @@ function eventElement(board, tag, props, scope, children) {
     if (programme) {
       const heading = Children.toArray(children).find((child) => child?.type === "div");
       const link = h("a", { key: "programme-link", href: `#${programmeId}`, className: "eps-programme-link" }, "Program și artiști");
-      return { props, children: [heading, link, ...details, localProgramme] };
+      return { props, children: [heading, link, ticketOptions && programmeTickets(ticketOptions), ...details, localProgramme] };
     }
     const statusText = !selected
       ? h("p", { key: "sale-status", role: "status", style: { margin: 0, color: "#B9C1CB" } }, status)

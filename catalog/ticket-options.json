@@ -1,0 +1,146 @@
+[
+  {
+    "eventIds": ["beach-please-2027"],
+    "options": [
+      { "name": "General Access", "description": "Acces în zona generală în toate cele 5 zile." },
+      { "name": "General Access Plus", "description": "Acces general în toate cele 5 zile și intrare pe culoarul rapid." },
+      { "name": "Golden Circle", "description": "Abonament de 5 zile cu acces în zona din fața scenei principale și intrare rapidă." },
+      { "name": "VIP", "description": "Abonament de 5 zile cu platformă VIP, baruri și toalete dedicate și intrare rapidă." },
+      { "name": "Ultra VIP", "description": "Abonament de 5 zile cu platformă Ultra VIP, baruri și toalete dedicate și intrare rapidă." },
+      { "name": "Ultra VIP + Golden Circle", "description": "Abonament de 5 zile cu acces pe platforma Ultra VIP, în zona Golden Circle și la culoarul rapid." }
+    ],
+    "source": "https://beach-please.ro/rules"
+  },
+  {
+    "eventIds": ["galaxia-2027"],
+    "options": [
+      { "name": "Acces General", "description": "Abonament de 4 zile. Acces în zona generală." },
+      { "name": "Acces General Plus", "description": "Abonament de 4 zile. Acces general și intrare pe culoarul rapid." },
+      { "name": "Golden Circle", "description": "Abonament de 4 zile. Acces în zona din fața scenei și intrare pe culoarul rapid." },
+      { "name": "VIP", "description": "Abonament de 4 zile. Acces pe platforma VIP, la barul și toaletele dedicate, cu intrare rapidă." },
+      { "name": "Ultra VIP", "description": "Abonament de 4 zile. Acces pe platforma Ultra VIP, la barul și toaletele dedicate, cu intrare rapidă." }
+    ],
+    "source": "https://nibiru.net/event/galaxia-2027?ticketSelection=true"
+  },
+  {
+    "eventIds": ["nebulax-2027"],
+    "options": [
+      { "name": "Acces General", "description": "Abonament de 4 zile. Acces în zona generală." },
+      { "name": "Acces General Plus", "description": "Abonament de 4 zile. Acces general și intrare pe culoarul rapid." },
+      { "name": "VIP", "description": "Abonament de 4 zile. Acces pe platforma VIP, la barul și toaletele dedicate, cu intrare rapidă." },
+      { "name": "Ultra VIP", "description": "Abonament de 4 zile. Acces pe platforma Ultra VIP, la barul și toaletele dedicate, cu intrare rapidă." }
+    ],
+    "source": "https://nibiru.net/event/nebulax-2027?ticketSelection=true"
+  },
+  {
+    "eventIds": ["rock-days-2027"],
+    "options": [
+      { "name": "Acces General", "description": "Abonament de 2 zile. Acces în zona generală." },
+      { "name": "Acces General Plus", "description": "Abonament de 2 zile. Acces general și intrare pe culoarul rapid." },
+      { "name": "Golden Circle", "description": "Abonament de 2 zile. Acces în zona din fața scenei și intrare pe culoarul rapid." },
+      { "name": "VIP", "description": "Abonament de 2 zile. Acces pe platforma VIP, la barul și toaletele dedicate, cu intrare rapidă." },
+      { "name": "Ultra VIP", "description": "Abonament de 2 zile. Acces pe platforma Ultra VIP, la barul și toaletele dedicate, cu intrare rapidă." }
+    ],
+    "source": "https://nibiru.net/event/rock-days-2027?ticketSelection=true"
+  },
+  {
+    "eventIds": ["kpop-days-2027"],
+    "options": [
+      { "name": "Acces General", "description": "Abonament de 3 zile. Acces în zona generală." },
+      { "name": "Acces General Plus", "description": "Abonament de 3 zile. Acces general și intrare pe culoarul rapid." },
+      { "name": "Golden Circle", "description": "Abonament de 3 zile. Acces în zona din fața scenei și intrare pe culoarul rapid." },
+      { "name": "VIP", "description": "Abonament de 3 zile. Acces pe platforma VIP, la barul și toaletele dedicate, cu intrare rapidă." },
+      { "name": "Ultra VIP", "description": "Abonament de 3 zile. Acces pe platforma Ultra VIP, la barul și toaletele dedicate, cu intrare rapidă." },
+      { "name": "Golden Circle + Ultra VIP", "description": "Abonament de 3 zile. Acces în zona Golden Circle și pe platforma Ultra VIP." }
+    ],
+    "source": "https://nibiru.net/event/kpop-days-2027?ticketSelection=true"
+  },
+  {
+    "eventIds": ["stardust-2027", "retrograde-2027"],
+    "options": [
+      { "name": "Acces General", "description": "Abonament de 3 zile. Acces în zona generală." },
+      { "name": "Acces General Plus", "description": "Abonament de 3 zile. Acces general și intrare pe culoarul rapid." },
+      { "name": "Golden Circle", "description": "Abonament de 3 zile. Acces în zona din fața scenei și intrare pe culoarul rapid." },
+      { "name": "VIP", "description": "Abonament de 3 zile. Acces pe platforma VIP, la barul și toaletele dedicate, cu intrare rapidă." },
+      { "name": "Ultra VIP", "description": "Abonament de 3 zile. Acces pe platforma Ultra VIP, la barul și toaletele dedicate, cu intrare rapidă." }
+    ],
+    "source": "https://nibiru.net/event/stardust-2027?ticketSelection=true"
+  },
+  {
+    "eventIds": ["popcorn-days-2027"],
+    "options": [
+      { "name": "Acces General", "description": "Abonament de 2 zile. Acces în zona generală." },
+      { "name": "Acces General Plus", "description": "Abonament de 2 zile. Acces general și intrare pe culoarul rapid." }
+    ],
+    "source": "https://nibiru.net/event/popcorn-days-2027?ticketSelection=true"
+  },
+  {
+    "eventIds": [
+      "bdlp-nibiru-beer-garden-24-iunie-2027",
+      "luis-gabriel-beraria-nibiru-25-iunie-2027",
+      "iuly-neamtu-nibiru-beer-garden-26-iunie-2027",
+      "tzanca-uraganu-nibiru-beer-garden-27-iunie-2027",
+      "luis-gabriel-nibiru-beer-garden-1-iulie-2027",
+      "tzanca-uraganu-nibiru-beer-garden-2-iulie-2027",
+      "bdlp-nibiru-beer-garden-4-iulie-2027",
+      "iuly-neamtu-nibiru-beer-garden-4-iulie-2027",
+      "tzanca-uraganu-nibiru-beer-garden-14-iulie-2027",
+      "iuly-neamtu-nibiru-beer-garden-15-iulie-2027",
+      "bdlp-nibiru-beer-garden-16-iulie-2027",
+      "costel-biju-beraria-nibiru-16-iulie-2027",
+      "alex-botea-nibiru-beer-garden-19-iulie-2027",
+      "luis-gabriel-beraria-nibiru-20-iulie-2027",
+      "bdlp-nibiru-beer-garden-22-iulie-2027",
+      "iuly-neamtu-nibiru-beer-garden-23-iulie-2027",
+      "costel-biju-beraria-nibiru-24-iulie-2027",
+      "tzanca-uraganu-nibiru-beer-garden-26-iulie-2027",
+      "bdlp-nibiru-beer-garden-27-iulie-2027",
+      "luis-gabriel-nibiru-beer-garden-28-iulie-2027",
+      "iuly-neamtu-nibiru-beer-garden-30-iulie-2027",
+      "tzanca-uraganu-nibiru-beer-garden-1-august-2027",
+      "alex-botea-nibiru-beer-garden-2-august-2027",
+      "bdlp-nibiru-beer-garden-2-august-2027",
+      "iuly-neamtu-nibiru-beer-garden-3-august-2027",
+      "luis-gabriel-beraria-nibiru-4-august-2027",
+      "bdlp-nibiru-beer-garden-6-august-2027",
+      "costel-biju-beraria-nibiru-6-august-2027",
+      "bdlp-nibiru-beer-garden-9-august-2027",
+      "luis-gabriel-beraria-nibiru-10-august-2027",
+      "iuly-neamtu-nibiru-beer-garden-11-august-2027",
+      "alex-botea-nibiru-beer-garden-12-august-2027",
+      "bdlp-nibiru-beer-garden-13-august-2027",
+      "costel-biju-beraria-nibiru-14-august-2027",
+      "luis-gabriel-beraria-nibiru-14-august-2027",
+      "iuly-neamtu-nibiru-beer-garden-15-august-2027",
+      "tzanca-uraganu-nibiru-beer-garden-16-august-2027",
+      "bdlp-nibiru-beer-garden-18-august-2027",
+      "iuly-neamtu-nibiru-beer-garden-20-august-2027",
+      "luis-gabriel-beraria-nibiru-21-august-2027",
+      "bdlp-nibiru-beer-garden-22-august-2027",
+      "tzanca-uraganu-nibiru-beer-garden-23-august-2027",
+      "alex-botea-nibiru-beer-garden-24-august-2027",
+      "bdlp-nibiru-beer-garden-27-august-2027",
+      "iuly-neamtu-nibiru-beer-garden-28-august-2027",
+      "costel-biju-beraria-nibiru-29-august-2027",
+      "luis-gabriel-nibiru-beer-garden-30-august-2027",
+      "bdlp-nibiru-beer-garden-1-septembrie-2027",
+      "alex-botea-nibiru-beer-garden-2-septembrie-2027",
+      "iuly-neamtu-nibiru-beer-garden-3-septembrie-2027"
+    ],
+    "options": [
+      { "name": "Cat. C", "description": "Loc la masă în zona C a Berăriei Nibiru." },
+      { "name": "Cat. B", "description": "Loc la masă în zona B a Berăriei Nibiru, cu vedere spre scenă." },
+      { "name": "Cat. A", "description": "Loc la masă în zona A a Berăriei Nibiru, cu cea mai bună vedere spre scenă." }
+    ],
+    "source": "https://nibiru.net/event/bdlp-nibiru-beer-garden-24-iunie-2027?ticketSelection=true"
+  },
+  {
+    "eventIds": ["leo-de-la-rosiori-balkan-fire-29-iunie-2027", "leo-de-la-rosiori-balkan-fire-30-iulie-2027", "leo-de-la-rosiori-balkan-fire-19-august-2027"],
+    "options": [
+      { "name": "General Access", "description": "Acces general la evenimentul Balkan Fire." },
+      { "name": "General Access Plus", "description": "Acces general la Balkan Fire și intrare pe culoarul rapid." },
+      { "name": "Golden Circle", "description": "Acces în zona din fața scenei și intrare pe culoarul rapid." }
+    ],
+    "source": "https://nibiru.net/event/leo-de-la-rosiori-balkan-fire-29-iunie-2027?ticketSelection=true"
+  }
+]

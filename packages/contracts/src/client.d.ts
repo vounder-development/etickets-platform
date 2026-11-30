@@ -719,6 +719,10 @@ export interface operations {
                             currency: "RON";
                             availability: number;
                         }[];
+                        ticketOptions?: {
+                            name: string;
+                            description: string;
+                        }[];
                     };
                 };
             };

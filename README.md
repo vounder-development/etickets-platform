@@ -49,6 +49,8 @@ Datele Nibiru și Beach, Please! din 2027 sunt în `catalog/`. Paginile EPS afi�
 
 Fragmentele din pickup sunt configurate în `catalog/youtube-previews.json` după numele artistului. Câmpurile `title` și `videoId` identifică o piesă oficială cu încorporarea activată. Câmpul opțional `startSeconds` stabilește punctul de pornire pentru cele 30 de secunde. Registrul este publicat cu `make deploy`.
 
+Tipurile de bilete anunțate pentru evenimentele din program se gestionează în `catalog/ticket-options.json`. Evenimentele cu aceleași categorii pot împărți opțiunile. Paginile de eveniment afișează denumirile și descrierile, iar registrul păstrează sursele. Actualizările se publică prin `make deploy`.
+
 ```sh
 make catalog-plan CATALOG_FILE=catalog/nibiru-2027.json
 make publish-catalog CATALOG_FILE=catalog/nibiru-2027.json
@@ -65,7 +67,7 @@ make catalog-plan CATALOG_KIND=priced CATALOG_FILE=path.json
 make publish-catalog CATALOG_KIND=priced CATALOG_FILE=path.json
 ```
 
-Catalogul afișează disponibilitatea citită pentru versiunea publicată. Dacă stocul lipsește sau este indisponibil, disponibilitatea publică este zero. Deschiderea vânzărilor necesită integrarea rezervărilor și checkoutului de producție.
+Catalogul afișează disponibilitatea citită pentru versiunea publicată. Dacă stocul lipsește sau este indisponibil, disponibilitatea publică este zero. Deschiderea vânzărilor necesită integrarea admiterii și checkoutului de producție.
 
 ## Starea livrării
 
@@ -75,6 +77,7 @@ Catalogul afișează disponibilitatea citită pentru versiunea publicată. Dacă
 | CloudFront, WAF, S3 privat și backend de stare Terraform | Stack de producție pentru frontend |
 | Catalog AWS | Publicare cu SSO, stoc persistent pe versiune de ofertă și citire publică prin CloudFront |
 | API Gateway regional | Așteaptă un domeniu pentru origine și certificat ACM regional |
-| Rezervări pe stoc, Cognito, Valkey, SES, SQS și workeri | Integrarea în AWS rămâne deschisă |
+| Rezervări pe stoc | Tranzacții verificate cu DynamoDB Local și worker AWS pentru expirare. Accesul cumpărătorului se activează cu fluxul de checkout |
+| Cognito, Valkey, SES, SQS și workeri de plată și emitere | Integrarea în AWS rămâne deschisă |
 | Plăți live | Necesită adaptorul NETOPIA, POS aprobat și validarea IPN și refund în sandbox |
 | Acceptarea de capacitate și recuperare | Necesită un staging dedicat și măsurători conform blueprintului |

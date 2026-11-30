@@ -49,6 +49,10 @@ export interface PublicEvent extends Omit<EventDetails, 'tenantId' | 'officialUr
   offers: PublicOffer[];
 }
 
+export interface PublicEventDetail extends PublicEvent {
+  ticketOptions?: { name: string; description: string }[];
+}
+
 export function isPublishable(event: EventDetails): boolean {
   if (!(Date.parse(event.startAt) < Date.parse(event.endAt))) return false;
 

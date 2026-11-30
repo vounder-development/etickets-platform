@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { routes } from '@eps/contracts/http';
 import type { EventFacets, EventQuery } from '@eps/core/catalog/application/catalog';
-import type { PublicEvent } from '@eps/core/catalog/domain/event';
+import type { PublicEvent, PublicEventDetail } from '@eps/core/catalog/domain/event';
 import type { Preferences, ProgrammeRecommendation, recommend } from '@eps/core/discovery/application/recommend';
 
 type Awaitable<T> = T | Promise<T>;
@@ -9,7 +9,7 @@ type Awaitable<T> = T | Promise<T>;
 export interface PublicCatalog {
   listEvents(query: EventQuery): Awaitable<{ items: PublicEvent[]; nextCursor?: string }>;
   getFacets(type?: EventQuery['type']): Awaitable<EventFacets>;
-  getEvent(idOrSlug: string): Awaitable<PublicEvent | undefined>;
+  getEvent(idOrSlug: string): Awaitable<PublicEventDetail | undefined>;
   recommend(preferences: Preferences): Awaitable<Array<ReturnType<typeof recommend>[number] | ProgrammeRecommendation>>;
 }
 
