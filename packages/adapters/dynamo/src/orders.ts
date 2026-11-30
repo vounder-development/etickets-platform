@@ -6,12 +6,13 @@ import type { Ticket } from '@eps/core/fulfillment/domain/ticket';
 import type { Key } from './catalog-items.ts';
 import { catalogClient } from './catalog-read.ts';
 import { commitReservationWrite, holdKey, readReservationStock, sellHeldStock } from './reservations.ts';
+import { putTicketCredential, ticketKey } from './ticket-credentials.ts';
 
 const absent = { ConditionExpression: 'attribute_not_exists(#pk)', ExpressionAttributeNames: { '#pk': 'pk' } };
 
 export const orderKey = (id: string): Key => ({ pk: `ORDER#${id}`, sk: 'CURRENT' });
 export const paymentAttemptKey = (orderId: string, attemptId: string): Key => ({ pk: `ORDER#${orderId}`, sk: `ATTEMPT#${attemptId}` });
-export const prototypeTicketKey = (id: string): Key => ({ pk: `TICKET#${id}`, sk: 'CURRENT' });
+export const prototypeTicketKey = ticketKey;
 const buyerKey = (email: string) => `BUYER#${createHash('sha256').update(email).digest('hex')}`;
 
 export function prototypeBuyerOrder(order: PersistentOrder, retention: { ttlAt?: number }) {
@@ -126,9 +127,9 @@ export function createDynamoOrderStore({ commerceTableName: TableName, client = 
         ...(settlement ? [
           sellHeldStock(TableName, settlement.stock, settlement.tickets.length),
           { Put: { TableName, Item: prototypeBuyerOrder(order, expiry) } },
-          ...settlement.tickets.map(ticket => ({ Put: { TableName, Item: {
+          ...settlement.tickets.flatMap(ticket => [{ Put: { TableName, Item: {
             ...prototypeTicketKey(ticket.id), kind: 'PROTOTYPE_TICKET', tenantId: order.tenantId, ticket, ...expiry,
-          }, ...absent } })),
+          }, ...absent } }, putTicketCredential(TableName, ticket, expiry.ttlAt)]),
         ] : []),
       ]);
     },

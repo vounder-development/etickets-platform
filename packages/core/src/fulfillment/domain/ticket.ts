@@ -106,6 +106,8 @@ export function ticketView(ticket: Ticket, now?: number, asHolder = false) {
   const summary = ticketSummary(ticket, now, asHolder);
   return {
     ...summary,
+    ...(summary.admissionStatus === 'CHECKED_IN' && ticket.scannedAt !== undefined
+      ? { scannedAt: new Date(ticket.scannedAt).toISOString() } : {}),
     ...(summary.admissionStatus === 'READY' ? { qrCredential: ticket.credential } : {}),
   };
 }

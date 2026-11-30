@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createDynamoCatalog } from '../../packages/adapters/dynamo/src/catalog.ts';
 import { createDynamoAdmissionStore } from '../../packages/adapters/dynamo/src/admission.ts';
+import { createDynamoGateStore } from '../../packages/adapters/dynamo/src/gate.ts';
 import { createDynamoHoldExpiryStore } from '../../packages/adapters/dynamo/src/hold-expiry.ts';
 import { createDynamoGuestSessions } from '../../packages/adapters/dynamo/src/guest-sessions.ts';
 import { inventoryKey } from '../../packages/adapters/dynamo/src/inventory.ts';
@@ -20,6 +21,7 @@ import { accessHash, createPurchaseAccess } from '../../packages/core/src/commer
 import { createSandboxPayments, type SandboxGateway } from '../../packages/core/src/commerce/application/sandbox-payments.ts';
 import { createPersistentAdmission } from '../../packages/core/src/admission/application/persistent-admission.ts';
 import { createPersistentTicketActions } from '../../packages/core/src/fulfillment/application/persistent-tickets.ts';
+import { createGateScanner } from '../../packages/core/src/fulfillment/application/gate.ts';
 import { createAccessMailWorker } from '../../apps/api/src/access-mail-lambda.ts';
 
 const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
@@ -775,7 +777,7 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
   const fakeBuyer = { email: 'ana@example.test', firstName: 'Ana', lastName: 'Popescu', phone: '0700 000 000' };
   const fakePaymentUrl = 'https://secure-sandbox.netopia-payments.com/ui/card?fixture=abc';
 
-  await t.test('sandbox persists one outbound attempt, reconciles once and issues one set of private tickets', async () => {
+  await t.test('sandbox issues one set of private tickets and the gate accepts each ready ticket once', async () => {
     const event = { ...fixture('sandbox-capture', [3, 0]), tenantId: prototypeTenantId, saleState: 'OPEN' as const,
       policy: { assignmentRequired: true, onlineCheckInRequired: true, requiredFields: ['participant_country'] } };
     await publish(event);
@@ -872,7 +874,8 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     const checkedIn = await actions.checkIn(actor, ticketId, { version: assigned.version }, 'complete-check-in');
     assert.equal(checkedIn.admissionStatus, 'READY');
     assert.equal(checkedIn.attendeeEditable, false);
-    assert.match((await service.getTicket(actor, ticketId)).qrCredential ?? '', /^EPS-/u);
+    const { qrCredential } = await service.getTicket(actor, ticketId);
+    assert.match(qrCredential ?? '', /^EPS-/u);
     assert.equal((await service.getOrderTickets(actor, ready.orderId))[1].assignmentStatus, 'PENDING');
     await assert.rejects(actions.assignAttendee(actor, ticketId, { ...attendee, version: checkedIn.version }, 'locked-attendee'),
       { code: 'TICKET_LOCKED' });
@@ -880,6 +883,35 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal((await read(holdKey(held.reservationId))).reservation.state, 'SOLD');
     assert.deepEqual(await service.startOrder(actor, { ...input, buyer: { ...fakeBuyer, phone: '+40700000000' } }, 'sandbox-start'), issued);
     assert.equal(sends, 1);
+
+    const scanner = createGateScanner(createDynamoGateStore({ commerceTableName, client }), clock);
+    const operator = 'fixture-gate-operator';
+    const gateEvent = event.eventId;
+    const grantKey = (eventId: string) => ({ pk: 'GATE_OPERATOR#' + operator, sk: 'EVENT#' + eventId });
+    const scan = { credential: qrCredential!, scanId: 'first-entrance' };
+    await assert.rejects(scanner(operator, gateEvent, scan, 'first-gate-request'), { code: 'FORBIDDEN' });
+    for (const eventId of [gateEvent, 'other-gate-event']) {
+      await client.send(new PutCommand({ TableName: commerceTableName, Item: { ...grantKey(eventId), kind: 'GATE_OPERATOR' } }));
+    }
+    await assert.rejects(scanner(operator, 'other-gate-event', scan, 'wrong-event-request'), { code: 'NOT_FOUND' });
+    await assert.rejects(scanner(operator, gateEvent, { ...scan, credential: previous.credential }, 'stale-qr-request'), { code: 'NOT_FOUND' });
+    const pending = await service.ownedTicket(actor, tickets[1].ticketId);
+    assert.deepEqual(await scanner(operator, gateEvent, { credential: pending.credential, scanId: 'pending-entrance' }, 'pending-gate-request'),
+      { ticketId: pending.id, status: 'ACTION_REQUIRED', accepted: false });
+    const concurrent = [{ input: scan, key: 'first-gate-request' }, { input: { ...scan, scanId: 'second-entrance' }, key: 'second-gate-request' }];
+    const results = await Promise.all(concurrent.map(({ input, key }) => scanner(operator, gateEvent, input, key)));
+    assert.equal(results.filter(result => result.accepted).length, 1);
+    assert.ok(results.every(result => result.ticketId === ticketId && result.status === 'CHECKED_IN'));
+    for (const [index, { input, key }] of concurrent.entries()) {
+      assert.deepEqual(await scanner(operator, gateEvent, input, key), results[index]);
+    }
+    await assert.rejects(scanner(operator, gateEvent, { ...scan, credential: pending.credential }, 'retry-other-qr'), { code: 'IDEMPOTENCY_CONFLICT' });
+    await assert.rejects(scanner(operator, gateEvent, { ...scan, scanId: 'new-scan-id' }, 'first-gate-request'), { code: 'IDEMPOTENCY_CONFLICT' });
+    const entered = await service.getTicket(actor, ticketId);
+    assert.equal(entered.admissionStatus, 'CHECKED_IN');
+    assert.equal(entered.scannedAt, new Date(now).toISOString());
+    assert.equal(entered.version, checkedIn.version + 1);
+    assert.equal(entered.qrCredential, undefined);
   });
 
   await t.test('ambiguous start is never resent and a verified late capture records one refund intent', async () => {

@@ -6,10 +6,12 @@ import { createPurchaseAccess } from '@eps/core/commerce/application/persistent-
 import type { createSandboxPayments } from '@eps/core/commerce/application/sandbox-payments';
 import { createHoldExpiry, createPersistentReservations } from '@eps/core/commerce/application/persistent-reservations';
 import { TicketingError, invalid, type Actor } from '@eps/core/commerce/domain/ticketing';
+import { createGateScanner } from '@eps/core/fulfillment/application/gate';
 import { createPersistentTicketActions } from '@eps/core/fulfillment/application/persistent-tickets';
 import { createDynamoAccountStore, type AccountStore } from '@eps/dynamo/accounts';
 import { createDynamoAdmissionStore } from '@eps/dynamo/admission';
 import { createDynamoCatalogReader } from '@eps/dynamo/catalog-reader';
+import { createDynamoGateStore } from '@eps/dynamo/gate';
 import { createDynamoGuestSessions, type GuestSessions } from '@eps/dynamo/guest-sessions';
 import { createDynamoHoldExpiryStore } from '@eps/dynamo/hold-expiry';
 import { createDynamoInventoryReader } from '@eps/dynamo/inventory';
@@ -43,6 +45,7 @@ const reservationPath = /^\/v1\/reservations\/([A-Za-z0-9_-]{1,128})$/u;
 const orderPath = /^\/v1\/orders\/([A-Za-z0-9_-]{1,128})(\/tickets)?$/u;
 const ticketPath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})(\/document)?$/u;
 const ticketActionPath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})\/(attendee|check-in)$/u;
+const gateScanPath = /^\/v1\/admin\/events\/([A-Za-z0-9_-]{1,128})\/scans$/u;
 const invitePath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})\/invitations(?:\/([A-Za-z0-9_-]{1,128}))?$/u;
 const resendPath = /^\/v1\/orders\/([A-Za-z0-9_-]{1,128})\/notifications\/resend$/u;
 type AccessRoute = 'requestOrderLink' | 'claimOrder' | 'requestTicketLink' | 'claimTicket' | 'claimInvite' | 'prepareAccess';
@@ -79,7 +82,7 @@ async function parseBody(request: Request) {
   catch { throw invalid('Cererea trebuie să conțină JSON valid.'); }
 }
 
-export function prototypeHandler({ origin, guestSessions, catalog, admission, reservations, orders, sandbox, callback, account, ticketActions, access, expiry, clock = Date.now }: {
+export function prototypeHandler({ origin, guestSessions, catalog, admission, reservations, orders, sandbox, callback, account, ticketActions, gateScan, access, expiry, clock = Date.now }: {
   origin: string;
   guestSessions: GuestSessions;
   catalog: PublicCatalog;
@@ -87,6 +90,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
   reservations: ReturnType<typeof createPersistentReservations>;
   orders: Pick<ReturnType<typeof createPersistentOrders>, 'startOrder' | 'getOrder' | 'getOrderTickets' | 'getTicket'>;
   ticketActions?: ReturnType<typeof createPersistentTicketActions>;
+  gateScan?: ReturnType<typeof createGateScanner>;
   access?: ReturnType<typeof createPurchaseAccess>;
   sandbox?: Pick<ReturnType<typeof createSandboxPayments>, 'startOrder' | 'getOrder' | 'getOrderTickets' | 'getTicket'>;
   callback?: ReturnType<typeof netopiaCallback>;
@@ -132,6 +136,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       const order = get ? orderPath.exec(path) : null;
       const ticket = get ? ticketPath.exec(path) : null;
       const action = ticketActions && (post || method === 'PATCH') ? ticketActionPath.exec(path) : null;
+      const gateEvent = gateScan && post ? gateScanPath.exec(path)?.[1] : undefined;
       const invitation = access && (post || method === 'DELETE') ? invitePath.exec(path) : null;
       const resend = access && post ? resendPath.exec(path) : null;
       const accessRoute = access && post ? accessRoutes.get(path) : undefined;
@@ -139,7 +144,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       const reserve = post && path === '/v1/reservations';
       const startOrder = post && path === '/v1/orders';
       if (!sessionPath && !eventId && !reservationId && !order && !ticket && !action && !invitation && !resend && !accessRoute &&
-        !reserve && !startOrder && !accountList) {
+        !reserve && !startOrder && !accountList && !gateEvent) {
         return missingResource(correlationId);
       }
       if (requestHeaders.get('Sec-Fetch-Site') === 'cross-site') throw new TicketingError(403, 'FORBIDDEN', 'Acțiunea nu este permisă.');
@@ -155,7 +160,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
         }
         return json({ csrfToken: csrf(credential) });
       }
-      const accountProof = account && (accountList || order || ticket || action || invitation || resend || accessRoute)
+      const accountProof = account && (accountList || order || ticket || action || invitation || resend || accessRoute || gateEvent)
         ? cookieProof(suppliedCookies, accountCookie) : undefined;
       const accountSession = accountProof ? await account?.readSession(hash(accountProof), clock()) : undefined;
       const accountActor = accountSession && {
@@ -212,7 +217,8 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
             headers.set('Content-Disposition', `attachment; filename="eps-${details.ticketId}.pdf"`);
             return new Response(new Uint8Array(await ticketPDF(details, qrCredential)), { headers });
           }
-          return json({ ...details, ...(qrCredential ? { qrImage: await ticketQR(qrCredential) } : {}) });
+          if (!qrCredential || url.searchParams.get('view') === 'status') return json(details);
+          return json({ ...details, qrImage: await ticketQR(qrCredential) });
         }
         return missingResource(correlationId);
       }
@@ -227,6 +233,10 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
         return missingResource(correlationId);
       }
       const payload = await parseBody(request);
+      if (gateEvent && gateScan) {
+        if (!accountActor) throw new TicketingError(403, 'FORBIDDEN', 'Conectează-te cu un cont de operator.');
+        return json(await gateScan(accountActor.customerId, gateEvent, accessInput(routes.scan.body, payload), key));
+      }
       if (access && accessRoute) {
         if (accessRoute === 'requestOrderLink') return json(await access.requestOrder(accessInput(routes.requestOrderLink.body, payload)), 202);
         if (accessRoute === 'requestTicketLink') return json(await access.requestTicket(accessInput(routes.requestTicketLink.body, payload)), 202);
@@ -357,6 +367,7 @@ export function handler(event: Invocation) {
       ticketActions: createPersistentTicketActions(createDynamoTicketMutationStore(tables), {
         clock, ownedTicket: ownTicket,
       }),
+      gateScan: createGateScanner(createDynamoGateStore(tables), clock),
       expiry,
     });
   }

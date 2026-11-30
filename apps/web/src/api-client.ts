@@ -42,7 +42,7 @@ export const commerceApi = {
   orderTickets(id: string, signal: AbortSignal) {
     return request<ApiResult<"orderTickets">>(`${itemPath("orders", id)}/tickets`, signal);
   },
-  ticket(id: string, signal: AbortSignal) {
-    return request<ApiResult<"ticket">>(itemPath("tickets", id), signal);
+  ticket(id: string, signal: AbortSignal, statusOnly = false) {
+    return request<ApiResult<"ticket">>(itemPath("tickets", id) + (statusOnly ? "?view=status" : ""), signal);
   },
 };

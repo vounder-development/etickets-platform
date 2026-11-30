@@ -91,6 +91,7 @@ const ticket = z.object({
   admissionStatus: z.enum(['ACTION_REQUIRED', 'READY', 'CHECKED_IN', 'VOID']), nextAction: z.string(),
   invitationId: id.optional(), invitationsAvailable: z.boolean().optional(), invitationEmail: z.string().optional(),
   invitationExpiresAt: instant.optional(), invitationClaimed: z.literal(true).optional(), inviteAllowed: z.boolean().optional(), qrImage: z.string().optional(),
+  scannedAt: instant.optional(),
   invitationAttendee: z.object({ firstName: text, lastName: text }).optional(),
   attendeeEditable: z.boolean().optional(), requiredAttendeeFields: z.array(z.string()).optional(),
   attendee: z.object({ firstName: text, lastName: text, email: emailAddress.optional(), requiredFields: z.record(z.string(), text).optional() }).optional()
@@ -158,7 +159,8 @@ export const routes = {
     body: z.strictObject({ token, purpose: z.enum(['ORDER_ACCESS', 'TICKET_ACCESS', 'TICKET_INVITATION']) }),
     response: z.object({ intent: id }) },
   orderTickets: { method: 'GET', path: '/orders/{orderId}/tickets', session: true, response: z.array(ticket) },
-  ticket: { method: 'GET', path: '/tickets/{ticketId}', session: true, response: ticket },
+  ticket: { method: 'GET', path: '/tickets/{ticketId}', session: true,
+    query: z.object({ view: z.literal('status').optional() }), response: ticket },
   assign: { method: 'PATCH', path: '/tickets/{ticketId}/attendee', action: true, body: attendee, response: ticket },
   invite: { method: 'POST', path: '/tickets/{ticketId}/invitations', status: 201, action: true,
     body: z.strictObject({ email, version, attendee: attendeeDetails.optional() }), response: z.object({ invitationId: id }) },
@@ -184,7 +186,8 @@ export const routes = {
   sale: { method: 'PATCH', path: '/admin/sales/{eventId}', action: true,
     body: z.strictObject({ state: z.enum(['OPEN', 'PAUSED']), reason: text }), response: publicEvent },
   scan: { method: 'POST', path: '/admin/events/{eventId}/scans', action: true,
-    body: z.strictObject({ credential: token, scanId: id }), response: anyObject }
+    body: z.strictObject({ credential: token, scanId: id }),
+    response: z.object({ ticketId: id, accepted: z.boolean(), status: z.enum(['CHECKED_IN', 'VOID', 'ACTION_REQUIRED']) }) }
 } as const satisfies Record<string, Route>;
 
 export type RouteId = keyof typeof routes;

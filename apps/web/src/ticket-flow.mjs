@@ -127,6 +127,45 @@ async function readTicket(board, id) {
   }
 }
 
+function watchGateStatus(board, id) {
+  const signal = board.abort.signal;
+  let checking = false;
+  const refresh = async () => {
+    if (checking || document.hidden || board.resources.ticket?.admissionStatus !== "READY") return;
+    checking = true;
+    try {
+      const ticket = await commerceApi.ticket(id, signal, true);
+      if (ticket.admissionStatus !== "READY") {
+        if (board.props.route === "gate-ticket") window.location.replace(ticketHref(id));
+        else board.updateResources({ ticket });
+      }
+    } catch (error) {
+      if (!signal.aborted && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        board.updateResources({ ticket: undefined });
+        report(board, error, true);
+      }
+    } finally {
+      checking = false;
+    }
+  };
+  const timer = window.setInterval(refresh, 6000);
+  document.addEventListener("visibilitychange", refresh, { signal });
+  signal.addEventListener("abort", () => window.clearInterval(timer), { once: true });
+}
+
+function entryTime(scannedAt, timeZone = "Europe/Bucharest") {
+  if (!scannedAt) return;
+  const date = new Date(scannedAt);
+  const formatter = new Intl.DateTimeFormat("ro-RO", {
+    timeZone, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  });
+  const parts = Object.fromEntries(formatter.formatToParts(date).map(({ type, value }) => [type, value]));
+  return {
+    stamp: `${parts.day}.${parts.month} · ${parts.hour}:${parts.minute}`,
+    date: new Intl.DateTimeFormat("ro-RO", { timeZone, dateStyle: "long", timeStyle: "short" }).format(date),
+  };
+}
+
 function attendeeFields(ticket, prefix) {
   return (ticket.requiredAttendeeFields ?? []).map((field, index) => {
     const label = field.replace(/[_-]+/g, " ");
@@ -272,7 +311,10 @@ export function mountTickets(board, query) {
       break;
     case "ticket":
     case "gate-ticket":
-      if (id) void readTicket(board, id);
+      if (id) {
+        void readTicket(board, id);
+        watchGateStatus(board, id);
+      }
       else board.updateResources({ error: "Deschide biletul din cont sau din e-mailul EPS.", block: true });
       break;
     case "ticket-invitation": {
@@ -664,8 +706,15 @@ export function ticketElement(board, tag, props, _scope, children) {
     }
     if (text.startsWith("TDL-3814-1")) return { props, children: [ticket.ticketReference ?? ticket.ticketId] };
     if (text === "Bilet 1 din 4") return { props, children: ["Bilet"] };
-    if (text.startsWith("Accesul a fost înregistrat") || text.startsWith("A fost anulat pe 2 decembrie")) return null;
-    if (text === "09.07 · 17:42") return null;
+    if (text.startsWith("Accesul a fost înregistrat")) {
+      const entry = entryTime(ticket.scannedAt, event?.timeZone);
+      return { props, children: [entry ? `Accesul a fost înregistrat pe ${entry.date}.` : "Accesul a fost înregistrat."] };
+    }
+    if (text === "09.07 · 17:42") {
+      const entry = entryTime(ticket.scannedAt, event?.timeZone);
+      return entry ? { props, children: [entry.stamp] } : null;
+    }
+    if (text.startsWith("A fost anulat pe 2 decembrie")) return null;
     if (props.href === "/order/") props.href = ticket.orderId ? orderHref(ticket.orderId) : "/cont/";
   }
   return { props, children };

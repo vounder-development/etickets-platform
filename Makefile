@@ -5,7 +5,7 @@ INFRA_BUILD := $(abspath .build/infra)
 export CATALOG_FILE CATALOG_KIND STAGING_ORIGIN STAGING_PAYMENT_MODE NETOPIA_SANDBOX_SECRET_ARN
 export EPS_PROTOTYPE_CHECKOUT
 
-.PHONY: help check-aws check-release bootstrap install-deps export-web build-web build-api infra-check plan deploy catalog-plan publish-catalog ticket-stock-plan publish-ticket-stock prototype-catalog-plan publish-prototype-catalog backfill-prototype-purchases staging-plan deploy-staging staging-seed build-staging-web staging-serve purchase-demo netopia-sandbox-secret
+.PHONY: help check-aws check-release bootstrap install-deps export-web build-web build-api infra-check plan deploy catalog-plan publish-catalog ticket-stock-plan publish-ticket-stock prototype-catalog-plan publish-prototype-catalog backfill-prototype-purchases backfill-ticket-credentials staging-plan deploy-staging staging-seed build-staging-web staging-serve purchase-demo netopia-sandbox-secret
 help:
 	@printf '%s\n' 'make infra-check   Check Terraform formatting and modules locally' \
 	  'make bootstrap     Create or update the protected Terraform state backend' \
@@ -26,6 +26,7 @@ help:
 	  'make prototype-catalog-plan                 Preview changes to the public prototype catalogue' \
 	  'make publish-prototype-catalog              Publish the official tariffs to the prototype' \
 	  'make backfill-prototype-purchases            Index issued prototype purchases for verified accounts' \
+	  'make backfill-ticket-credentials             Index already issued QR codes for gate scans' \
 	  'CATALOG_KIND=priced                          Include EPS offers with their stock'
 
 check-aws:
@@ -93,6 +94,9 @@ publish-prototype-catalog: check-release install-deps
 
 backfill-prototype-purchases: check-release install-deps
 	@infra/scripts/production.sh backfill-prototype-purchases "$(INFRA_BUILD)"
+
+backfill-ticket-credentials: check-release install-deps
+	@infra/scripts/production.sh backfill-ticket-credentials "$(INFRA_BUILD)"
 
 staging-plan: check-aws build-api
 	@infra/scripts/production.sh staging-plan "$(INFRA_BUILD)"

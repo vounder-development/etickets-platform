@@ -99,6 +99,20 @@ Catalogul afișează disponibilitatea citită pentru versiunea publicată. Dacă
 
 În catalogul public, pagina „Găsește comanda” oferă recuperarea prin referință și e-mail. Dintr-o comandă emisă, cumpărătorul poate trimite sau revoca invitația unui participant. Mesajele de confirmare, recuperare și invitație sunt trimise de SES din `bilete@vounder.dev`. Linkurile se folosesc o singură dată. Participantul deschide doar biletul repartizat, iar dacă acceptă din contul cu adresa verificată corespunzătoare, biletul apare în „Biletele mele”.
 
+## Validarea biletelor la poartă
+
+Conturile Cognito verificate primesc acces pe eveniment prin variabila Terraform `gate_operator_events`. Păstrează asignările într-un fișier local `infra/environments/prod/gate.auto.tfvars`, cu `customerId` din `GET /v1/me` și ID-urile evenimentelor, apoi rulează `make deploy`.
+
+```hcl
+gate_operator_events = {
+  "id-cont-operator" = ["id-eveniment"]
+}
+```
+
+Integrarea scannerului apelează `POST /v1/admin/events/{eventId}/scans` same-origin, cu sesiunea operatorului, CSRF de la `GET /v1/checkout/session`, `Idempotency-Key` și corpul `{credential, scanId}`. O singură scanare admite biletul. Reîncercarea trimite același `scanId` și aceeași cheie, iar o scanare nouă vede starea deja înregistrată. Pagina biletului deschis se actualizează la „Intrat”, cu ora scanării.
+
+După primul deploy al funcției, `make backfill-ticket-credentials` înregistrează codurile deja emise. Codurile emise sau regenerate după deploy sunt indexate în tranzacția biletului.
+
 ## Rezervări și comenzi de test în staging
 
 Mediul AWS de integrare are stare Terraform și tabele separate. Funcția de staging se invocă prin IAM. Proxy-ul de pe `localhost` servește același frontend și folosește sesiunea SSO `vounder-prod`, fără credențiale AWS în browser.

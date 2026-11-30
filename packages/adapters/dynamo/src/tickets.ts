@@ -3,6 +3,7 @@ import type { TicketMutationStore } from '@eps/core/fulfillment/application/pers
 import { catalogClient } from './catalog-read.ts';
 import { prototypeTicketKey } from './orders.ts';
 import { commitReservationWrite } from './reservations.ts';
+import { rotateTicketCredential } from './ticket-credentials.ts';
 
 const receiptKey = ({ ticketId, receiptId }: { ticketId: string; receiptId: string }) =>
   ({ ...prototypeTicketKey(ticketId), sk: `ACTION#${receiptId}` });
@@ -15,7 +16,7 @@ export function createDynamoTicketMutationStore({ commerceTableName: TableName, 
       const { Item } = await client.send(new GetCommand({ TableName, Key: receiptKey(key), ConsistentRead: true }));
       if (Item?.kind === 'TICKET_ACTION' && typeof Item.fingerprint === 'string') return Item.fingerprint;
     },
-    update({ key, current, updated, fingerprint, now, action, actorHash }) {
+    async update({ key, current, updated, fingerprint, now, action, actorHash }) {
       return commitReservationWrite(client, [{
         Update: {
           TableName, Key: prototypeTicketKey(key.ticketId),
@@ -30,7 +31,7 @@ export function createDynamoTicketMutationStore({ commerceTableName: TableName, 
             ticketVersion: updated.version, recordedAt: now, ttlAt: Math.ceil(now / 1000) + 7 * 86_400 },
           ConditionExpression: 'attribute_not_exists(pk)',
         },
-      }]);
+      }, ...await rotateTicketCredential(client, TableName, current, updated)]);
     },
   };
 }

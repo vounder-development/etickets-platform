@@ -7,13 +7,13 @@ import { catalogClient } from './catalog-read.ts';
 import { createDynamoOrderStore, prototypeBuyerOrder } from './orders.ts';
 import { accessMailWrite } from './purchase-access.ts';
 import { commitReservationWrite, holdKey, readReservationStock, sellHeldStock } from './reservations.ts';
+import { putTicketCredential, ticketKey } from './ticket-credentials.ts';
 
 type Write = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
 const absent = { ConditionExpression: 'attribute_not_exists(#pk)', ExpressionAttributeNames: { '#pk': 'pk' } };
 const paymentKey = (id: string): Key => ({ pk: `NETOPIA#${id}`, sk: 'CURRENT' });
 const observationKey = (id: string, observation: string): Key => ({ ...paymentKey(id), sk: `OBS#${observation}` });
 const refundKey = (id: string): Key => ({ ...paymentKey(id), sk: 'REFUND' });
-const ticketKey = (id: string): Key => ({ pk: `TICKET#${id}`, sk: 'CURRENT' });
 
 export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, client = catalogClient(), tenantId, retentionSeconds, notifyOnCapture }: {
   commerceTableName: string; client?: DynamoDBDocumentClient; tenantId?: string; retentionSeconds?: number; notifyOnCapture?: boolean;
@@ -66,7 +66,8 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
         id: `capture-${order.id}`, purpose: 'ORDER_ACCESS', resourceId: order.id, recipient: order.buyer.email,
         reference: order.reference, createdAt: now, expiresAt: now + 86_400_000, confirmation: true,
       })] : []),
-      ...tickets.map(ticket => ({ Put: { TableName, Item: { ...ticketKey(ticket.id), kind: 'SANDBOX_TICKET', ticket, ...expires }, ...absent } })),
+      ...tickets.flatMap(ticket => [{ Put: { TableName, Item: { ...ticketKey(ticket.id), kind: 'SANDBOX_TICKET', ticket, ...expires }, ...absent } },
+        putTicketCredential(TableName, ticket, expires.ttlAt)]),
     ];
   }
 

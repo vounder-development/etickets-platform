@@ -9,6 +9,7 @@ import type { Key } from './catalog-items.ts';
 import { guestKey } from './guest-sessions.ts';
 import { orderKey, prototypeTicketKey } from './orders.ts';
 import { commitReservationWrite } from './reservations.ts';
+import { rotateTicketCredential } from './ticket-credentials.ts';
 
 type Write = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
 const current = (pk: string): Key => ({ pk, sk: 'CURRENT' });
@@ -91,7 +92,7 @@ export function createDynamoPurchaseAccess({ commerceTableName: TableName, accou
       return commit([{ Update: ticketUpdate(change) },
         ...(mail ? [throttleWrite(TableName, 'INVITE#' + change.current.id, mail.createdAt), accessMailWrite(TableName, mail)] : [])]);
     },
-    redeem({ now, proofHash, rotation, grants, change, ticketGuard, attach }) {
+    async redeem({ now, proofHash, rotation, grants, change, ticketGuard, attach }) {
       if (!accountsTableName) throw new Error('An accounts table is required to rotate guest access');
       const { previousHash, nextHash, sessionId, expiresAt } = rotation;
       return commit([
@@ -100,7 +101,7 @@ export function createDynamoPurchaseAccess({ commerceTableName: TableName, accou
           ConditionExpression: 'attribute_exists(pk) AND attribute_not_exists(consumedAt) AND #proof.expiresAt > :now',
           ExpressionAttributeNames: { '#proof': 'proof' }, ExpressionAttributeValues: { ':now': now },
         } }] : []),
-        ...(change ? [{ Update: ticketUpdate(change) }] : []),
+        ...(change ? [{ Update: ticketUpdate(change) }, ...await rotateTicketCredential(client, TableName, change.current, change.next)] : []),
         ...(ticketGuard ? [{ ConditionCheck: { TableName, Key: prototypeTicketKey(ticketGuard.id),
           ConditionExpression: '#ticket = :current', ExpressionAttributeNames: { '#ticket': 'ticket' },
           ExpressionAttributeValues: { ':current': ticketGuard } } }] : []),

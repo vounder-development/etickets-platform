@@ -3,7 +3,7 @@ locals {
   sandbox_payment_keys = local.netopia_sandbox_enabled ? ["NETOPIA#*", "TICKET#*"] : []
   writes = {
     ConditionCheckItem = ["HOLD#*"]
-    PutItem            = concat(["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*", "ORDER#*", "ORDER_RECEIPT#*"], local.sandbox_payment_keys)
+    PutItem            = concat(["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*", "ORDER#*", "ORDER_RECEIPT#*"], local.sandbox_payment_keys, local.netopia_sandbox_enabled ? ["TICKET_CREDENTIAL#*"] : [])
     UpdateItem         = ["PERMIT#*", "HOLD#*", "INVENTORY#*"]
   }
   queries = {

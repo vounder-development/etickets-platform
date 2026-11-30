@@ -210,10 +210,10 @@ case "$command" in
     actor=$(aws_call sts get-caller-identity --query Arn --output text)
     node apps/api/scripts/publish-prototype-catalog.ts "$mode" "$table" "$inventory_table" "$actor"
     ;;
-  backfill-prototype-purchases)
+  backfill-prototype-purchases|backfill-ticket-credentials)
     init_environment_backend "$prod_dir"
     table=$(terraform -chdir="$prod_dir" output -raw prototype_commerce_table_name)
-    node apps/api/scripts/backfill-prototype-purchases.ts "$table"
+    node "apps/api/scripts/$command.ts" "$table"
     ;;
   ticket-stock-plan|publish-ticket-stock)
     init_environment_backend "$prod_dir"

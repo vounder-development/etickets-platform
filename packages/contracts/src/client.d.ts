@@ -1731,6 +1731,8 @@ export interface operations {
                         invitationClaimed?: true;
                         inviteAllowed?: boolean;
                         qrImage?: string;
+                        /** Format: date-time */
+                        scannedAt?: string;
                         invitationAttendee?: {
                             firstName: string;
                             lastName: string;
@@ -1955,6 +1957,8 @@ export interface operations {
                         invitationClaimed?: true;
                         inviteAllowed?: boolean;
                         qrImage?: string;
+                        /** Format: date-time */
+                        scannedAt?: string;
                         invitationAttendee?: {
                             firstName: string;
                             lastName: string;
@@ -1991,7 +1995,9 @@ export interface operations {
     };
     ticket: {
         parameters: {
-            query?: never;
+            query?: {
+                view?: "status";
+            };
             header?: never;
             path: {
                 ticketId: string;
@@ -2030,6 +2036,8 @@ export interface operations {
                         invitationClaimed?: true;
                         inviteAllowed?: boolean;
                         qrImage?: string;
+                        /** Format: date-time */
+                        scannedAt?: string;
                         invitationAttendee?: {
                             firstName: string;
                             lastName: string;
@@ -2121,6 +2129,8 @@ export interface operations {
                         invitationClaimed?: true;
                         inviteAllowed?: boolean;
                         qrImage?: string;
+                        /** Format: date-time */
+                        scannedAt?: string;
                         invitationAttendee?: {
                             firstName: string;
                             lastName: string;
@@ -2449,6 +2459,8 @@ export interface operations {
                         invitationClaimed?: true;
                         inviteAllowed?: boolean;
                         qrImage?: string;
+                        /** Format: date-time */
+                        scannedAt?: string;
                         invitationAttendee?: {
                             firstName: string;
                             lastName: string;
@@ -2916,7 +2928,10 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
+                        ticketId: string;
+                        accepted: boolean;
+                        /** @enum {string} */
+                        status: "CHECKED_IN" | "VOID" | "ACTION_REQUIRED";
                     };
                 };
             };

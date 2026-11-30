@@ -4,7 +4,7 @@ import { netopiaCallback, type SandboxCallbackEvent } from '../../apps/api/src/n
 import { prototypeHandler } from '../../apps/api/src/prototype-lambda.ts';
 import { hash, randomProof } from '../../apps/api/src/session-proof.ts';
 import type { GuestSession } from '../../packages/adapters/dynamo/src/guest-sessions.ts';
-import { notFound, type Actor } from '../../packages/core/src/commerce/domain/ticketing.ts';
+import { notFound, TicketingError, type Actor } from '../../packages/core/src/commerce/domain/ticketing.ts';
 import { createPersistentTicketActions } from '../../packages/core/src/fulfillment/application/persistent-tickets.ts';
 import { ticketProgress, ticketView, type Ticket } from '../../packages/core/src/fulfillment/domain/ticket.ts';
 
@@ -79,6 +79,14 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   });
   const handler = prototypeHandler({
     origin, clock: () => now, callback, ticketActions,
+    async gateScan(operator, eventId, received, key) {
+      if (operator !== 'other-account') throw new TicketingError(403, 'FORBIDDEN', 'Contul nu este operator.');
+      assert.equal(eventId, ticket.eventId);
+      assert.deepEqual(received, { credential: currentTicket.credential, scanId: 'entrance' });
+      assert.equal(key, 'fixture-scan');
+      currentTicket = { ...currentTicket, scannedAt: now, version: currentTicket.version + 1 };
+      return { ticketId: ticket.id, status: 'CHECKED_IN', accepted: true };
+    },
     account: {
       async readSession(proof) {
         if (![hash(buyerProof), hash(otherProof)].includes(proof)) return undefined;
@@ -146,9 +154,9 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
     },
     expiry: { async expireDue() { return { examined: 0, released: 0 }; } },
   });
-  const call = async (method: string, path: string, headers: Record<string, string> = {}, data?: unknown) => {
+  const call = async (method: string, path: string, headers: Record<string, string> = {}, data?: unknown, rawQueryString?: string) => {
     const result = await handler({ version: '2.0', routeKey: '$default', rawPath: path, requestContext: { http: { method } }, headers,
-      ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
+      rawQueryString, ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
     assert.ok('statusCode' in result);
     return result;
   };
@@ -206,6 +214,9 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   const details = JSON.parse((await call('GET', ticketPath, browser)).body);
   assert.match(details.qrImage, /^data:image\/png;base64,/u);
   assert.equal(details.qrCredential, undefined);
+  const statusOnly = await call('GET', ticketPath, browser, undefined, 'view=status');
+  assert.equal(JSON.parse(statusOnly.body).admissionStatus, 'READY');
+  assert.equal(JSON.parse(statusOnly.body).qrImage, undefined);
   const pdf = await call('GET', ticketPath + '/document', browser);
   assert.equal(pdf.statusCode, 200);
   assert.equal(new Headers(pdf.headers).get('Content-Type'), 'application/pdf');
@@ -236,4 +247,16 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   assert.deepEqual(JSON.parse(assigned.body).attendee, { firstName: 'Ana', lastName: 'Popescu' });
   assert.equal(JSON.parse(assigned.body).qrCredential, undefined);
   assert.notEqual(JSON.parse((await call('GET', ticketPath, browser)).body).qrImage, details.qrImage);
+  const scanPath = '/v1/admin/events/' + ticket.eventId + '/scans';
+  const scan = { credential: currentTicket.credential, scanId: 'entrance' };
+  const scanner = { ...accountMutation, cookie: `${stranger.cookie}; ${otherAccount.cookie}`, 'idempotency-key': 'fixture-scan' };
+  assert.equal((await call('POST', scanPath, browser, scan)).statusCode, 403);
+  assert.equal((await call('POST', scanPath, accountMutation, scan)).statusCode, 403);
+  assert.equal((await call('POST', scanPath, { ...scanner, 'x-csrf-token': 'wrong' }, scan)).statusCode, 403);
+  assert.equal((await call('POST', scanPath, scanner, { ...scan, credential: 'invalid' })).statusCode, 400);
+  assert.deepEqual(JSON.parse((await call('POST', scanPath, scanner, scan)).body), { ticketId: ticket.id, status: 'CHECKED_IN', accepted: true });
+  const scanned = JSON.parse((await call('GET', ticketPath, browser)).body);
+  assert.equal(scanned.scannedAt, new Date(now).toISOString());
+  assert.equal(scanned.qrImage, undefined);
+  assert.equal((await call('GET', ticketPath + '/document', browser)).statusCode, 409);
 });

@@ -192,7 +192,7 @@ export function createApi(platform: LocalPlatform, origin: string) {
         case 'orderTickets': result = ticketing.getOrderTickets(actor(), params.orderId); break;
         case 'ticket': {
           const { qrCredential, ...ticket } = ticketing.getTicket(actor(), params.ticketId);
-          result = qrCredential ? { ...ticket, qrImage: await ticketQR(qrCredential) } : ticket;
+          result = qrCredential && getQuery<'ticket'>().view !== 'status' ? { ...ticket, qrImage: await ticketQR(qrCredential) } : ticket;
           break;
         }
         case 'assign': result = ticketing.assignAttendee(actor(), params.ticketId, input<'assign'>(), idempotency); break;
