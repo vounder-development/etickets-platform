@@ -205,8 +205,9 @@ function localTime(day: number, time: string) {
 
 const schedule = timetable.split('\n\n').flatMap(block => {
   const [header, ...sets] = block.split('\n');
-  const day = Number(header.slice(0, 2));
-  const stage = header.slice(3);
+  const separator = header.indexOf(' ');
+  const day = Number(header.slice(0, separator));
+  const stage = header.slice(separator + 1);
   return sets.map(set => {
     const artist = set.slice(12);
     return { artist, stage, startsAt: localTime(day, set.slice(0, 5)), endsAt: localTime(day, set.slice(6, 11)),
