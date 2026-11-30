@@ -40,6 +40,10 @@ export type Invitation = Readonly<{
 
 export type ScanResult = Readonly<{ ticketId: string; status: 'CHECKED_IN' | 'VOID' | 'ACTION_REQUIRED'; accepted: boolean }>;
 
+export function isAttendeeEditable(ticket: Ticket) {
+  return !ticket.voided && ticket.scannedAt === undefined && !ticket.checkedInOnline;
+}
+
 export function ticketProgress(ticket: Ticket) {
   const assignmentStatus = ticket.attendee ? 'ASSIGNED' : ticket.invitationId ? 'INVITED' : 'PENDING';
   const onlineCheckIn = !ticket.policy.onlineCheckInRequired ? 'NOT_REQUIRED'
@@ -63,11 +67,19 @@ export function ticketProgress(ticket: Ticket) {
   } as const;
 }
 
-export function ticketView(ticket: Ticket) {
-  const progress = ticketProgress(ticket);
+export function ticketSummary(ticket: Ticket) {
   return {
-    ...progress,
+    ...ticketProgress(ticket),
+    attendeeEditable: isAttendeeEditable(ticket),
+    ...(ticket.policy.requiredFields?.length ? { requiredAttendeeFields: ticket.policy.requiredFields } : {}),
     ...(ticket.attendee ? { attendee: ticket.attendee } : {}),
-    ...(progress.admissionStatus === 'READY' ? { qrCredential: ticket.credential } : {}),
+  };
+}
+
+export function ticketView(ticket: Ticket) {
+  const summary = ticketSummary(ticket);
+  return {
+    ...summary,
+    ...(summary.admissionStatus === 'READY' ? { qrCredential: ticket.credential } : {}),
   };
 }

@@ -18,7 +18,7 @@ locals {
   prototype_writes = {
     ConditionCheckItem = ["HOLD#*"]
     PutItem            = concat(["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*", "BUYER#*"], local.prototype_order_keys)
-    UpdateItem         = ["PERMIT#*", "HOLD#*", "INVENTORY#*"]
+    UpdateItem         = ["PERMIT#*", "HOLD#*", "INVENTORY#*", "TICKET#*"]
   }
   prototype_indexes = {
     (module.prototype_persistence.waiting_index_name)  = ["WAIT#*"]

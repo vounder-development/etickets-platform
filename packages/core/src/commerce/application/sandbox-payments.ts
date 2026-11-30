@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { ticketProgress, ticketView, type Ticket } from '../../fulfillment/domain/ticket.ts';
+import { ticketSummary, ticketView, type Ticket } from '../../fulfillment/domain/ticket.ts';
 import type { Buyer, Reservation } from '../domain/models.ts';
 import { conflict, invalid, notFound, type Actor } from '../domain/ticketing.ts';
 import type { createPersistentOrders, PersistentOrder, StartOrderInput } from './persistent-orders.ts';
@@ -137,7 +137,7 @@ export function createSandboxPayments({ orders, store, gateway, clock, id, redir
           if (current.reservationCutoff > clock()) {
             const tickets: Ticket[] = Array.from({ length: quantity }, (_, index) => ({
               id: id(), index, orderId: order.id, eventId: order.eventId, eventTitle: order.eventTitle, accessType: order.accessType,
-              policy: { assignmentRequired: false, onlineCheckInRequired: false }, version: 1, holderVersion: 1,
+              policy: reservation.policy, version: 1, holderVersion: 1,
               checkedInOnline: false, voided: false, credential: `EPS-SANDBOX-${randomBytes(32).toString('base64url')}`,
             }));
             settlement = { order, reservation, stock, tickets };
@@ -222,19 +222,24 @@ export function createSandboxPayments({ orders, store, gateway, clock, id, redir
     return Promise.all((payment.ticketIds ?? []).map(async ticketId => {
       const ticket = await store.readTicket(ticketId);
       if (!ticket || ticket.orderId !== orderId) throw new Error('Sandbox ticket correlation failed');
-      return { ...ticketProgress(ticket), orderId };
+      return { ...ticketSummary(ticket), orderId };
     }));
   }
 
-  async function getTicket(actor: Actor, ticketId: string) {
+  async function ownedTicket(actor: Actor, ticketId: string) {
     if (!idPattern.test(ticketId)) throw notFound();
     const ticket = await store.readTicket(ticketId);
     if (!ticket) throw notFound();
     const order = await ownedOrder(actor, ticket.orderId);
     const payment = await store.readPayment(order.attemptId);
     if (payment?.state !== 'CAPTURED' || !payment.ticketIds?.includes(ticketId)) throw notFound();
-    return { ...ticketView(ticket), orderId: order.id };
+    return ticket;
   }
 
-  return { startOrder, getOrder, observe, getOrderTickets, getTicket };
+  async function getTicket(actor: Actor, ticketId: string) {
+    const ticket = await ownedTicket(actor, ticketId);
+    return { ...ticketView(ticket), orderId: ticket.orderId };
+  }
+
+  return { startOrder, getOrder, observe, getOrderTickets, getTicket, ownedTicket };
 }

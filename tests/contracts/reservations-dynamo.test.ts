@@ -9,12 +9,14 @@ import { inventoryKey } from '../../packages/adapters/dynamo/src/inventory.ts';
 import { createDynamoOrderStore, listPrototypeBuyerOrderIds, orderKey, paymentAttemptKey, prototypeTicketKey } from '../../packages/adapters/dynamo/src/orders.ts';
 import { createDynamoReservationStore, holdKey, permitKey } from '../../packages/adapters/dynamo/src/reservations.ts';
 import { createDynamoSandboxPaymentStore } from '../../packages/adapters/dynamo/src/sandbox-payments.ts';
+import { createDynamoTicketMutationStore } from '../../packages/adapters/dynamo/src/tickets.ts';
 import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
 import type { EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
 import { createHoldExpiry, createPersistentReservations } from '../../packages/core/src/commerce/application/persistent-reservations.ts';
 import { createPersistentOrders } from '../../packages/core/src/commerce/application/persistent-orders.ts';
 import { createSandboxPayments, type SandboxGateway } from '../../packages/core/src/commerce/application/sandbox-payments.ts';
 import { createPersistentAdmission } from '../../packages/core/src/admission/application/persistent-admission.ts';
+import { createPersistentTicketActions } from '../../packages/core/src/fulfillment/application/persistent-tickets.ts';
 
 const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
 const indexName = 'hold-due';
@@ -512,7 +514,8 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
   });
 
   await t.test('prototype checkout atomically sells a hold once and issues session-private tickets', async () => {
-    const event = { ...fixture('prototype-capture', [3, 1]), tenantId: prototypeTenantId };
+    const event = { ...fixture('prototype-capture', [3, 1]), tenantId: prototypeTenantId,
+      policy: { assignmentRequired: false, onlineCheckInRequired: false } };
     await publish(event);
     const actor = { sessionId: 'prototype-capture-session', customerId: 'ignored-customer' };
     await grant(event, actor.sessionId);
@@ -613,7 +616,8 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
   const fakePaymentUrl = 'https://secure-sandbox.netopia-payments.com/ui/card?fixture=abc';
 
   await t.test('sandbox persists one outbound attempt, reconciles once and issues one set of private tickets', async () => {
-    const event = { ...fixture('sandbox-capture', [3, 0]), tenantId: prototypeTenantId, saleState: 'OPEN' as const };
+    const event = { ...fixture('sandbox-capture', [3, 0]), tenantId: prototypeTenantId, saleState: 'OPEN' as const,
+      policy: { assignmentRequired: true, onlineCheckInRequired: true, requiredFields: ['participant_country'] } };
     await publish(event);
     const actor = { sessionId: 'sandbox-buyer' };
     await grant(event, actor.sessionId);
@@ -680,10 +684,38 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal(tickets.length, 2);
     for (const ticket of tickets) {
       assert.equal('qrCredential' in ticket, false);
-      assert.match((await service.getTicket(actor, ticket.ticketId)).qrCredential ?? '', /^EPS-SANDBOX-/u);
+      assert.equal((await service.getTicket(actor, ticket.ticketId)).qrCredential, undefined);
       assert.equal((await service.getTicket(matchingAccount, ticket.ticketId)).ticketId, ticket.ticketId);
       await assert.rejects(service.getTicket({ sessionId: 'different-sandbox-buyer' }, ticket.ticketId), { code: 'NOT_FOUND' });
     }
+    const ticketId = tickets[0].ticketId;
+    const previous = await service.ownedTicket(actor, ticketId);
+    const actions = createPersistentTicketActions(createDynamoTicketMutationStore({ commerceTableName, client }),
+      { clock, ownedTicket: service.ownedTicket });
+    const attendee = { firstName: ' Ana ', lastName: 'Popescu', version: previous.version,
+      requiredFields: { participant_country: ' România ', unrequested: 'omit' } };
+    await assert.rejects(actions.assignAttendee({ sessionId: 'someone-else' }, ticketId, attendee, 'foreign-attendee'), { code: 'NOT_FOUND' });
+    await assert.rejects(actions.assignAttendee(actor, ticketId, { ...attendee, requiredFields: {} }, 'missing-field'), { code: 'INVALID_INPUT' });
+    await assert.rejects(actions.checkIn(actor, ticketId, { version: previous.version }, 'too-early'), { code: 'CHECK_IN_UNAVAILABLE' });
+    const [assigned, replay] = await Promise.all([
+      actions.assignAttendee(matchingAccount, ticketId, attendee, 'attendee-edit'),
+      actions.assignAttendee(matchingAccount, ticketId, attendee, 'attendee-edit'),
+    ]);
+    assert.deepEqual(assigned, replay);
+    assert.deepEqual(assigned.attendee, { firstName: 'Ana', lastName: 'Popescu', requiredFields: { participant_country: 'România' } });
+    assert.equal(assigned.nextAction, 'CHECK_IN');
+    assert.equal(assigned.version, previous.version + 1);
+    assert.notEqual((await service.ownedTicket(actor, ticketId)).credential, previous.credential);
+    await assert.rejects(actions.assignAttendee(matchingAccount, ticketId, { ...attendee, firstName: 'Maria' }, 'attendee-edit'),
+      { code: 'IDEMPOTENCY_CONFLICT' });
+    await assert.rejects(actions.assignAttendee(actor, ticketId, attendee, 'stale-attendee'), { code: 'TICKET_CHANGED' });
+    const checkedIn = await actions.checkIn(actor, ticketId, { version: assigned.version }, 'complete-check-in');
+    assert.equal(checkedIn.admissionStatus, 'READY');
+    assert.equal(checkedIn.attendeeEditable, false);
+    assert.match((await service.getTicket(actor, ticketId)).qrCredential ?? '', /^EPS-/u);
+    assert.equal((await service.getOrderTickets(actor, ready.orderId))[1].assignmentStatus, 'PENDING');
+    await assert.rejects(actions.assignAttendee(actor, ticketId, { ...attendee, version: checkedIn.version }, 'locked-attendee'),
+      { code: 'TICKET_LOCKED' });
     await assertStock(event, 0, 1, 0, 2);
     assert.equal((await read(holdKey(held.reservationId))).reservation.state, 'SOLD');
     assert.deepEqual(await service.startOrder(actor, { ...input, buyer: { ...fakeBuyer, phone: '+40700000000' } }, 'sandbox-start'), issued);

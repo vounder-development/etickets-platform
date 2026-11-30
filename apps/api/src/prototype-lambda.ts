@@ -5,6 +5,7 @@ import { createPersistentOrders } from '@eps/core/commerce/application/persisten
 import type { createSandboxPayments } from '@eps/core/commerce/application/sandbox-payments';
 import { createHoldExpiry, createPersistentReservations } from '@eps/core/commerce/application/persistent-reservations';
 import { TicketingError, invalid, type Actor } from '@eps/core/commerce/domain/ticketing';
+import { createPersistentTicketActions } from '@eps/core/fulfillment/application/persistent-tickets';
 import { createDynamoAccountStore, type AccountStore } from '@eps/dynamo/accounts';
 import { createDynamoAdmissionStore } from '@eps/dynamo/admission';
 import { createDynamoCatalogReader } from '@eps/dynamo/catalog-reader';
@@ -13,6 +14,7 @@ import { createDynamoHoldExpiryStore } from '@eps/dynamo/hold-expiry';
 import { createDynamoInventoryReader } from '@eps/dynamo/inventory';
 import { createDynamoOrderStore, listPrototypeBuyerOrderIds } from '@eps/dynamo/orders';
 import { createDynamoReservationStore } from '@eps/dynamo/reservations';
+import { createDynamoTicketMutationStore } from '@eps/dynamo/tickets';
 import { createProductionCatalog } from '../../../packages/bootstrap/src/aws-catalog.ts';
 import { purchaseDemoTenantId } from '../../../packages/bootstrap/src/purchase-demo-catalog.ts';
 import { ticketPDF, ticketQR } from './documents.ts';
@@ -38,7 +40,18 @@ const queuePath = /^\/v1\/events\/([A-Za-z0-9_-]{1,128})\/queue$/u;
 const reservationPath = /^\/v1\/reservations\/([A-Za-z0-9_-]{1,128})$/u;
 const orderPath = /^\/v1\/orders\/([A-Za-z0-9_-]{1,128})(\/tickets)?$/u;
 const ticketPath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})(\/document)?$/u;
+const ticketActionPath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})\/(attendee|check-in)$/u;
 const csrf = (credential: string) => hash(`eps/prototype/csrf/v1:${credential}`);
+
+async function readPurchase<Sandbox, Legacy>(readSandbox: () => Promise<Sandbox> | undefined, readLegacy: () => Promise<Legacy>) {
+  try {
+    const current = readSandbox();
+    if (current) return await current;
+  } catch (error) {
+    if (!(error instanceof TicketingError) || error.code !== 'NOT_FOUND') throw error;
+  }
+  return readLegacy();
+}
 
 async function parseBody(request: Request) {
   if (request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
@@ -50,13 +63,14 @@ async function parseBody(request: Request) {
   catch { throw invalid('Cererea trebuie să conțină JSON valid.'); }
 }
 
-export function prototypeHandler({ origin, guestSessions, catalog, admission, reservations, orders, sandbox, callback, account, expiry, clock = Date.now }: {
+export function prototypeHandler({ origin, guestSessions, catalog, admission, reservations, orders, sandbox, callback, account, ticketActions, expiry, clock = Date.now }: {
   origin: string;
   guestSessions: GuestSessions;
   catalog: PublicCatalog;
   admission: Pick<ReturnType<typeof createPersistentAdmission>, 'joinQueue' | 'getQueue'>;
   reservations: ReturnType<typeof createPersistentReservations>;
-  orders: ReturnType<typeof createPersistentOrders>;
+  orders: Pick<ReturnType<typeof createPersistentOrders>, 'startOrder' | 'getOrder' | 'getOrderTickets' | 'getTicket'>;
+  ticketActions?: ReturnType<typeof createPersistentTicketActions>;
   sandbox?: Pick<ReturnType<typeof createSandboxPayments>, 'startOrder' | 'getOrder' | 'getOrderTickets' | 'getTicket'>;
   callback?: ReturnType<typeof netopiaCallback>;
   account?: Pick<AccountStore, 'readSession'> & { listOrderIds(email: string): Promise<string[]> };
@@ -67,17 +81,6 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
   if (site.origin !== origin || site.protocol !== 'https:') throw new Error('Prototype checkout requires an HTTPS origin');
   const sandboxMode = { checkoutMode: 'NETOPIA_SANDBOX' as const };
   const reservationMode = sandbox ? sandboxMode : {};
-
-  async function readPurchase<Sandbox, Legacy>(readSandbox: () => Promise<Sandbox> | undefined, readLegacy: () => Promise<Legacy>) {
-    try {
-      const current = readSandbox();
-      if (current) return await current;
-    } catch (error) {
-      // Existing simulated orders and tickets keep their original ownership checks.
-      if (!(error instanceof TicketingError) || error.code !== 'NOT_FOUND') throw error;
-    }
-    return readLegacy();
-  }
 
   function getPurchase(actor: Actor, orderId: string, tickets: boolean) {
     if (tickets) return readPurchase(() => sandbox?.getOrderTickets(actor, orderId), () => orders.getOrderTickets(actor, orderId));
@@ -111,10 +114,13 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       const reservationId = get || method === 'PATCH' ? reservationPath.exec(path)?.[1] : undefined;
       const order = get ? orderPath.exec(path) : null;
       const ticket = get ? ticketPath.exec(path) : null;
+      const action = ticketActions && (post || method === 'PATCH') ? ticketActionPath.exec(path) : null;
       const accountList = account && get && (path === '/v1/me/orders' || path === '/v1/me/tickets');
       const reserve = post && path === '/v1/reservations';
       const startOrder = post && path === '/v1/orders';
-      if (!sessionPath && !eventId && !reservationId && !order && !ticket && !reserve && !startOrder && !accountList) return missingResource(correlationId);
+      if (!sessionPath && !eventId && !reservationId && !order && !ticket && !action && !reserve && !startOrder && !accountList) {
+        return missingResource(correlationId);
+      }
       if (requestHeaders.get('Sec-Fetch-Site') === 'cross-site') throw new TicketingError(403, 'FORBIDDEN', 'Acțiunea nu este permisă.');
       const suppliedCookies = event.cookies?.join('; ') ?? requestHeaders.get('Cookie') ?? '';
       let credential = cookieProof(suppliedCookies, sessionCookie);
@@ -128,7 +134,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
         }
         return json({ csrfToken: csrf(credential) });
       }
-      const accountProof = account && (accountList || order || ticket) ? cookieProof(suppliedCookies, accountCookie) : undefined;
+      const accountProof = account && (accountList || order || ticket || action) ? cookieProof(suppliedCookies, accountCookie) : undefined;
       const accountSession = accountProof ? await account?.readSession(hash(accountProof), clock()) : undefined;
       const accountActor = accountSession && {
         sessionId: accountSession.sessionId, customerId: accountSession.customerId, verifiedEmail: accountSession.email,
@@ -171,6 +177,20 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       const key = requestHeaders.get('Idempotency-Key') ?? '';
       if (!/^[A-Za-z0-9_.:-]{8,128}$/u.test(key)) throw invalid('Cheia de idempotență lipsește sau este invalidă.');
       const payload = await parseBody(request);
+      if (action && ticketActions) {
+        const [, ticketId, operation] = action;
+        if (method === 'PATCH' && operation === 'attendee') {
+          const input = routes.assign.body.safeParse(payload);
+          if (!input.success) throw invalid('Datele participantului sunt invalide.');
+          return json(await ticketActions.assignAttendee(actor, ticketId, input.data, key));
+        }
+        if (post && operation === 'check-in') {
+          const input = routes.checkIn.body.safeParse(payload);
+          if (!input.success) throw invalid('Datele de check-in sunt invalide.');
+          return json(await ticketActions.checkIn(actor, ticketId, input.data, key));
+        }
+        return missingResource(correlationId);
+      }
       if (eventId) {
         if (!routes.joinQueue.body.safeParse(payload).success) throw invalid('Datele cererii sunt invalide.');
         return json(await admission.joinQueue(actor.sessionId, eventId));
@@ -238,8 +258,10 @@ export function handler(event: Invocation) {
       browserOrigin: PROTOTYPE_ORIGIN, callbackOrigin: NETOPIA_SANDBOX_CALLBACK_ORIGIN,
       secretArn: NETOPIA_SANDBOX_SECRET_ARN, signingKeyParameter: NETOPIA_SANDBOX_IPN_KEY_PARAMETER,
       commerceTableName: COMMERCE_TABLE, tenantId: prototypeTenantId, retentionSeconds: sessionSeconds,
-    }) : {};
+    }) : undefined;
     const accountStore = createDynamoAccountStore({ tableName: CUSTOMER_ACCOUNTS_TABLE });
+    const orders = createPersistentOrders(createDynamoOrderStore({ ...tables, prototypeTenantId, retentionSeconds: sessionSeconds }),
+      { clock, id, prototypeTenantId });
     deployed = prototypeHandler({
       origin: PROTOTYPE_ORIGIN,
       ...payments,
@@ -250,8 +272,14 @@ export function handler(event: Invocation) {
       admission: createPersistentAdmission(createDynamoAdmissionStore({ ...tables, waitingIndexName: WAITING_INDEX }),
         { clock, id, allowRepeatOrders: true }),
       reservations: createPersistentReservations(createDynamoReservationStore(tables), { clock, id, holdMs: 600_000 }),
-      orders: createPersistentOrders(createDynamoOrderStore({ ...tables, prototypeTenantId, retentionSeconds: sessionSeconds }),
-        { clock, id, prototypeTenantId }),
+      orders,
+      ticketActions: createPersistentTicketActions(createDynamoTicketMutationStore(tables), {
+        clock,
+        ownedTicket: (actor, ticketId) => readPurchase(
+          () => payments?.sandbox.ownedTicket(actor, ticketId),
+          () => orders.ownedTicket(actor, ticketId),
+        ),
+      }),
       expiry: createHoldExpiry(createDynamoHoldExpiryStore({ tableName: COMMERCE_TABLE, indexName: HOLD_DUE_INDEX }), { clock }),
     });
   }

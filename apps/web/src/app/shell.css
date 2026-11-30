@@ -953,11 +953,17 @@ a.eps-programme-link {
   font-size: 14px;
 }
 
+.eps-order-ticket-list {
+  display: grid;
+  gap: 10px;
+}
+
 @media (max-width: 767px) {
   [data-eps-desktop-layout="order"] > .eps-frame {
     height: auto !important;
-    min-height: 1300px;
   }
+
+  [data-eps-desktop-layout="order"] .eps-order-ticket-list { display: contents; }
 }
 
 @media (min-width: 768px) {

@@ -611,6 +611,7 @@ export interface operations {
                             policy: {
                                 assignmentRequired: boolean;
                                 onlineCheckInRequired: boolean;
+                                requiredFields?: string[];
                             };
                             lineup: string[];
                             schedule: {
@@ -710,6 +711,7 @@ export interface operations {
                         policy: {
                             assignmentRequired: boolean;
                             onlineCheckInRequired: boolean;
+                            requiredFields?: string[];
                         };
                         lineup: string[];
                         schedule: {
@@ -1635,10 +1637,16 @@ export interface operations {
                         admissionStatus: "ACTION_REQUIRED" | "READY" | "CHECKED_IN" | "VOID";
                         nextAction: string;
                         invitationId?: string;
+                        invitationsAvailable?: boolean;
                         qrImage?: string;
+                        attendeeEditable?: boolean;
+                        requiredAttendeeFields?: string[];
                         attendee?: {
                             firstName: string;
                             lastName: string;
+                            requiredFields?: {
+                                [key: string]: string;
+                            };
                         };
                     }[];
                 };
@@ -1792,10 +1800,16 @@ export interface operations {
                         admissionStatus: "ACTION_REQUIRED" | "READY" | "CHECKED_IN" | "VOID";
                         nextAction: string;
                         invitationId?: string;
+                        invitationsAvailable?: boolean;
                         qrImage?: string;
+                        attendeeEditable?: boolean;
+                        requiredAttendeeFields?: string[];
                         attendee?: {
                             firstName: string;
                             lastName: string;
+                            requiredFields?: {
+                                [key: string]: string;
+                            };
                         };
                     }[];
                 };
@@ -1849,10 +1863,16 @@ export interface operations {
                         admissionStatus: "ACTION_REQUIRED" | "READY" | "CHECKED_IN" | "VOID";
                         nextAction: string;
                         invitationId?: string;
+                        invitationsAvailable?: boolean;
                         qrImage?: string;
+                        attendeeEditable?: boolean;
+                        requiredAttendeeFields?: string[];
                         attendee?: {
                             firstName: string;
                             lastName: string;
+                            requiredFields?: {
+                                [key: string]: string;
+                            };
                         };
                     };
                 };
@@ -1920,10 +1940,16 @@ export interface operations {
                         admissionStatus: "ACTION_REQUIRED" | "READY" | "CHECKED_IN" | "VOID";
                         nextAction: string;
                         invitationId?: string;
+                        invitationsAvailable?: boolean;
                         qrImage?: string;
+                        attendeeEditable?: boolean;
+                        requiredAttendeeFields?: string[];
                         attendee?: {
                             firstName: string;
                             lastName: string;
+                            requiredFields?: {
+                                [key: string]: string;
+                            };
                         };
                     };
                 };
@@ -2219,10 +2245,16 @@ export interface operations {
                         admissionStatus: "ACTION_REQUIRED" | "READY" | "CHECKED_IN" | "VOID";
                         nextAction: string;
                         invitationId?: string;
+                        invitationsAvailable?: boolean;
                         qrImage?: string;
+                        attendeeEditable?: boolean;
+                        requiredAttendeeFields?: string[];
                         attendee?: {
                             firstName: string;
                             lastName: string;
+                            requiredFields?: {
+                                [key: string]: string;
+                            };
                         };
                     };
                 };
@@ -2400,6 +2432,7 @@ export interface operations {
                     policy: {
                         assignmentRequired: boolean;
                         onlineCheckInRequired: boolean;
+                        requiredFields?: string[];
                     };
                     lineup: string[];
                     schedule: {
@@ -2504,6 +2537,7 @@ export interface operations {
                         policy: {
                             assignmentRequired: boolean;
                             onlineCheckInRequired: boolean;
+                            requiredFields?: string[];
                         };
                         lineup: string[];
                         schedule: {
@@ -2601,6 +2635,7 @@ export interface operations {
                         policy: {
                             assignmentRequired: boolean;
                             onlineCheckInRequired: boolean;
+                            requiredFields?: string[];
                         };
                         lineup: string[];
                         schedule: {

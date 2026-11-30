@@ -1,5 +1,5 @@
 import { Children, createElement as h } from "react";
-import { ApiError, clearFragment, mutate, request, resourceLink, session } from "./api";
+import { ApiError, clearFragment, idempotencyKey, mutate, request, resourceLink, session } from "./api";
 import { commerceApi } from "./api-client";
 import { eventDates, eventPlace } from "./catalog-view";
 import { eventPath, input, money, orderHref, orderPath, plainText, presentDate, report, segment, ticketHref, ticketPath, value } from "./view-data.mjs";
@@ -99,7 +99,7 @@ async function readOrder(board, id) {
     }
     const tickets = await commerceApi.orderTickets(id, signal);
     const selected = tickets.some((ticket) => ticket.ticketId === board.resources.editTicketId &&
-      !["VOID", "CHECKED_IN"].includes(ticket.admissionStatus) && ticket.onlineCheckIn !== "COMPLETED")
+      ticket.attendeeEditable && ticket.assignmentStatus !== "INVITED")
       ? board.resources.editTicketId : tickets.find((ticket) => ticket.assignmentStatus === "PENDING" && ticket.nextAction === "ASSIGN_ATTENDEE")?.ticketId;
     board.updateResources({ order, tickets, editTicketId: selected, error: undefined, block: false });
   } catch (error) {
@@ -111,6 +111,10 @@ async function readTicket(board, id) {
   const signal = board.abort.signal;
   try {
     const ticket = await commerceApi.ticket(id, signal);
+    if (board.props.route === "gate-ticket" && ticket.admissionStatus !== "READY") {
+      window.location.replace(ticketHref(id));
+      return;
+    }
     const event = await request(eventPath(ticket.eventId), signal).catch(() => undefined);
     board.updateResources({ ticket, event, error: undefined, block: false });
   } catch (error) {
@@ -118,20 +122,39 @@ async function readTicket(board, id) {
   }
 }
 
-async function saveAttendee(board, ticket, fields) {
-  if (board.resources.pending || fields.some((field) => !input(board, field)?.reportValidity())) return;
+function attendeeFields(ticket, prefix) {
+  return (ticket.requiredAttendeeFields ?? []).map((field, index) => {
+    const label = field.replace(/[_-]+/g, " ");
+    return { id: `${prefix}-${index}`, field, label: label.slice(0, 1).toLocaleUpperCase("ro-RO") + label.slice(1) };
+  });
+}
+
+function attendeeInput(id, label, initial, maxLength = 100) {
+  return h("label", { key: id, htmlFor: id, style: { display: "grid", gap: 6 } },
+    label, h("input", { id, required: true, maxLength, defaultValue: initial,
+      style: { minHeight: 44, minWidth: 0, color: "inherit", background: "#111217", border: "1px solid #3a3e4a", borderRadius: 10, paddingInline: 10 } }));
+}
+
+async function saveAttendee(board, ticket, fields, prefix) {
+  const extra = attendeeFields(ticket, prefix);
+  if (board.resources.pending || [...fields, ...extra.map(({ id }) => id)].some((field) => !input(board, field)?.reportValidity())) return;
   const [firstName, lastName] = fields.map((field) => value(board, field));
   if (!firstName || !lastName) return;
+  const requiredFields = Object.fromEntries(extra.map(({ field, id }) => [field, value(board, id)]));
   await ticketMutation(board, ticket, "/attendee", {
-    firstName, lastName, version: ticket.version,
+    firstName, lastName, version: ticket.version, ...(extra.length ? { requiredFields } : {}),
   }, "PATCH");
 }
 
 async function ticketMutation(board, ticket, suffix, payload, method = "POST") {
   if (board.resources.pending) return;
+  const signature = JSON.stringify([ticket.ticketId, suffix, method, payload]);
+  if (board.ticketAttempt?.signature !== signature) board.ticketAttempt = { signature, key: idempotencyKey() };
   board.updateResources({ pending: true, error: undefined });
   try {
-    const result = await mutate(`${ticketPath(ticket.ticketId)}${suffix}`, payload, { signal: board.abort.signal, method });
+    const result = await mutate(`${ticketPath(ticket.ticketId)}${suffix}`, payload, {
+      signal: board.abort.signal, method, key: board.ticketAttempt.key,
+    });
     if (board.props.route === "order") {
       const invitations = { ...board.resources.invitations };
       if (result.invitationId) invitations[ticket.ticketId] = result.invitationId;
@@ -331,17 +354,19 @@ export function ticketValues(board, values) {
     };
   }
   if (route === "order" && board.resources.tickets) {
+    const editing = activeTicket(board);
+    const invite = editing?.invitationsAvailable && board.state.mode === "invite";
     return {
-      ...values,
-      open: Boolean(activeTicket(board)), savedPerson: false, savedInvite: false,
+      ...values, isPersonB: !invite, isInviteB: Boolean(invite),
+      open: Boolean(editing), savedPerson: false, savedInvite: false,
+      showTear: values.showTear && editing?.invitationsAvailable,
       save: () => {
-        const ticket = activeTicket(board);
-        if (!ticket) return;
-        if (board.state.mode === "invite") {
+        if (!editing) return;
+        if (invite) {
           if (input(board, "p4e")?.reportValidity()) {
-            void ticketMutation(board, ticket, "/invitations", { email: value(board, "p4e"), version: ticket.version });
+            void ticketMutation(board, editing, "/invitations", { email: value(board, "p4e"), version: editing.version });
           }
-        } else void saveAttendee(board, ticket, ["p4f", "p4l"]);
+        } else void saveAttendee(board, editing, ["p4f", "p4l"], "order-attendee-field");
       },
       resend: async () => {
         try {
@@ -364,18 +389,20 @@ function summaryCards(board) {
     if (ticket.ticketId === editing?.ticketId) return null;
     const invitation = ticket.invitationId ?? invitations?.[ticket.ticketId];
     const invitePending = ticket.assignmentStatus === "INVITED";
-    const canEdit = ticket.admissionStatus === "ACTION_REQUIRED" && !invitePending;
+    const canEdit = ticket.attendeeEditable && !invitePending;
     const action = canEdit
       ? h("button", { type: "button", style: buttonStyle, disabled: pending, onClick: () => {
         board.updateResources({ editTicketId: ticket.ticketId });
-        board.setState({ mode: "person", saved: false, torn: false, drag: false, tx: 0 });
-      } }, ticket.assignmentStatus === "PENDING" ? "Asignează participantul" : "Schimbă titularul")
+        board.setState({ mode: "person", saved: false, torn: false, drag: false, tx: 0 }, () => input(board, "p4f")?.focus());
+      } }, ticket.assignmentStatus === "PENDING"
+        ? ticket.nextAction === "ASSIGN_ATTENDEE" ? "Asignează participantul" : "Adaugă participant"
+        : "Schimbă titularul")
       : null;
     const child = invitePending && invitation
       ? h("button", { type: "button", style: buttonStyle, disabled: pending, onClick: () => ticketMutation(board, ticket, `/invitations/${segment(invitation)}`, undefined, "DELETE") }, "Anulează invitația")
       : invitePending ? null : h("a", { href: ticketHref(ticket.ticketId), style: buttonStyle },
           ticket.admissionStatus === "READY" ? "Vezi codul QR" : ticket.onlineCheckIn === "REQUIRED" && ticket.assignmentStatus === "ASSIGNED" ? "Finalizează check-in-ul" : "Vezi biletul");
-    return h("article", { key: ticket.ticketId, style: cardStyle },
+    return h("article", { key: ticket.ticketId, style: { ...cardStyle, order: index + 1 } },
       h("div", { style: { display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13 } },
         h("span", { style: { color: "#8e97a4" } }, `Bilet ${index + 1} din ${tickets.length}`),
         h("strong", null, entryData(ticket))),
@@ -397,10 +424,10 @@ function ticketActions(board) {
     ["attendee-first-name", "Prenume", ticket.attendee?.firstName],
     ["attendee-last-name", "Nume", ticket.attendee?.lastName],
   ];
-  return h("form", { style: cardStyle, onSubmit: (event) => { event.preventDefault(); void saveAttendee(board, ticket, controls.map(([id]) => id)); } },
-    ...controls.map(([id, label, initial]) => h("label", { key: id, htmlFor: id, style: { display: "grid", gap: 6 } },
-      label, h("input", { id, required: true, maxLength: 100, defaultValue: initial,
-        style: { minHeight: 44, color: "inherit", background: "#111217", border: "1px solid #3a3e4a", borderRadius: 10, paddingInline: 10 } }))),
+  const prefix = "ticket-attendee-field";
+  return h("form", { style: cardStyle, onSubmit: (event) => { event.preventDefault(); void saveAttendee(board, ticket, controls.map(([id]) => id), prefix); } },
+    ...controls.map(([id, label, initial]) => attendeeInput(id, label, initial)),
+    ...attendeeFields(ticket, prefix).map(({ id, field, label }) => attendeeInput(id, label, ticket.attendee?.requiredFields?.[field], 250)),
     h("button", { type: "submit", disabled: pending, style: buttonStyle }, "Salvează participantul"),
   );
 }
@@ -498,9 +525,16 @@ export function ticketElement(board, tag, props, _scope, children) {
   }
   if (route === "order" && order && tickets) {
     const editing = activeTicket(board);
+    const editingPerson = editing && !(editing.invitationsAvailable && board.state.mode === "invite");
+    if (props["aria-label"] === "E-mailul comenzii") {
+      if (!tickets.some(item => item.invitationsAvailable)) return null;
+      props.style = { ...props.style, order: tickets.length + 1 };
+    }
+    if (props["aria-label"] === "Cine folosește biletul" && !editing?.invitationsAvailable) return null;
     if (tag === "article") {
-      if (props["aria-labelledby"] === "b4") return editing ? { props: { ...props, key: editing.ticketId }, children } : null;
-      if (text.startsWith("Bilet 1 din 4")) return { tag: "div", props: { style: { display: "grid", gap: 10 } }, children: summaryCards(board) };
+      if (props["aria-labelledby"] === "b4") return editing ? { props: { ...props, key: editing.ticketId,
+        style: { ...props.style, order: tickets.indexOf(editing) + 1 } }, children } : null;
+      if (text.startsWith("Bilet 1 din 4")) return { tag: "div", props: { className: "eps-order-ticket-list" }, children: summaryCards(board) };
       return null;
     }
     if (props.id === "b4" && editing) {
@@ -510,8 +544,28 @@ export function ticketElement(board, tag, props, _scope, children) {
     if (tag === "input" && ["p4f", "p4l", "p4e"].includes(props.id)) {
       props.defaultValue = props.id === "p4f" ? editing?.attendee?.firstName ?? "" : props.id === "p4l" ? editing?.attendee?.lastName ?? "" : "";
       props.required = true;
+      props.maxLength = props.id === "p4e" ? 254 : 100;
+      props.autoComplete = "off";
     }
-    if (props["data-eps-click"] === "save") props.disabled = pending;
+    if (props["data-eps-click"] === "save") {
+      props.disabled = pending;
+      if (editingPerson && text === "Salvează participantul") {
+        const fields = attendeeFields(editing, "order-attendee-field");
+        return { tag: "div", props: { style: { display: "grid", gap: 10 } }, children: [
+          ...fields.map(({ id, field, label }) => attendeeInput(id, label, editing.attendee?.requiredFields?.[field], 250)),
+          h("button", { ...props, key: "save" }, ...children),
+          h("button", { key: "cancel", type: "button", style: buttonStyle, disabled: pending,
+            onClick: () => board.updateResources({ editTicketId: undefined }) }, "Renunță"),
+        ] };
+      }
+    }
+    if (text.startsWith("Organizatorul cere doar numele.") && editingPerson) {
+      return { props, children: [editing.requiredAttendeeFields?.length
+        ? "Completează datele cerute de organizator." : "Completează numele participantului."] };
+    }
+    if (text === "Asignează participantul" && editing?.assignmentStatus === "ASSIGNED") {
+      return { props, children: ["Schimbă titularul"] };
+    }
     if (text === "Comanda TDL-3814") return { props, children: [`Comanda ${order.orderReference ?? order.orderId}`] };
     if (text.startsWith("Tideline 2027 · 4 × Golden Circle") || text === "Tideline 2027 · Golden Circle · 4 zile") {
       return { props, children: [`${order.eventTitle ?? ""} · ${order.quantity} × ${accessLabel[order.accessType] ?? order.accessType} · ${money(order.totalMinor)}`] };
@@ -533,12 +587,16 @@ export function ticketElement(board, tag, props, _scope, children) {
       const sub = [accessLabel[ticket.accessType] ?? ticket.accessType, event ? presentDate(event.startAt, event.timeZone) : undefined, event?.venue].filter(Boolean);
       return { props, children: [sub.join(" · ")] };
     }
-    if (text === "Ioana Mureșan") return { props, children: [fullName(ticket.attendee) ?? "Bilet la purtător"] };
+    if (text === "Ioana Mureșan" || text === "Ioana M.") return { props, children: [fullName(ticket.attendee) ?? "Bilet la purtător"] };
+    if (["Gata de acces · check-in online finalizat", "GATA DE ACCES · CHECK-IN ONLINE FĂCUT"].includes(text)
+        && ticket.onlineCheckIn === "NOT_REQUIRED") {
+      return { props, children: [Children.toArray(children).find(child => child.type === "svg"), "Gata de acces"] };
+    }
     if (text.startsWith("TDL-3814-1")) return { props, children: [ticket.ticketReference ?? ticket.ticketId] };
     if (text === "Bilet 1 din 4") return { props, children: ["Bilet"] };
     if (text.startsWith("Accesul a fost înregistrat") || text.startsWith("A fost anulat pe 2 decembrie")) return null;
     if (text === "09.07 · 17:42") return null;
-    if (props.href === "/order/") props.href = "/cont/";
+    if (props.href === "/order/") props.href = ticket.orderId ? orderHref(ticket.orderId) : "/cont/";
   }
   return { props, children };
 }

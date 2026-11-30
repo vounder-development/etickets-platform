@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { ticketProgress, ticketView, type Ticket } from '../../fulfillment/domain/ticket.ts';
+import { ticketSummary, ticketView, type Ticket } from '../../fulfillment/domain/ticket.ts';
 import type { OfferStockKey, ReservationStock } from './persistent-reservations.ts';
 import { totalMinor, type Buyer, type Reservation, type Selection } from '../domain/models.ts';
 import { TicketingError, conflict, invalid, normalizedEmail, normalizedName, normalizedPhone, notFound, type Actor } from '../domain/ticketing.ts';
@@ -109,17 +109,22 @@ export function createPersistentOrders(store: PersistentOrderStore, {
     return Promise.all(order.ticketIds.map(async ticketId => {
       const ticket = await prototype.readTicket(ticketId);
       if (!ticket || ticket.orderId !== orderId) throw new Error('Order ticket link is invalid');
-      return { ...ticketProgress(ticket), orderId };
+      return { ...ticketSummary(ticket), orderId };
     }));
   }
 
-  async function getTicket(actor: Actor, ticketId: string) {
+  async function ownedTicket(actor: Actor, ticketId: string) {
     if (!prototype || !idPattern.test(ticketId)) throw notFound();
     const ticket = await prototype.readTicket(ticketId);
     if (!ticket) throw notFound();
     const order = await ownedOrder(actor, ticket.orderId);
     if (order.status !== 'TICKETS_READY' || !order.ticketIds.includes(ticket.id)) throw notFound();
-    return { ...ticketView(ticket), orderId: order.id };
+    return ticket;
+  }
+
+  async function getTicket(actor: Actor, ticketId: string) {
+    const ticket = await ownedTicket(actor, ticketId);
+    return { ...ticketView(ticket), orderId: ticket.orderId };
   }
 
   async function startOrder(actor: Actor, input: StartOrderInput, idempotencyKey: string) {
@@ -186,7 +191,7 @@ export function createPersistentOrders(store: PersistentOrderStore, {
             }
             const tickets: Ticket[] = Array.from({ length: quantity }, (_, index) => ({
               id: id(), orderId, index, eventId, eventTitle, accessType,
-              policy: { assignmentRequired: false, onlineCheckInRequired: false }, version: 1, holderVersion: 1,
+              policy: reservation.policy, version: 1, holderVersion: 1,
               checkedInOnline: false, voided: false, credential: `EPS-PROTOTYPE-${randomBytes(32).toString('base64url')}`,
             }));
             settlement = { stock, tickets };
@@ -224,5 +229,5 @@ export function createPersistentOrders(store: PersistentOrderStore, {
     throw conflict('ORDER_BUSY', 'Comanda nu a putut fi salvată momentan. Încearcă din nou.', true);
   }
 
-  return { startOrder, getOrder, getOrderTickets, getTicket };
+  return { startOrder, getOrder, getOrderTickets, getTicket, ownedTicket };
 }

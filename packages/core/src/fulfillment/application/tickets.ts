@@ -1,9 +1,10 @@
 import { canReadOrder, ownedOrder } from '../../commerce/application/orders.ts';
 import { requireReservation } from '../../commerce/application/reservations.ts';
 import { idempotent, tableKey, type TicketingRuntime } from '../../commerce/application/store.ts';
-import { conflict, invalid, normalizedName, notFound, type Actor } from '../../commerce/domain/ticketing.ts';
+import { conflict, normalizedName, notFound, type Actor } from '../../commerce/domain/ticketing.ts';
 import { sendResourceLink } from '../../communications/application/mail.ts';
-import { ticketProgress, ticketView, type Attendee, type ScanResult, type Ticket } from '../domain/ticket.ts';
+import { assignTicketAttendee, checkInTicket } from './attendee.ts';
+import { ticketProgress, ticketSummary, ticketView, type Attendee, type ScanResult, type Ticket } from '../domain/ticket.ts';
 
 export function ticketFor(runtime: TicketingRuntime, ticketId: string): Ticket {
   const ticket = runtime.store.tickets.get(ticketId);
@@ -58,27 +59,6 @@ export function viewableTicket(runtime: TicketingRuntime, ticket: Ticket): Ticke
   if (!ticket.invitationId || currentInvitation(runtime, ticket)) return ticket;
   const { invitationId: _expired, ...updated } = ticket;
   return updated;
-}
-
-export function changeableTicket(ticket: Ticket, version?: number) {
-  if (version !== undefined && ticket.version !== version) {
-    throw conflict('TICKET_CHANGED', 'Biletul a fost deja modificat.');
-  }
-  if (ticket.voided || ticket.scannedAt !== undefined || ticket.checkedInOnline) {
-    throw conflict('TICKET_LOCKED', 'Datele biletului nu mai pot fi modificate.');
-  }
-}
-
-function attendeeFields(ticket: Ticket, fields: Readonly<Record<string, string>> | undefined) {
-  const required = ticket.policy.requiredFields ?? [];
-  const cleaned = Object.fromEntries(required.map(key => {
-    const value = fields?.[key];
-    if (typeof value !== 'string' || value.trim().length === 0 || value.length > 250) {
-      throw invalid('Completează toate câmpurile cerute de eveniment.');
-    }
-    return [key, value.trim()];
-  }));
-  return required.length > 0 ? { requiredFields: cleaned } : {};
 }
 
 function sendReadyMail(runtime: TicketingRuntime, current: Ticket, updated: Ticket) {
@@ -153,10 +133,10 @@ export function createTickets(runtime: TicketingRuntime) {
       return ownedOrder(runtime, actor, orderId).ticketIds.map(id => {
         const ticket = viewableTicket(runtime, ticketFor(runtime, id));
         return {
-          ...ticketProgress(ticket),
+          ...ticketSummary(ticket),
           orderId,
+          invitationsAvailable: true,
           ...(ticket.invitationId ? { invitationId: ticket.invitationId } : {}),
-          ...(ticket.attendee ? { attendee: { firstName: ticket.attendee.firstName, lastName: ticket.attendee.lastName } } : {}),
         };
       });
     },
@@ -176,22 +156,12 @@ export function createTickets(runtime: TicketingRuntime) {
       const lastName = normalizedName(input.lastName);
       idempotent(runtime, actor.sessionId, 'assign-attendee', key, { ticketId, ...input, firstName, lastName }, () => {
         const ticket = ownedTicket(runtime, actor, ticketId);
-        changeableTicket(ticket, input.version);
         const participant = hasTicketGrant(runtime, actor, ticket);
+        const updated = assignTicketAttendee(ticket, { ...input, firstName, lastName }, runtime.token, Boolean(participant));
         const oldInvitation = currentInvitation(runtime, ticket);
         if (oldInvitation) runtime.store.invitations.set(oldInvitation.id, { ...oldInvitation, status: 'REVOKED' });
-        const { invitationId: _revoked, holderEmail, ...base } = ticket;
-        const credential = runtime.token();
-        const updated: Ticket = {
-          ...base,
-          version: ticket.version + 1,
-          holderVersion: ticket.holderVersion + (participant ? 0 : 1),
-          attendee: { firstName, lastName, ...attendeeFields(ticket, input.requiredFields) },
-          ...(participant && holderEmail ? { holderEmail } : {}),
-          credential,
-        };
         runtime.store.scanCredentials.delete(runtime.hash(ticket.credential));
-        runtime.store.scanCredentials.set(runtime.hash(credential), ticket.id);
+        runtime.store.scanCredentials.set(runtime.hash(updated.credential), ticket.id);
         runtime.store.tickets.set(ticket.id, updated);
         sendReadyMail(runtime, ticket, updated);
         return ticket.id;
@@ -202,16 +172,7 @@ export function createTickets(runtime: TicketingRuntime) {
       ownedTicket(runtime, actor, ticketId);
       idempotent(runtime, actor.sessionId, 'check-in', key, { ticketId, ...input }, () => {
         const ticket = ownedTicket(runtime, actor, ticketId);
-        changeableTicket(ticket, input.version);
-        if (!ticket.policy.onlineCheckInRequired || !ticket.attendee) {
-          throw conflict('CHECK_IN_UNAVAILABLE', 'Check-in-ul online nu este disponibil pentru acest bilet.');
-        }
-        const updated: Ticket = {
-          ...ticket,
-          version: ticket.version + 1,
-          attendee: { ...ticket.attendee, ...attendeeFields(ticket, input.requiredFields ?? ticket.attendee.requiredFields) },
-          checkedInOnline: true,
-        };
+        const updated = checkInTicket(ticket, input);
         runtime.store.tickets.set(ticket.id, updated);
         sendReadyMail(runtime, ticket, updated);
         return ticket.id;

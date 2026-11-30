@@ -5,6 +5,7 @@ import { prototypeHandler } from '../../apps/api/src/prototype-lambda.ts';
 import { hash, randomProof } from '../../apps/api/src/session-proof.ts';
 import type { GuestSession } from '../../packages/adapters/dynamo/src/guest-sessions.ts';
 import { notFound, type Actor } from '../../packages/core/src/commerce/domain/ticketing.ts';
+import { createPersistentTicketActions } from '../../packages/core/src/fulfillment/application/persistent-tickets.ts';
 import { ticketProgress, ticketView, type Ticket } from '../../packages/core/src/fulfillment/domain/ticket.ts';
 
 const origin = 'https://events.example.invalid';
@@ -50,6 +51,21 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
     if (actor.sessionId === owner) return checkOwner(actor.sessionId, id, expected);
     if (id !== expected || !issued || !actor.customerId || actor.verifiedEmail !== buyer.email) throw notFound();
   };
+  let currentTicket = ticket;
+  const receipts = new Map<string, string>();
+  const ticketActions = createPersistentTicketActions({
+    async readReceipt({ receiptId }) { return receipts.get(receiptId); },
+    async update({ key, current, updated, fingerprint }) {
+      if (current !== currentTicket) return false;
+      currentTicket = updated;
+      receipts.set(key.receiptId, fingerprint);
+      return true;
+    },
+  }, { clock: () => now, async ownedTicket(actor, id) {
+    checkPaidRead(actor, id, ticket.id, payment === captured);
+    if (payment !== captured) throw notFound();
+    return currentTicket;
+  } });
   const callback = netopiaCallback({
     browserOrigin: origin,
     verifyIpn(raw, token) {
@@ -62,7 +78,7 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
     async observe(observation) { payment = observation.status === 'AUTHORIZED' ? authorized : captured; },
   });
   const handler = prototypeHandler({
-    origin, clock: () => now, callback,
+    origin, clock: () => now, callback, ticketActions,
     account: {
       async readSession(proof) {
         if (![hash(buyerProof), hash(otherProof)].includes(proof)) return undefined;
@@ -120,12 +136,12 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
       async getOrder(actor, id) { checkPaidRead(actor, id, order.orderId, payment === captured); return payment; },
       async getOrderTickets(actor, id) {
         checkPaidRead(actor, id, order.orderId, payment === captured);
-        return payment === captured ? [{ ...ticketProgress(ticket), orderId: order.orderId }] : [];
+        return payment === captured ? [{ ...ticketProgress(currentTicket), orderId: order.orderId }] : [];
       },
       async getTicket(actor: Actor, id) {
         checkPaidRead(actor, id, ticket.id, payment === captured);
         if (payment !== captured) throw notFound();
-        return { ...ticketView(ticket), orderId: order.orderId };
+        return { ...ticketView(currentTicket), orderId: order.orderId };
       },
     },
     expiry: { async expireDue() { return { examined: 0, released: 0 }; } },
@@ -207,4 +223,17 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   assert.equal(JSON.parse((await call('GET', '/v1/orders/' + legacy.orderId + '/tickets', browser)).body)[0].ticketId, legacyTicket.id);
   assert.equal((await call('GET', '/v1/tickets/' + legacyTicket.id, browser)).statusCode, 200);
   assert.equal((await call('GET', '/v1/orders/' + legacy.orderId, stranger)).statusCode, 404);
+  const attendee = { firstName: 'Ana', lastName: 'Popescu', version: 1 };
+  const accountMutation = { ...browser, cookie: `${stranger.cookie}; ${accountBrowser.cookie}`,
+    'x-csrf-token': JSON.parse(other.body).csrfToken, 'idempotency-key': 'fixture-attendee' };
+  const attendeePath = ticketPath + '/attendee';
+  assert.equal((await call('PATCH', attendeePath, { ...accountMutation, origin: 'https://wrong.example.invalid' }, attendee)).statusCode, 403);
+  assert.equal((await call('PATCH', attendeePath, { ...accountMutation, cookie: `${stranger.cookie}; ${otherAccount.cookie}` }, attendee)).statusCode, 404);
+  assert.equal((await call('POST', attendeePath, accountMutation, attendee)).statusCode, 404);
+  const assigned = await call('PATCH', attendeePath, accountMutation, attendee);
+  assert.equal(assigned.statusCode, 200);
+  assert.equal(new Headers(assigned.headers).get('Cache-Control'), 'no-store');
+  assert.deepEqual(JSON.parse(assigned.body).attendee, { firstName: 'Ana', lastName: 'Popescu' });
+  assert.equal(JSON.parse(assigned.body).qrCredential, undefined);
+  assert.notEqual(JSON.parse((await call('GET', ticketPath, browser)).body).qrImage, details.qrImage);
 });

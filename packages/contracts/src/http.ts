@@ -12,7 +12,7 @@ const money = z.number().int().nonnegative().max(10_000_000);
 const type = z.enum(['FESTIVAL', 'CONCERT', 'SHOW', 'SPORT', 'EXPERIENCE']);
 const accessType = z.enum(['STANDARD', 'GOLDEN', 'VIP', 'DAY']);
 const saleState = z.enum(['OPEN', 'QUEUED', 'CLOSED', 'PAUSED', 'SCHEDULED', 'SOLD_OUT']);
-const policy = z.strictObject({ assignmentRequired: z.boolean(), onlineCheckInRequired: z.boolean() });
+const policy = z.strictObject({ assignmentRequired: z.boolean(), onlineCheckInRequired: z.boolean(), requiredFields: z.array(id).optional() });
 const offer = z.strictObject({
   offerId: id, version, name: text, accessType, unitPriceMinor: money, maxQuantity: quantity,
   description: z.string().max(1500)
@@ -85,7 +85,9 @@ const ticket = z.object({
   ticketId: id, ticketReference: id, orderId: id.optional(), accessType: z.string(), eventTitle: z.string(), eventId: id, version, assignmentStatus: z.enum(['PENDING', 'INVITED', 'ASSIGNED']),
   onlineCheckIn: z.enum(['NOT_REQUIRED', 'REQUIRED', 'COMPLETED']),
   admissionStatus: z.enum(['ACTION_REQUIRED', 'READY', 'CHECKED_IN', 'VOID']), nextAction: z.string(),
-  invitationId: id.optional(), qrImage: z.string().optional(), attendee: z.object({ firstName: text, lastName: text }).optional()
+  invitationId: id.optional(), invitationsAvailable: z.boolean().optional(), qrImage: z.string().optional(),
+  attendeeEditable: z.boolean().optional(), requiredAttendeeFields: z.array(z.string()).optional(),
+  attendee: z.object({ firstName: text, lastName: text, requiredFields: z.record(z.string(), text).optional() }).optional()
 });
 const token = z.string().min(32).max(200).regex(/^[A-Za-z0-9_-]+$/);
 const attendee = z.strictObject({ firstName: text, lastName: text, version, requiredFields: z.record(z.string(), text).optional() });

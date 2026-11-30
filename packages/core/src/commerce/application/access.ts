@@ -1,4 +1,5 @@
-import { changeableTicket, grantTicket, hasTicketGrant, ticketFor } from '../../fulfillment/application/tickets.ts';
+import { grantTicket, hasTicketGrant, ticketFor } from '../../fulfillment/application/tickets.ts';
+import { changeableTicket } from '../../fulfillment/application/attendee.ts';
 import type { Ticket } from '../../fulfillment/domain/ticket.ts';
 import { duringCooldown, sendResourceLink } from '../../communications/application/mail.ts';
 import { conflict, notFound, normalizedEmail, TicketingError, type Actor } from '../domain/ticketing.ts';
