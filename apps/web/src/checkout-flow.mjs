@@ -1,7 +1,8 @@
-import { createElement as h } from "react";
+import { Children, createElement as h } from "react";
 import { ApiError, idempotencyKey, mutate, request, resourceLink } from "./api";
 import { commerceApi } from "./api-client";
-import { eventHref, eventPath, input, money, orderHref, plainText, presentDate, report, value } from "./view-data.mjs";
+import { accessLabels, eventDates, eventPlace, formatEventDate, saleIsActive } from "./catalog-view";
+import { eventHref, eventPath, money, orderHref, plainText, report, value } from "./view-data.mjs";
 
 const queueClosed = {
   SOLD_OUT: "Biletele s-au epuizat.",
@@ -14,6 +15,8 @@ const orderTerminal = {
   REFUNDED: "Plata a fost rambursată.",
   SUPPORT_REVIEW: "Comanda este verificată de echipa EPS.",
 };
+const resourceId = /^[A-Za-z0-9_-]{1,128}$/u;
+const expiredMessage = "Rezervarea a expirat. Alege din nou biletele.";
 
 export function stopTimer(board) {
   window.clearTimeout(board.pollTimer);
@@ -26,92 +29,181 @@ function schedule(board, callback, delay) {
   }
 }
 
-function sessionKey(scope, values) {
-  const name = `eps.${scope}.${values.join(".")}`;
-  const existing = sessionStorage.getItem(name);
-  if (existing) return existing;
-  const key = idempotencyKey();
-  sessionStorage.setItem(name, key);
-  return key;
+function storeAttempt(name, attempt) {
+  window.history.replaceState({ ...window.history.state, [name]: attempt }, "");
+  return attempt;
 }
 
 async function enterQueue(board, query) {
-  const eventId = query.get("eventId") ?? "tideline";
-  const eventSlug = query.get("slug") ?? eventId;
+  const eventId = query.get("eventId") ?? "";
+  const offerId = query.get("offerId") ?? "";
   const selected = {
     eventId,
-    offerId: query.get("offerId") ?? "gc",
-    offerVersion: Number(query.get("offerVersion") ?? 1),
-    quantity: Number(query.get("quantity") ?? 4),
+    offerId,
+    offerVersion: Number(query.get("offerVersion")),
+    quantity: Number(query.get("quantity")),
   };
+  const slug = query.get("slug") ?? eventId;
+  if (resourceId.test(slug)) board.updateResources({ eventSlug: slug });
+  if (!resourceId.test(eventId) || !resourceId.test(offerId) ||
+      !Number.isSafeInteger(selected.offerVersion) || selected.offerVersion < 1 ||
+      !Number.isInteger(selected.quantity) || selected.quantity < 1 || selected.quantity > 8) {
+    board.updateResources({ block: true, error: "Alege biletele de pe pagina evenimentului." });
+    return;
+  }
+
   const signal = board.abort.signal;
   const endpoint = `${eventPath(eventId)}/queue`;
-  const values = Object.values(selected);
-  board.updateResources({ eventSlug });
-  async function finishAdmission(status) {
-    if (status.state === "ADMITTED") {
-      const response = await commerceApi.reserve(selected, { signal, key: sessionKey("hold", values) });
-      window.location.replace(resourceLink("/checkout/", { id: response.reservationId, slug: eventSlug }));
-      return;
+  const signature = JSON.stringify(selected);
+  const previous = window.history.state?.epsQueueAttempt;
+  let attempt = previous?.signature === signature ? previous : storeAttempt("epsQueueAttempt", {
+    signature, joinKey: idempotencyKey(), holdKey: idempotencyKey(),
+  });
+
+  async function run(step) {
+    try {
+      await step();
+    } catch (error) {
+      if (signal.aborted) return;
+      const retry = !(error instanceof ApiError) || error.status >= 500 || error.status === 429 ||
+        ["RESERVATION_BUSY", "INVENTORY_UNAVAILABLE"].includes(error.code);
+      if (retry) {
+        board.updateResources({ reconnect: true });
+        schedule(board, () => void run(step), 3000);
+      } else {
+        if (attempt.reserveStarted) attempt = storeAttempt("epsQueueAttempt", { ...attempt, reserveStarted: false });
+        report(board, error, true);
+      }
     }
+  }
+
+  async function reserve() {
+    const response = await commerceApi.reserve(selected, { signal, key: attempt.holdKey });
+    if (!signal.aborted) window.location.replace(resourceLink("/checkout/", { id: response.reservationId, slug: attempt.eventSlug }));
+  }
+
+  async function admit(status) {
+    if (signal.aborted) return;
     if (queueClosed[status.state]) {
       board.updateResources({ block: true, error: queueClosed[status.state] });
       return;
     }
-    board.updateResources({ queue: status, error: undefined, block: false });
-    schedule(board, poll, status.nextPollMs);
-  }
-  async function poll() {
-    try {
-      await finishAdmission(await request(endpoint, signal));
-    } catch (error) {
-      if (error instanceof ApiError && error.status < 500 && error.status !== 429) {
-        report(board, error, true);
-        return;
-      }
-      board.updateResources({ reconnect: true });
-      schedule(board, poll, 3000);
+    board.updateResources({ queue: status, reconnect: false, queueUpdatedAt: new Date().toISOString() });
+    if (status.state === "ADMITTED") {
+      attempt = storeAttempt("epsQueueAttempt", { ...attempt, reserveStarted: true });
+      await run(reserve);
+      return;
     }
+    schedule(board, () => void run(async () => admit(await request(endpoint, signal))), status.nextPollMs);
   }
-  try {
-    await finishAdmission(await mutate(endpoint, {}, { signal, key: sessionKey("queue", [eventId]) }));
-  } catch (error) {
-    report(board, error, true);
+
+  await run(attempt.reserveStarted ? reserve : async () => {
+    const event = await request(eventPath(eventId), signal);
+    if (signal.aborted) return;
+    if (event.eventId !== eventId) {
+      board.updateResources({ block: true, error: "Evenimentul nu este disponibil." });
+      return;
+    }
+    const offer = event.offers.find(({ offerId }) => offerId === selected.offerId);
+    board.updateResources({ event, eventSlug: event.slug, queueChoice: { offer, quantity: selected.quantity } });
+    if (!saleIsActive(event)) {
+      board.updateResources({ block: true, error: queueClosed[event.saleState] ?? "Vânzarea nu este disponibilă momentan." });
+      return;
+    }
+    if (offer?.version !== selected.offerVersion || selected.quantity > offer.maxQuantity) {
+      board.updateResources({ block: true, error: "Oferta s-a schimbat. Verifică din nou prețul și disponibilitatea." });
+      return;
+    }
+    if (selected.quantity > offer.availability) {
+      board.updateResources({ block: true, error: "Momentan nu mai sunt suficiente bilete pentru această ofertă." });
+      return;
+    }
+    attempt = storeAttempt("epsQueueAttempt", { ...attempt, eventSlug: event.slug });
+    await admit(await mutate(endpoint, {}, { signal, key: attempt.joinKey }));
+  });
+}
+
+function timeLeft(reservation) {
+  return Math.max(0, Math.ceil((Date.parse(reservation.expiresAt) - Date.now()) / 1000)) || 0;
+}
+
+function trackExpiry(board) {
+  const remainingSeconds = timeLeft(board.resources.reservation);
+  if (!remainingSeconds) {
+    board.updateResources({ remainingSeconds, pending: false, block: true, error: expiredMessage });
+    return;
   }
+  board.updateResources({ remainingSeconds });
+  schedule(board, () => trackExpiry(board), 1000);
 }
 
 async function loadCheckout(board, query) {
-  const id = query.get("id");
-  if (!id) {
+  const id = query.get("id") ?? "";
+  const slug = query.get("slug") ?? "";
+  if (resourceId.test(slug)) board.updateResources({ eventSlug: slug });
+  if (!resourceId.test(id)) {
     board.updateResources({ block: true, error: "Alege biletele de pe pagina evenimentului." });
     return;
   }
   try {
     const reservation = await commerceApi.reservation(id, board.abort.signal);
-    const event = await request(eventPath(reservation.eventId ?? query.get("slug") ?? "tideline"), board.abort.signal);
+    const event = await request(eventPath(reservation.eventId), board.abort.signal);
+    if (board.abort.signal.aborted) return;
     board.updateResources({ reservation, event, eventSlug: event.slug, error: undefined });
+    trackExpiry(board);
   } catch (error) {
     report(board, error, true);
   }
 }
 
+function isHeldOffer(reservation, offer) {
+  return offer?.offerId === reservation.offerId && offer.version === reservation.offerVersion;
+}
+
+function quantityLimit(reservation, offer) {
+  return Math.min(offer.maxQuantity, offer.availability + (isHeldOffer(reservation, offer) ? reservation.quantity : 0));
+}
+
 async function replaceReservation(board, offerId, requestedQuantity) {
   const { reservation, event, pending } = board.resources;
-  if (pending) return;
+  if (pending || !saleIsActive(event) || !timeLeft(reservation)) return;
   const offer = event.offers.find((item) => item.offerId === offerId);
-  if (!offer || !offer.availability) return;
   const quantity = requestedQuantity ?? reservation.quantity;
+  if (!offer || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > quantityLimit(reservation, offer) ||
+      (requestedQuantity !== undefined && !isHeldOffer(reservation, offer)) ||
+      (isHeldOffer(reservation, offer) && quantity === reservation.quantity)) return;
+  const payload = { offerId, offerVersion: offer.version, quantity, version: reservation.version };
+  const signature = JSON.stringify([reservation.reservationId, payload]);
+  const previous = window.history.state?.epsHoldReplacement;
+  const attempt = previous?.signature === signature ? previous : storeAttempt("epsHoldReplacement", { signature, key: idempotencyKey() });
+  const signal = board.abort.signal;
   board.updateResources({ pending: true, error: undefined });
+  const refresh = async (current) => {
+    const latest = await request(eventPath(current.eventId), signal).catch(() => event);
+    if (!signal.aborted) board.updateResources({ reservation: current, event: latest });
+  };
   try {
-    const payload = { offerId, offerVersion: offer.version, quantity, version: reservation.version };
-    const updated = await commerceApi.replace(reservation.reservationId, payload, {
-      signal: board.abort.signal,
-      key: sessionKey("replace", [reservation.reservationId, ...Object.values(payload)]),
-    });
-    board.updateResources({ reservation: updated, pending: false });
+    const updated = await commerceApi.replace(reservation.reservationId, payload, { signal, key: attempt.key });
+    await refresh(updated);
   } catch (error) {
-    board.updateResources({ pending: false });
-    report(board, error);
+    if (signal.aborted) return;
+    const code = error instanceof ApiError ? error.code : undefined;
+    if (code === "RESERVATION_CHANGED") {
+      try {
+        await refresh(await commerceApi.reservation(reservation.reservationId, signal));
+      } catch (readError) {
+        report(board, readError, true);
+        return;
+      }
+    } else if (["OFFER_CHANGED", "OUT_OF_STOCK", "SALE_CLOSED"].includes(code)) {
+      await refresh(reservation);
+    }
+    if (timeLeft(board.resources.reservation)) report(board, error, ["RESERVATION_EXPIRED", "NOT_FOUND"].includes(code));
+  } finally {
+    if (!signal.aborted) {
+      board.updateResources({ pending: false });
+      if (!board.resources.block) trackExpiry(board);
+    }
   }
 }
 
@@ -128,7 +220,7 @@ function payOrder(order) {
 
 async function submitCheckout(board) {
   const { reservation, pending } = board.resources;
-  if (!reservation || pending) return;
+  if (!reservation || reservation.checkoutMode === "HOLD_ONLY" || pending || !timeLeft(reservation)) return;
   const form = board.frame?.querySelector("form");
   if (!form?.reportValidity()) return;
   const buyer = {
@@ -202,10 +294,11 @@ export function mountCheckout(board, query) {
 
 export function checkoutStatus(board) {
   const { route } = board.props;
-  const { queue, reservation, order, error, block, eventSlug } = board.resources;
+  const { queue, reconnect, reservation, order, error, block, eventSlug } = board.resources;
   if (route === "queue" || route === "checkout") {
-    if (error && block) return { block: true, error, message: error, href: eventHref(eventSlug ?? "tideline"), action: "Înapoi la eveniment" };
-    if (route === "queue" && !queue) return { block: true, message: "Verificăm accesul la vânzare…" };
+    const back = { href: eventSlug ? eventHref(eventSlug) : "/evenimente/", action: eventSlug ? "Înapoi la eveniment" : "Vezi evenimentele" };
+    if (error && block) return { block: true, error, message: error, ...back };
+    if (route === "queue" && !queue) return { block: true, message: reconnect ? "Reîncercăm conexiunea…" : "Verificăm accesul la vânzare…", ...back };
     if (route === "checkout" && !reservation) return { block: true, message: "Încărcăm rezervarea…" };
   }
   if (route.startsWith("payment-")) {
@@ -224,14 +317,20 @@ export function checkoutValues(board, values) {
     const position = queue.positionEstimate?.toLocaleString("ro-RO") ?? "—";
     const range = queue.etaRange;
     const estimate = range ? String(Math.max(1, Math.ceil(range.maxSeconds / 60))) : "—";
+    const admitted = queue.state === "ADMITTED";
+    const paused = queue.state === "PAUSED";
     return {
-      ...values, waiting: true, admitted: false, reconnect: Boolean(reconnect),
-      eyebrow: queue.state === "PAUSED" ? "Admitere în pauză" : "Coadă activă",
+      ...values, waiting: !admitted, admitted, reconnect: Boolean(reconnect),
+      eyebrow: admitted ? "Admis" : paused ? "Admitere în pauză" : "Coadă activă",
+      heading: admitted ? "Se rezervă biletele" : values.heading,
       posText: position, posDigits: digits(position), etaText: range ? `circa ${estimate} minute` : "Timp în curs de estimare",
       etaDigits: digits(estimate),
     };
   }
-  if (reservation) return { ...values, unit: money(reservation.unitPriceMinor), total: money(reservation.totalMinor), canPay: true, showChange: false };
+  if (reservation) return {
+    ...values, unit: money(reservation.unitPriceMinor), total: money(reservation.totalMinor),
+    canPay: reservation.checkoutMode !== "HOLD_ONLY", showChange: false,
+  };
   if (!order) return values;
   if (board.props.route === "payment-confirmed") {
     const issued = order.status === "TICKETS_READY";
@@ -257,10 +356,47 @@ export function checkoutElement(board, tag, props, _scope, children) {
   const route = board.props.route;
   const click = props["data-eps-click"];
   const text = plainText(children);
-  const { order, event, reservation, pending } = board.resources;
-  if (route === "queue" && click === "admit") return null;
+  const { order, event, reservation, pending, queue, queueChoice, queueUpdatedAt, remainingSeconds = 0 } = board.resources;
+  if (route === "queue") {
+    if (click === "admit" || props.href === "/checkout/") return null;
+    if (text === "Tideline 2027") return { props, children: [event?.name] };
+    if (text.startsWith("4 × Golden Circle · 4 zile.")) {
+      return { props, children: [`${queueChoice.quantity} × ${queueChoice.offer.name}. Prețul și locurile le confirmăm la rezervare.`] };
+    }
+    if (text === "Actualizat acum 8 secunde") {
+      return { props, children: [`Actualizat la ${formatEventDate(event, queueUpdatedAt, { timeStyle: "short" })}`] };
+    }
+    if (text === "Conexiunea a revenit. Ți-am recuperat locul din coadă.") {
+      const icon = Children.toArray(children).find((child) => child.type === "svg");
+      return { props, children: [icon, "Verificăm din nou conexiunea. Ține pagina deschisă."] };
+    }
+    if (text === "E rândul tău. Ai 10 minute să rezervi biletele.") {
+      return { props, children: ["Îți confirmăm selecția și locurile disponibile."] };
+    }
+    if (queue?.state === "PAUSED" && text === "Ține pagina deschisă. Îți spunem când poți continua.") {
+      return { props, children: ["Admiterea este momentan în pauză. Ține pagina deschisă."] };
+    }
+  }
   if (route === "checkout" && reservation && event) {
-    const offer = event.offers.find(({ offerId }) => offerId === reservation.offerId);
+    const heldOffer = event.offers.find((offer) => isHeldOffer(reservation, offer));
+    const offerName = heldOffer?.name ?? accessLabels[reservation.accessType] ?? reservation.accessType;
+    const alternatives = event.offers.some((offer) => !isHeldOffer(reservation, offer) && quantityLimit(reservation, offer) >= reservation.quantity);
+    const canChange = saleIsActive(event) && !pending && remainingSeconds > 0;
+    const holdOnly = reservation.checkoutMode === "HOLD_ONLY";
+    if (holdOnly && tag === "main") props["data-eps-hold-only"] = "";
+    if (props.role === "timer") {
+      const time = [Math.floor(remainingSeconds / 60), remainingSeconds % 60].map((period) => String(period).padStart(2, "0")).join(":");
+      const icon = Children.toArray(children).find((child) => child.type === "svg");
+      return { props: { ...props, "aria-label": `Rezervarea expiră în ${Math.floor(remainingSeconds / 60)} minute și ${remainingSeconds % 60} secunde` }, children: [icon, time] };
+    }
+    if (holdOnly && tag === "h1") {
+      const accent = Children.toArray(children).find((child) => child.type === "span");
+      return { props, children: ["Rezervare confirmată", accent] };
+    }
+    if (holdOnly && tag === "form") return null;
+    if (holdOnly && text.startsWith("Datele cardului le introduci")) {
+      return { props: { ...props, role: "status" }, children: ["Biletele rămân rezervate până expiră timpul afișat."] };
+    }
     if (tag === "form") props.onSubmit = (e) => { e.preventDefault(); void submitCheckout(board); };
     if (tag === "input" && ["fn", "ln", "em"].includes(props.id)) {
       props.defaultValue = "";
@@ -271,31 +407,36 @@ export function checkoutElement(board, tag, props, _scope, children) {
       props.required = true;
     }
     if (props.href === "/payment-verification/") {
-      return { tag: "button", props: { ...props, href: undefined, type: "button", disabled: pending,
+      return { tag: "button", props: { ...props, href: undefined, type: "button", disabled: pending || !remainingSeconds,
         style: { ...props.style, border: 0, fontFamily: "inherit", cursor: "pointer" },
         onClick: () => submitCheckout(board) }, children };
     }
     if (props.href === "/event/") props.href = eventHref(event.slug);
     if (tag === "select" && props.id === "cat") {
       return {
-        props: { ...props, value: reservation.offerId, disabled: pending,
+        props: { ...props, value: heldOffer?.offerId ?? "", disabled: !canChange || !alternatives,
           onChange: (e) => { void replaceReservation(board, e.currentTarget.value); } },
-        children: event.offers.map((item) => h("option", {
-          key: item.offerId, value: item.offerId,
-          disabled: reservation.offerId !== item.offerId && item.availability < reservation.quantity,
-        }, `${item.name} · ${money(item.unitPriceMinor)}`)),
+        children: [
+          !heldOffer && h("option", { key: "held", value: "", disabled: true }, `${offerName} · ${money(reservation.unitPriceMinor)}`),
+          ...event.offers.map((item) => h("option", {
+            key: item.offerId, value: item.offerId,
+            disabled: !isHeldOffer(reservation, item) && quantityLimit(reservation, item) < reservation.quantity,
+          }, `${item.name} · ${money(isHeldOffer(reservation, item) ? reservation.unitPriceMinor : item.unitPriceMinor)}`)),
+        ],
       };
     }
     if (props.id === "sum-t") return { props, children: [event.name] };
-    if (text === "9–12 iulie 2027 · Plaja Vadu" && event.slug !== "tideline") return { props, children: [`${presentDate(event.startAt, event.timeZone)} · ${event.venue}`] };
-    if (text === "Golden Circle · 4 zile") return { props, children: [offer?.name ?? reservation.accessType] };
+    if (text === "9–12 iulie 2027 · Plaja Vadu") return { props, children: [`${eventDates(event)} · ${eventPlace(event)}`] };
+    if (text === "Golden Circle · 4 zile") return { props, children: [offerName] };
     if (text === "4 bilete") {
-      const max = Math.min(offer?.maxQuantity ?? 1, (offer?.availability ?? 0) + reservation.quantity);
+      const label = (quantity) => `${quantity} ${quantity === 1 ? "bilet" : "bilete"}`;
+      if (!heldOffer) return { props, children: [label(reservation.quantity)] };
+      const max = Math.max(quantityLimit(reservation, heldOffer), reservation.quantity);
       return { props, children: [h("select", {
-        value: reservation.quantity, disabled: pending, "aria-label": "Cantitate",
+        value: reservation.quantity, disabled: !canChange || max === 1, "aria-label": "Cantitate",
         onChange: (e) => { void replaceReservation(board, reservation.offerId, Number(e.currentTarget.value)); },
         style: { color: "inherit", background: "#111217", border: "1px solid #3a3e4a", borderRadius: 6, padding: "4px 8px" },
-      }, Array.from({ length: max }, (_, index) => h("option", { key: index + 1, value: index + 1 }, `${index + 1} ${index === 0 ? "bilet" : "bilete"}`)))] };
+      }, Array.from({ length: max }, (_, index) => h("option", { key: index + 1, value: index + 1 }, label(index + 1))))] };
     }
     if (text === "din care taxă de emitere" || text === "4 × 9 lei") return null;
   }

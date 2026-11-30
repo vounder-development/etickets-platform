@@ -38,7 +38,7 @@ export function availableOffers(event: PublicEvent) {
 
 export function eventStatus(event: PublicEvent) {
   if (event.programmeOnly) return "În program";
-  return saleIsActive(event) && !availableOffers(event).length ? saleLabels.SOLD_OUT : saleLabels[event.saleState];
+  return saleIsActive(event) && !availableOffers(event).length ? "Indisponibil momentan" : saleLabels[event.saleState];
 }
 
 export function formatEventDate(event: Pick<PublicEvent, "timeZone">, date: string, options: Intl.DateTimeFormatOptions = { dateStyle: "short" }) {

@@ -70,7 +70,7 @@ function eventValues(board, values) {
       id: offer.offerId,
       kind: accessLabels[offer.accessType],
       benefits: offer.description,
-      limit: unavailable ? (status === "În vânzare" ? "Epuizat" : status) : `max. ${offer.maxQuantity} / comandă`,
+      limit: unavailable ? (status === "În vânzare" ? "Indisponibil momentan" : status) : `max. ${offer.maxQuantity} / comandă`,
       price: money(offer.unitPriceMinor),
       checked,
       unavailable,

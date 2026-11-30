@@ -75,6 +75,18 @@ Catalogul afișează disponibilitatea citită pentru versiunea publicată. Dacă
 
 În profilul local, autentificarea și recuperarea comenzii folosesc în continuare simulatorul. E-mailurile de verificare Cognito din producție folosesc expeditorul implicit al serviciului.
 
+## Rezervări în staging
+
+Mediul AWS de integrare are stare Terraform și tabele separate. Funcția de staging se invocă prin IAM. Proxy-ul de pe `localhost` servește același frontend și folosește sesiunea SSO `vounder-prod`, fără credențiale AWS în browser.
+
+```sh
+make deploy-staging
+make staging-seed
+make staging-serve
+```
+
+În [catalogul local de staging](http://localhost:3001/evenimente/) apar două evenimente sintetice. Unul admite imediat. Celălalt admite în ordinea înscrierii, în limita unui permis pe minut. Checkoutul de vizitator afișează un sumar, permite schimbarea selecției și eliberează stocul la expirarea rezervării de două minute. Plata și comenzile fac parte din incrementul următor.
+
 ## Starea livrării
 
 | Componentă | Stadiu |
@@ -83,7 +95,7 @@ Catalogul afișează disponibilitatea citită pentru versiunea publicată. Dacă
 | CloudFront, WAF, S3 privat și backend de stare Terraform | Stack de producție pentru frontend |
 | Catalog AWS | Publicare cu SSO, stoc persistent pe versiune de ofertă și citire publică prin CloudFront |
 | API Gateway regional | Așteaptă un domeniu pentru origine și certificat ACM regional |
-| Rezervări pe stoc | Tranzacții verificate cu DynamoDB Local și worker AWS pentru expirare. Accesul cumpărătorului se activează cu fluxul de checkout |
+| Rezervări pe stoc | Admitere și checkout de vizitator în staging AWS. Worker de expirare în producție |
 | Cont cumpărător | Autentificare cu Cognito, sesiune durabilă și pagină de cont |
 | Valkey, SES, SQS și workeri de plată și emitere | Integrarea în AWS rămâne deschisă |
 | Plăți live | Necesită adaptorul NETOPIA, POS aprobat și validarea IPN și refund în sandbox |

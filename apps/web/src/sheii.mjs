@@ -129,6 +129,10 @@ export function sheiiElement(board, tag, props, scope, children) {
     if (tag === "a" && props.href === "/event/") return null;
   } else if (props.href === "/queue/" && recommendation?.eventId) {
     props.href = selectionHref(recommendation);
+    if (recommendation.checkoutMode === "HOLD_ONLY") {
+      const arrow = Children.toArray(children).find((child) => child.type === "svg");
+      return { props, children: ["Rezervă biletele", arrow] };
+    }
   }
   return { props, children };
 }
