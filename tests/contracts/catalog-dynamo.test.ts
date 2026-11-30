@@ -451,4 +451,116 @@ test('DynamoDB Local enforces catalog transactions and public/tenant query contr
   assert.deepEqual(await getStock(general), heldStock);
   assert.deepEqual(await getStock(soldOut), soldOutStock);
   assert.deepEqual(await saleAudit(), ['PAUSE', 'PUBLISH', 'SAVE_DRAFT']);
+
+  await t.test('repricing keeps sold counts and rolls back when a hold wins the stock race', async () => {
+    const pass = { ...general, unitPriceMinor: 100 };
+    const vip = { ...pass, offerId: 'vip', name: 'VIP', capacity: 5 };
+    const prototype = fixture({ eventId: 'prototype-prices', slug: 'prototype-slug', tenantId: 'eps-purchase-demo', saleState: 'OPEN',
+      offers: [pass, vip] });
+    await catalog.saveDraft(prototype, mutation('prototype-draft'));
+    await catalog.publishDraft(prototype.tenantId, prototype.eventId, mutation('prototype-publish'));
+    const before = { event: prototype, revision: 2 };
+    const prices = [{ offerId: pass.offerId, unitPriceMinor: 17_900 }, { offerId: vip.offerId, unitPriceMinor: 24_900 }];
+    const updated = { ...prototype, offers: prototype.offers.map((offer, index) => ({
+      ...offer, version: offer.version + 1, unitPriceMinor: prices[index].unitPriceMinor,
+    })) };
+    const [newPass, newVip] = updated.offers;
+    const oldPassStock = { ...inventoryItem(prototype, pass), available: 17, sold: 3 };
+    const oldVipStock = inventoryItem(prototype, vip);
+    const oldPassWithHold = { ...oldPassStock, available: 16, held: 1 };
+    const putStock = (Item: typeof oldPassStock) => client.send(new PutCommand({ TableName: inventoryTableName, Item }));
+    const stock = async (offer: typeof pass) => (await client.send(new GetCommand({
+      TableName: inventoryTableName, Key: inventoryKey(prototype.eventId, offer.offerId, offer.version), ConsistentRead: true,
+    }))).Item;
+    await putStock(oldPassWithHold);
+    await assert.rejects(catalog.repricePrototypeOffers(before, prices, mutation('reprice-active-hold')), failure('INVENTORY_HELD'));
+    await assert.rejects(catalog.repricePrototypeOffers({ event: published, revision: 5 }, prices, mutation('reprice-foreign')), failure('INVALID_EVENT'));
+    await assert.rejects(catalog.repricePrototypeOffers(before, [prices[0], prices[0]], mutation('reprice-duplicates')), failure('INVALID_PRICES'));
+    await putStock(oldPassStock);
+
+    let raced = false;
+    const racingClient = clientMock(async command => {
+      if (command.constructor.name === 'TransactWriteCommand' && !raced) {
+        raced = true;
+        await putStock(oldPassWithHold);
+      }
+      return client.send(command);
+    });
+    const racingWriter = createDynamoCatalog({ tableName, inventoryTableName, client: racingClient });
+    await assert.rejects(racingWriter.repricePrototypeOffers(before, prices, mutation('reprice-replay')), failure('INVENTORY_HELD'));
+    assert.equal(raced, true);
+    assert.deepEqual(await reader.findPublished(prototype.slug), prototype);
+    assert.deepEqual(await stock(pass), oldPassWithHold);
+    assert.deepEqual(await stock(vip), oldVipStock);
+    assert.equal(await stock(newPass), undefined);
+    assert.equal(await stock(newVip), undefined);
+    const releaseV3 = { pk: `EVENT#${prototype.eventId}`, sk: 'RELEASE#0000000003' };
+    const release = async () => (await client.send(new GetCommand({ TableName: tableName, Key: releaseV3, ConsistentRead: true }))).Item;
+    assert.equal(await release(), undefined);
+
+    await putStock(oldPassStock);
+    const operation = mutation('reprice-replay');
+    assert.deepEqual(await Promise.all([
+      catalog.repricePrototypeOffers(before, prices, operation),
+      catalog.repricePrototypeOffers(before, [...prices].reverse(), operation),
+    ]), [updated, updated]);
+    assert.deepEqual(await catalog.inspectEvent(prototype.slug), { state: 'PUBLISHED', revision: 3, event: updated });
+    assert.deepEqual(await reader.findPublished(prototype.eventId), updated);
+    assert.deepEqual(await stock(pass), oldPassStock);
+    assert.deepEqual(await stock(vip), oldVipStock);
+    assert.deepEqual(await stock(newPass), { ...inventoryItem(updated, newPass), available: 17, held: 0, sold: 3 });
+    assert.deepEqual(await stock(newVip), inventoryItem(updated, newVip));
+    assert.deepEqual((await release())?.event, updated);
+    await assert.rejects(catalog.repricePrototypeOffers(before, prices, mutation('reprice-stale')), failure('EVENT_CONFLICT'));
+    await assert.rejects(catalog.repricePrototypeOffers(before, [{ ...prices[0], unitPriceMinor: 20_000 }], operation), failure('IDEMPOTENCY_CONFLICT'));
+    const audit = await client.send(new QueryCommand({
+      TableName: tableName, ConsistentRead: true, KeyConditionExpression: 'pk = :pk',
+      ExpressionAttributeValues: { ':pk': `AUDIT#${prototype.tenantId}` },
+    }));
+    assert.deepEqual(audit.Items?.map((row: { operation: string }) => row.operation).sort(), ['PUBLISH', 'REPRICE_PROTOTYPE', 'SAVE_DRAFT']);
+  });
+
+  await t.test('withdrawal publishes the official programme while keeping historical inventory and receipts', async () => {
+    const offer = { ...general, offerId: 'general', name: 'Acces general', unitPriceMinor: 100 };
+    const prototype = fixture({
+      eventId: 'center-stage-catalogue-test', slug: 'center-stage-catalogue-test', tenantId: 'eps-purchase-demo',
+      venue: 'Nibiru Center Stage, Promenada Nibiru', saleState: 'OPEN', saleOpensAt: '2027-07-01T00:00:00Z', offers: [offer],
+    });
+    await catalog.saveDraft(prototype, mutation('center-draft'));
+    await catalog.publishDraft(prototype.tenantId, prototype.eventId, mutation('center-publish'));
+    const paused = await catalog.changeSaleState(prototype.tenantId, prototype.eventId, 'PAUSED', mutation('center-pause'));
+    const before = { event: paused, revision: 3 };
+    const officialUrl = `https://nibiru.net/event/${prototype.slug}`;
+    const changed = mutation('center-withdraw');
+    const withdraw = () => catalog.withdrawPrototypeSale(before, officialUrl, changed);
+    const initialStock = inventoryItem(prototype, offer);
+    const historicalStock = { ...initialStock, available: 18, sold: 2 };
+    const Key = inventoryKey(prototype.eventId, offer.offerId, offer.version);
+    await client.send(new PutCommand({ TableName: inventoryTableName, Item: { ...historicalStock, available: 17, held: 1 } }));
+    await assert.rejects(catalog.withdrawPrototypeSale(before, 'https://nibiru.net/event/wrong-event', changed), failure('INVALID_EVENT'));
+    await assert.rejects(withdraw(), failure('INVENTORY_HELD'));
+    assert.deepEqual(await reader.findPublished(prototype.slug), paused);
+    await client.send(new PutCommand({ TableName: inventoryTableName, Item: historicalStock }));
+
+    const { saleOpensAt: _opens, ...metadata } = prototype;
+    const programme = { ...metadata, saleState: 'CLOSED', offers: [], officialUrl };
+    assert.deepEqual(await Promise.all([withdraw(), withdraw()]), [programme, programme]);
+    assert.deepEqual(await reader.findPublished(prototype.slug), programme);
+    assert.deepEqual(await catalog.inspectEvent(prototype.eventId), { state: 'PUBLISHED', revision: 4, event: programme });
+    const originalRelease = { pk: `EVENT#${prototype.eventId}`, sk: 'RELEASE#0000000002' };
+    const withdrawalRelease = { ...originalRelease, sk: 'RELEASE#0000000004' };
+    const get = async (Key: typeof originalRelease) => (await client.send(new GetCommand({ TableName: tableName, Key, ConsistentRead: true }))).Item;
+    assert.deepEqual((await get(originalRelease))?.event, prototype);
+    assert.deepEqual((await get(withdrawalRelease))?.event, programme);
+    assert.deepEqual((await client.send(new GetCommand({ TableName: inventoryTableName, Key, ConsistentRead: true }))).Item, historicalStock);
+    assert.deepEqual(await catalog.publishDraft(prototype.tenantId, prototype.eventId, mutation('center-publish')), prototype);
+    assert.deepEqual(await reader.findPublished(prototype.slug), programme);
+    await assert.rejects(catalog.changeSaleState(prototype.tenantId, prototype.eventId, 'OPEN', mutation('center-resume')), failure('INVALID_SALE_STATE'));
+    const audit = await client.send(new QueryCommand({
+      TableName: tableName, ConsistentRead: true, KeyConditionExpression: 'pk = :pk',
+      ExpressionAttributeValues: { ':pk': `AUDIT#${prototype.tenantId}` },
+    }));
+    assert.deepEqual(audit.Items?.filter((row: {eventId: string}) => row.eventId === prototype.eventId)
+      .map((row: { operation: string }) => row.operation).sort(), ['PAUSE', 'PUBLISH', 'SAVE_DRAFT', 'WITHDRAW_PROTOTYPE_SALE']);
+  });
 });

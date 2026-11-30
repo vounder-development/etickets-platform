@@ -70,12 +70,9 @@ export async function readReservationStock(client: DynamoDBDocumentClient, table
   return { ...key, tenantId, capacity, available, held, sold };
 }
 
-function updateStock(tableName: string, stock: ReservationStock, next: ReservationStock): Write {
+export function reservationStockCondition(stock: ReservationStock) {
   const { tenantId, eventId, offerId, offerVersion, capacity, available, held, sold } = stock;
-  if (!validStock(stock) || !validStock(next)) throw new Error('Invalid reservation stock transition');
-  return { Update: {
-    TableName: tableName, Key: stockKey(stock),
-    UpdateExpression: 'SET #available = :nextAvailable, #held = :nextHeld, #sold = :nextSold',
+  return {
     ConditionExpression: '#kind = :kind AND #tenantId = :tenantId AND #eventId = :eventId AND #offerId = :offerId'
       + ' AND #offerVersion = :offerVersion AND #capacity = :capacity AND #available = :available AND #held = :held AND #sold = :sold',
     ExpressionAttributeNames: {
@@ -85,7 +82,18 @@ function updateStock(tableName: string, stock: ReservationStock, next: Reservati
     ExpressionAttributeValues: {
       ':kind': 'INVENTORY', ':tenantId': tenantId, ':eventId': eventId, ':offerId': offerId,
       ':offerVersion': offerVersion, ':capacity': capacity, ':available': available, ':held': held, ':sold': sold,
-      ':nextAvailable': next.available, ':nextHeld': next.held, ':nextSold': next.sold,
+    },
+  };
+}
+
+function updateStock(tableName: string, stock: ReservationStock, next: ReservationStock): Write {
+  if (!validStock(stock) || !validStock(next)) throw new Error('Invalid reservation stock transition');
+  const condition = reservationStockCondition(stock);
+  return { Update: {
+    TableName: tableName, Key: stockKey(stock), ...condition,
+    UpdateExpression: 'SET #available = :nextAvailable, #held = :nextHeld, #sold = :nextSold',
+    ExpressionAttributeValues: {
+      ...condition.ExpressionAttributeValues, ':nextAvailable': next.available, ':nextHeld': next.held, ':nextSold': next.sold,
     },
   } };
 }

@@ -162,7 +162,7 @@ test('the opt-in programme simulator uses the regular checkout and issues ticket
   const response = await request('/v1/orders', payload, key);
   assert.equal(response.status, 201);
   const order = await response.json();
-  assert.equal(order.totalMinor, 200);
+  assert.equal(order.totalMinor, 195200);
   assert.equal(order.status, 'TICKETS_READY');
   assert.equal(order.nextAction, 'VIEW_TICKETS');
   assert.equal(order.paymentRedirectUrl, undefined);

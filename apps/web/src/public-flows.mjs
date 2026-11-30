@@ -150,7 +150,7 @@ function eventElement(board, tag, props, scope, children) {
       return { props: { ...props, style: { ...style, width: "100%", height: "auto", overflow: "visible" } }, children };
     }
     if (style?.overflowY === "auto") {
-      return { props: { ...props, style: { paddingBottom: selected ? 110 : 0 } }, children };
+      return { props: { ...props, style: { paddingBottom: selected ? style.paddingBottom : 0 } }, children };
     }
     if (style?.position === "absolute" && style.bottom?.startsWith("calc(10px")) {
       if (!selected) return null;
@@ -185,15 +185,6 @@ function eventElement(board, tag, props, scope, children) {
       offerVersion: selected.version,
       quantity: Math.min(quantity, selected.maxQuantity, selected.availability),
     });
-    if (board.artboardName.startsWith("V2-")) {
-      const arrow = Children.toArray(children).find((child) => child.type === "svg");
-      if (mobile) {
-        props["aria-label"] = undefined;
-        props.className = `${props.className} eps-mobile-add-to-cart`;
-        props.style = { ...props.style, width: "auto", flex: "0 1 auto", borderRadius: 999 };
-      }
-      return { props, children: ["Adaugă în coș", arrow] };
-    }
   }
   if (tag === "input" && props.type === "radio") props.disabled = scope.o?.unavailable;
   if (props["data-eps-click"] === "inc") props.disabled = !selected || quantity >= Math.min(selected.maxQuantity, selected.availability);

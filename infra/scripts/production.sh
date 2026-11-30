@@ -187,12 +187,14 @@ case "$command" in
     esac
     node apps/api/scripts/publish-catalog.ts "$@"
     ;;
-  publish-prototype-catalog)
+  prototype-catalog-plan|publish-prototype-catalog)
+    mode=plan
+    if [ "$command" = publish-prototype-catalog ]; then mode=apply; fi
     init_environment_backend "$prod_dir"
     table=$(terraform -chdir="$prod_dir" output -raw prototype_catalog_table_name)
     inventory_table=$(terraform -chdir="$prod_dir" output -raw prototype_commerce_table_name)
     actor=$(aws_call sts get-caller-identity --query Arn --output text)
-    node apps/api/scripts/publish-prototype-catalog.ts "$table" "$inventory_table" "$actor"
+    node apps/api/scripts/publish-prototype-catalog.ts "$mode" "$table" "$inventory_table" "$actor"
     ;;
   ticket-stock-plan|publish-ticket-stock)
     init_environment_backend "$prod_dir"

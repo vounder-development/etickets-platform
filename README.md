@@ -34,7 +34,7 @@ EPS_DYNAMODB_TEST_ENDPOINT=http://127.0.0.1:8000 pnpm test
 make purchase-demo
 ```
 
-Demo-ul intern rulează pe loopback și folosește interfața obișnuită EPS. La finalul checkoutului, simulatorul confirmă comanda și emite biletele direct. Programul include 1.000 de bilete de test per categorie, la prețul de 1 leu pe bilet. Evenimentele fără categorii anunțate primesc o categorie de acces general pentru test. Comenzile, stocul și biletele se păstrează în memoria procesului și se resetează la restart. Proxy-ul local pentru stagingul AWS folosește portul 3001 separat. [Deschide catalogul demo](http://localhost:3002/evenimente/).
+Demo-ul intern rulează pe loopback și folosește interfața obișnuită EPS. La finalul checkoutului, simulatorul confirmă comanda și emite biletele direct. Categoriile cu ofertă publicată pornesc cu 1.000 de bilete la tarifele din `catalog/prototype-prices.json`. Concertele fără ofertă publicată sunt disponibile în program. Comenzile, stocul și biletele se păstrează în memoria procesului și se resetează la restart. Proxy-ul local pentru stagingul AWS folosește portul 3001 separat. [Deschide catalogul demo](http://localhost:3002/evenimente/).
 
 ## Deploy
 
@@ -59,7 +59,9 @@ make publish-prototype-catalog
 make deploy
 ```
 
-`EPS_PROTOTYPE_CHECKOUT=0 make deploy` revine la programul informativ pe același domeniu. Checkoutul prototipului folosește tarife de 1 leu, sesiuni de vizitator și bilete generate fără procesator extern de plată. Comenzile sunt accesibile din sesiunea în care s-au creat.
+`EPS_PROTOTYPE_CHECKOUT=0 make deploy` revine la programul informativ pe același domeniu. Checkoutul prototipului folosește tarifele RON publicate de organizator sau vânzătorul autorizat, sesiuni de vizitator și bilete generate fără procesator extern de plată. Comenzile sunt accesibile din sesiunea în care s-au creat.
+
+Pentru o actualizare a tarifelor, verifică sursele și actualizează `catalog/prototype-prices.json`. `make prototype-catalog-plan` afișează schimbările. `make publish-prototype-catalog` aplică o nouă versiune de ofertă și păstrează stocul. Publicarea așteaptă încheierea rezervărilor active, iar comenzile confirmate păstrează prețul inițial.
 
 ## Program oficial în catalog
 

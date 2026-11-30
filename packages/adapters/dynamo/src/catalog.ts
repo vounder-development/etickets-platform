@@ -1,7 +1,7 @@
 import { catalogClient, createCatalogQueries, type DynamoCatalogOptions } from './catalog-read.ts';
 import { createCatalogWriter } from './catalog-write.ts';
 
-export { canAddPublishedImage, DynamoCatalogError, isOfficialCatalogSource, type CatalogMutation } from './catalog-write.ts';
+export { canAddPublishedImage, DynamoCatalogError, isOfficialCatalogSource, type CatalogMutation, type PrototypeOfferPrice } from './catalog-write.ts';
 
 export function createDynamoCatalog({
   tableName, inventoryTableName, client = catalogClient(), clock = Date.now,
