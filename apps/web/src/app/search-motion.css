@@ -1,0 +1,36 @@
+@property --eps-search-beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes eps-search-beam {
+  to { --eps-search-beam-angle: 360deg; }
+}
+
+form[role="search"] :is(a[aria-label="Caută"], button.eps-catalog-submit) {
+  position: relative;
+  isolation: isolate;
+}
+
+/* The rotating outline from the V2 Home search control. */
+form[role="search"] :is(a[aria-label="Caută"], button.eps-catalog-submit)::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  padding: 3px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--eps-search-beam-angle, 0deg), transparent 0 62%, #ef233c 80%, #dfe5eb 90%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: eps-search-beam 3.2s linear infinite;
+  z-index: -1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  form[role="search"] :is(a[aria-label="Caută"], button.eps-catalog-submit)::before {
+    animation: none;
+  }
+}

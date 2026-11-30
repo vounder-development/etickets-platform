@@ -1,9 +1,9 @@
-import { createElement as h, cloneElement, Children, Fragment } from "react";
+import { createElement as h, cloneElement, Children } from "react";
 import { ApiError, resourceLink } from "./api";
 import { publicApi } from "./api-client";
 import { accessLabels, availableOffers, eventDates, eventPlace, eventPrice, eventStatus, hasProgrammeArtwork, typeLabels } from "./catalog-view";
 import { catalogElement, catalogValues, mountCatalog } from "./catalog-interaction.mjs";
-import { homepageElement, homepageValues } from "./homepage.mjs";
+import { homepageElement, homepageValues, mountHomepage } from "./homepage.mjs";
 import { programmeAnchor, programmeContent, programmeProps } from "./event-programme.mjs";
 import { sheiiElement, sheiiValues } from "./sheii.mjs";
 import { coverProps, eventHref, imageIn, money, plainText, report, selectionHref } from "./view-data.mjs";
@@ -23,11 +23,7 @@ const fileToEvent = new Map(Object.entries({
 export function mountPublic(board) {
   const route = board.props.route;
   const query = new URLSearchParams(window.location.search);
-  if (route === "") {
-    publicApi.events(new URLSearchParams({ limit: "5" }), board.abort.signal)
-      .then(({ items }) => board.updateResources({ items }))
-      .catch(() => undefined);
-  }
+  if (route === "") mountHomepage(board);
   if (route === "evenimente" && board.artboardName === "V2-Catalog") mountCatalog(board);
 
   if (route === "event") {
@@ -36,13 +32,18 @@ export function mountPublic(board) {
       .then((event) => {
         if (board.abort.signal.aborted) return;
         const available = availableOffers(event);
+        const requested = available.find(({ offerId, version }) =>
+          offerId === query.get("offerId") && String(version) === query.get("offerVersion"));
         const preferred = available.find(({ offerId }) => offerId === board.state.offer);
-        const selected = preferred ?? available[0];
+        const selected = requested ?? preferred ?? available[0];
+        const requestedQuantity = Number(query.get("quantity"));
+        const quantity = requested ? (Number.isSafeInteger(requestedQuantity) && requestedQuantity > 0 ? requestedQuantity : 1)
+          : preferred ? board.state.qty : 1;
         document.title = `${event.name} · EPS`;
         board.updateResources({
           event,
           selectedOfferId: selected?.offerId,
-          quantity: preferred ? Math.min(board.state.qty, preferred.maxQuantity, preferred.availability) : 1,
+          quantity: selected ? Math.min(quantity, selected.maxQuantity, selected.availability) : 1,
         });
       })
       .catch((error) => {
@@ -121,24 +122,33 @@ const ticketUnits = { one: "bilet", few: "bilete", other: "de bilete" };
 const hasAllocation = ({ capacity }) => Number.isSafeInteger(capacity) && capacity > 0;
 
 function programmeTickets(options) {
-  return h(Fragment, { key: "ticket-options" },
-    options.some(hasAllocation) && h("p", { className: "eps-ticket-options-note" }, "Vânzarea EPS este închisă."),
-    h("ul", { className: "eps-ticket-options", "aria-label": "Tipuri de bilete" },
-      options.map((option, index) => {
-        const { name, description, capacity } = option;
-        return h("li", { key: `${index}:${name}` },
-          h("h3", null, name),
-          description && h("p", null, description),
-          hasAllocation(option) && h("p", { className: "eps-ticket-allocation" },
-            `Alocare EPS · ${ticketCount.format(capacity)} ${ticketUnits[ticketPlural.select(capacity)]}`),
-        );
-      }),
-    ),
+  return h("ul", { key: "ticket-options", className: "eps-ticket-options", "aria-label": "Tipuri de bilete" },
+    options.map((option, index) => {
+      const { name, description, capacity } = option;
+      return h("li", { key: `${index}:${name}` },
+        h("h3", null, name),
+        description && h("p", null, description),
+        hasAllocation(option) && h("p", { className: "eps-ticket-allocation" },
+          `Alocare EPS · ${ticketCount.format(capacity)} ${ticketUnits[ticketPlural.select(capacity)]}`),
+      );
+    }),
   );
 }
 
 function eventElement(board, tag, props, scope, children) {
   const mobile = board.artboardName === "V2-Mobil-Eveniment";
+  if (board.artboardName === "V2-Eveniment" && props.className === "eps-frame") {
+    const parts = Children.toArray(children);
+    const heading = parts.find((part) => part.type === "section" && part.props["aria-labelledby"] === "ev");
+    const poster = parts.find((part) => part.type === "figure" && part.props.className === "photo");
+    if (heading && poster) {
+      return { props, children: [
+        h("div", { key: "intro", className: "eps-event-desktop-intro" },
+          h("div", { className: "eps-event-desktop-grid" }, heading, poster)),
+        ...parts.filter((part) => part !== heading && part !== poster),
+      ] };
+    }
+  }
   if (board.artboardName === "V2-Eveniment" && tag === "div" &&
       Children.toArray(children).some((child) => child.props?.["aria-label"] === "EPS, pagina principală")) return null;
   if (mobile && tag === "a" && props["aria-label"] === "Înapoi") return null;
@@ -174,10 +184,7 @@ function eventElement(board, tag, props, scope, children) {
   const ticketOptions = programme && event.ticketOptions?.length ? event.ticketOptions : undefined;
   const programmeId = programmeAnchor(mobile);
   if (props.href === "/queue/") {
-    if (!selected) {
-      if (mobile) return null;
-      return { tag: "span", props: { style: { ...props.style, background: "transparent", color: "#111217" } }, children: [status] };
-    }
+    if (!selected) return null;
     props.href = selectionHref({
       eventId: event.eventId,
       eventSlug: event.slug,
@@ -189,18 +196,19 @@ function eventElement(board, tag, props, scope, children) {
   if (tag === "input" && props.type === "radio") props.disabled = scope.o?.unavailable;
   if (props["data-eps-click"] === "inc") props.disabled = !selected || quantity >= Math.min(selected.maxQuantity, selected.availability);
   if (props["data-eps-click"] === "dec") props.disabled = !selected || quantity <= 1;
-  if (props.href === "#oferte" && programme) {
+  if (props.href === "#oferte" && !selected) {
     const arrow = Children.toArray(children).find((child) => child?.type === "svg");
-    return ticketOptions
-      ? { props, children: ["Vezi biletele", arrow] }
-      : { props: { ...props, href: `#${programmeId}` }, children: ["Program și artiști", arrow] };
+    return { props, children: ["Vezi biletele", arrow] };
   }
-  if (props.href === "#oferte" && !selected) return null;
-  if (props.id === "oferte" && programme) {
-    if (!ticketOptions) return null;
-    const headingRow = Children.toArray(children).find((child) => child?.type === "div");
-    const heading = Children.toArray(headingRow?.props.children).find((child) => child?.type === "h2");
-    return { props, children: [heading, programmeTickets(ticketOptions)] };
+  if (!selected && (text === "TAXE INCLUSE" || text.startsWith("Prețurile includ taxa de emitere."))) return null;
+  const isTicketSection = tag === "section" && (props.id === "oferte" || section === "mo2");
+  if (isTicketSection && !selected) {
+    const heading = Children.toArray(children).find((child) => child?.type === "div" || child?.type === "h2");
+    const message = programme
+      ? (ticketOptions?.some(hasAllocation) ? "Vânzarea EPS este închisă." : "Biletele nu sunt încă disponibile.")
+      : status;
+    children = [heading, h("p", { key: "ticket-status", className: "eps-ticket-options-note", role: "status" }, message),
+      ticketOptions && programmeTickets(ticketOptions)];
   }
   if (tag === "h1") {
     const fontSize = mobile ? "clamp(32px, 15vw, 58px)" : "clamp(48px, 8vw, 150px)";
@@ -229,8 +237,6 @@ function eventElement(board, tag, props, scope, children) {
     }
   }
   if (tag === "figcaption") return { props, children: [eventPlace(event)] };
-  if (!selected && props.id === "mo2") return { props, children: [programme && !ticketOptions ? "detalii" : "bilete"] };
-  if (!selected && text === "TAXE INCLUSE") return null;
   if (text === "09—12.07 · VADU") return { props, children: [`${eventDates(event)} · ${event.city}`] };
   if (prototypePrice) return programme ? null : { props, children: [eventPrice(event).toUpperCase()] };
   const hasProgramme = programme || event.lineup.length || event.schedule.length;
@@ -251,15 +257,8 @@ function eventElement(board, tag, props, scope, children) {
     const localProgramme = hasProgramme
       ? h("section", { key: "programme", ...programmeProps(programmeId) }, programmeContent(event, programmeId, mobile))
       : null;
-    if (programme) {
-      const heading = Children.toArray(children).find((child) => child?.type === "div");
-      const link = h("a", { key: "programme-link", href: `#${programmeId}`, className: "eps-programme-link" }, "Program și artiști");
-      return { props, children: [heading, link, ticketOptions && programmeTickets(ticketOptions), ...details, localProgramme] };
-    }
-    const statusText = !selected
-      ? h("p", { key: "sale-status", role: "status", style: { margin: 0, color: "#B9C1CB" } }, status)
-      : null;
-    return { props, children: [...children, statusText, ...details, localProgramme] };
+    const link = programme && h("a", { key: "programme-link", href: `#${programmeId}`, className: "eps-programme-link" }, "Program și artiști");
+    return { props: { ...props, id: "oferte-mobil" }, children: [...children, link, ...details, localProgramme] };
   }
   return { props, children };
 }

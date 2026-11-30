@@ -2,6 +2,7 @@ import { Children, cloneElement, createElement as h, isValidElement } from "reac
 import { resourceLink } from "./api";
 import { publicApi } from "./api-client";
 import { eventCard } from "./catalog-view";
+import { eventSkeletons, EventListPlaceholder } from "./event-loading.mjs";
 import { plainText, report } from "./view-data.mjs";
 
 const typeNames = {
@@ -39,17 +40,20 @@ async function loadCatalog(board, query, cursor) {
   const params = new URLSearchParams(query);
   if (cursor) params.set("cursor", cursor);
   else if (!board.resources.facets || board.resources.facetType !== type) params.set("facets", "1");
-  board.updateResources({ loading: true });
+  board.updateResources({
+    loading: true, catalogError: false, error: undefined,
+    ...(cursor ? {} : { items: undefined, nextCursor: undefined }),
+  });
   try {
     const result = await publicApi.events(params, board.abort.signal);
-    if (requestNumber !== board.catalogRequest) return;
+    if (requestNumber !== board.catalogRequest || board.abort.signal.aborted) return;
     const items = cursor ? [...board.resources.items, ...result.items] : result.items;
     const facets = result.facets ? { facets: result.facets, facetType: type } : {};
     board.updateResources({ ...facets, items, nextCursor: result.nextCursor, appliedQuery: query, loading: false, error: undefined });
   } catch (error) {
     if (requestNumber !== board.catalogRequest || board.abort.signal.aborted) return;
-    board.updateResources({ loading: false });
-    if (query.size || board.resources.items) report(board, error);
+    board.updateResources({ loading: false, catalogError: !cursor });
+    if (cursor) report(board, error);
   }
 }
 
@@ -135,7 +139,7 @@ function catalogForm(board, props, children) {
 
 export function catalogValues(board, values) {
   const { items, nextCursor } = board.resources;
-  const current = { ...values, types: [], filtered: false };
+  const current = { ...values, types: [], filtered: false, events: [], countLabel: "" };
   if (!items || !values.events) return current;
   const looks = new Map(values.events.map((card) => [card.img.slice(1), card.titleStyle]));
   const events = items.map((event, index) => eventCard(event, index, looks.get(event.image)));
@@ -157,20 +161,27 @@ export function catalogElement(board, tag, props, children) {
   if (tag === "main") props.style = { ...props.style, paddingInline: "clamp(16px, 4vw, 32px)", paddingLeft: undefined, paddingRight: undefined };
   if (tag === "h1") props.style = { ...props.style, fontSize: "clamp(min(38px, 10.5vw), 8vw, 120px)" };
   if (tag === "ul" && props.style?.display === "grid") {
-    if (board.resources.items?.length === 0) {
-      const message = board.resources.appliedQuery?.size ? "Nu sunt evenimente care corespund filtrelor." : "Nu sunt încă evenimente publicate.";
+    const { items, loading, appliedQuery, catalogError } = board.resources;
+    const listStyle = { ...props.style, gridTemplateColumns: "repeat(auto-fill, minmax(min(290px, 100%), 1fr))" };
+    if (catalogError || items?.length === 0) {
+      const message = catalogError ? "Momentan nu am putut încărca evenimentele." :
+        appliedQuery?.size ? "Nu sunt evenimente care corespund filtrelor." : "Nu sunt încă evenimente publicate.";
       return { tag: "p", props: { role: "status", style: { margin: 0, color: "#B9C1CB" } }, children: [message] };
     }
-    props.style = { ...props.style, gridTemplateColumns: "repeat(auto-fill, minmax(min(290px, 100%), 1fr))" };
-    if (board.resources.loading) props["aria-busy"] = true;
+    if (!items) {
+      return { tag: EventListPlaceholder, props: { listStyle, count: 4, variant: "catalog" }, children: [] };
+    }
+    props.style = listStyle;
+    if (loading) return { props: { ...props, "aria-busy": true }, children: [...children, ...eventSkeletons(2, "catalog")] };
   }
   if (tag === "button" && text === "Încarcă mai multe") {
-    const { items, nextCursor, loading, query } = board.resources;
-    if (items && !nextCursor) return null;
-    props.disabled = !nextCursor || loading;
+    const { nextCursor, loading, query } = board.resources;
+    if (!nextCursor) return null;
+    props.disabled = loading;
     props.onClick = () => {
       if (nextCursor && !loading) void loadCatalog(board, query, nextCursor);
     };
+    if (loading) return { props, children: ["Se încarcă…"] };
   }
   return { props, children };
 }

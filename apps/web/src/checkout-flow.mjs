@@ -20,6 +20,31 @@ const expiredMessage = "Rezervarea a expirat. Alege din nou biletele.";
 const paymentStatusHref = (id) => resourceLink("/payment-verification/", { id });
 const isOrderPreview = (resource) => resource?.checkoutMode === "ORDER_PREVIEW";
 
+function validSelection({ offerId, offerVersion, quantity }) {
+  return typeof offerId === "string" && resourceId.test(offerId) && Number.isSafeInteger(offerVersion) && offerVersion >= 1 &&
+    Number.isInteger(quantity) && quantity >= 1 && quantity <= 8;
+}
+
+function bookingBack({ eventSlug, reservation, bookingSelection }) {
+  if (!resourceId.test(eventSlug ?? "")) return { href: "/evenimente/", label: "Înapoi la evenimente" };
+  const selection = reservation ?? bookingSelection;
+  const { offerId, offerVersion, quantity } = selection && validSelection(selection) ? selection : {};
+  return { href: resourceLink("/event/", { slug: eventSlug, offerId, offerVersion, quantity }), label: "Înapoi la eveniment" };
+}
+
+function bookingHeader(board, props, children) {
+  const { href, label } = bookingBack(board.resources);
+  const back = h("a", {
+    href, "aria-label": label,
+    style: { display: "inline-flex", alignItems: "center", gap: 6, minHeight: 44, color: "inherit", fontWeight: 700, textDecoration: "none" },
+  },
+  h("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2,
+    strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: "M19 12H5m7 7-7-7 7-7" })),
+  "Înapoi");
+  const [title, ...rest] = Children.toArray(children);
+  return { props, children: [h("div", { style: { display: "flex", alignItems: "center", gap: 12 } }, back, title), ...rest] };
+}
+
 export function stopTimer(board) {
   window.clearTimeout(board.pollTimer);
 }
@@ -45,14 +70,12 @@ async function enterQueue(board, query) {
     offerVersion: Number(query.get("offerVersion")),
     quantity: Number(query.get("quantity")),
   };
-  const slug = query.get("slug") ?? eventId;
-  if (resourceId.test(slug)) board.updateResources({ eventSlug: slug });
-  if (!resourceId.test(eventId) || !resourceId.test(offerId) ||
-      !Number.isSafeInteger(selected.offerVersion) || selected.offerVersion < 1 ||
-      !Number.isInteger(selected.quantity) || selected.quantity < 1 || selected.quantity > 8) {
+  if (resourceId.test(eventId)) board.updateResources({ eventSlug: eventId });
+  if (!resourceId.test(eventId) || !validSelection(selected)) {
     board.updateResources({ block: true, error: "Alege biletele de pe pagina evenimentului." });
     return;
   }
+  board.updateResources({ bookingSelection: selected });
 
   const signal = board.abort.signal;
   const endpoint = `${eventPath(eventId)}/queue`;
@@ -81,7 +104,7 @@ async function enterQueue(board, query) {
 
   async function reserve() {
     const response = await commerceApi.reserve(selected, { signal, key: attempt.holdKey });
-    if (!signal.aborted) window.location.replace(resourceLink("/checkout/", { id: response.reservationId, slug: attempt.eventSlug }));
+    if (!signal.aborted) window.location.replace(resourceLink("/checkout/", { id: response.reservationId, slug: attempt.eventSlug ?? eventId }));
   }
 
   async function admit(status) {
@@ -149,6 +172,7 @@ async function readCheckout(board, id) {
   const signal = board.abort.signal;
   const reservation = await commerceApi.reservation(id, signal);
   if (signal.aborted || resumeAttachedOrder(reservation)) return false;
+  board.updateResources({ eventSlug: reservation.eventId, bookingSelection: reservation });
   const event = await request(eventPath(reservation.eventId), signal);
   if (signal.aborted) return false;
   board.updateResources({ reservation, event, eventSlug: event.slug, error: undefined, block: false });
@@ -327,12 +351,13 @@ export function mountCheckout(board, query) {
 
 export function checkoutStatus(board) {
   const { route } = board.props;
-  const { queue, reconnect, reservation, order, error, block, eventSlug } = board.resources;
+  const { queue, reconnect, reservation, order, error, block } = board.resources;
   if (route === "queue" || route === "checkout") {
-    const back = { href: eventSlug ? eventHref(eventSlug) : "/evenimente/", action: eventSlug ? "Înapoi la eveniment" : "Vezi evenimentele" };
+    const { href, label: action } = bookingBack(board.resources);
+    const back = { href, action };
     if (error && block) return { block: true, error, message: error, ...back };
     if (route === "queue" && !queue) return { block: true, message: reconnect ? "Reîncercăm conexiunea…" : "Verificăm accesul la vânzare…", ...back };
-    if (route === "checkout" && !reservation) return { block: true, message: "Încărcăm rezervarea…" };
+    if (route === "checkout" && !reservation) return { block: true, message: "Încărcăm rezervarea…", ...back };
   }
   if (route.startsWith("payment-")) {
     if ((error && block) || (order && !isOrderPreview(order) && orderTerminal[order.status] && order.status !== "REFUND_PENDING")) {
@@ -400,6 +425,7 @@ export function checkoutElement(board, tag, props, _scope, children) {
   const click = props["data-eps-click"];
   const text = plainText(children);
   const { order, event, reservation, pending, queue, queueChoice, queueUpdatedAt, remainingSeconds = 0 } = board.resources;
+  if (tag === "header" && (route === "queue" || route === "checkout")) return bookingHeader(board, props, children);
   if (route === "queue") {
     if (click === "admit" || props.href === "/checkout/") return null;
     if (text === "Tideline 2027") return { props, children: [event?.name] };
@@ -461,7 +487,7 @@ export function checkoutElement(board, tag, props, _scope, children) {
         style: { ...props.style, border: 0, fontFamily: "inherit", cursor: "pointer" },
         onClick: () => submitCheckout(board) }, children: preview ? ["Creează comanda de test"] : children };
     }
-    if (props.href === "/event/") props.href = eventHref(event.slug);
+    if (props.href === "/event/") props.href = bookingBack(board.resources).href;
     if (tag === "select" && props.id === "cat") {
       return {
         props: { ...props, value: heldOffer?.offerId ?? "", disabled: !canChange || !alternatives,

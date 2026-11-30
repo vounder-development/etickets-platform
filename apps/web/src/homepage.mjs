@@ -1,6 +1,8 @@
 import { Children, cloneElement, createElement as h, isValidElement } from "react";
 import { resourceLink } from "./api";
+import { publicApi } from "./api-client";
 import { eventCard, eventDates, eventPlace, eventPrice, eventStatus, hasProgrammeArtwork, saleIsActive, typeLabels } from "./catalog-view";
+import { EventListPlaceholder } from "./event-loading.mjs";
 import { coverProps, eventHref, plainText } from "./view-data.mjs";
 
 const categories = {
@@ -13,13 +15,22 @@ const categories = {
 };
 
 const nodes = (children) => Children.toArray(children).filter(isValidElement);
-const emptyCatalog = () => h("p", { key: "catalog-empty", role: "status", style: { color: "#B9C1CB", margin: 0 } }, "Nu sunt încă evenimente publicate.");
+
+export async function mountHomepage(board) {
+  const signal = board.abort.signal;
+  try {
+    const { items } = await publicApi.events(new URLSearchParams({ limit: "5" }), signal);
+    if (!signal.aborted) board.updateResources({ items });
+  } catch {
+    if (!signal.aborted) board.updateResources({ homeEventsError: true });
+  }
+}
 
 export function homepageValues(board, values) {
-  if (!board.resources.items || !values.events) return values;
+  if (!values.events) return values;
   return {
     ...values,
-    events: board.resources.items.slice(1, 5).map((event, index) => eventCard(event, index)),
+    events: (board.resources.items ?? []).slice(1, 5).map((event, index) => eventCard(event, index)),
   };
 }
 
@@ -84,20 +95,38 @@ function featuredArtwork(event, mobile) {
   ];
 }
 
+function featuredLoading(style, mobile) {
+  return {
+    tag: "div",
+    props: {
+      style, className: mobile ? "eps-featured-loading eps-featured-loading--compact" : "eps-featured-loading",
+      "aria-hidden": true,
+    },
+    children: [
+      h("span", { key: "image", className: "eps-event-loading-shape eps-event-skeleton-image" }),
+      h("div", { key: "details", className: "eps-event-skeleton-details" },
+        h("span", { className: "eps-event-loading-shape" }),
+        h("span", { className: "eps-event-loading-shape" }),
+      ),
+    ],
+  };
+}
+
 export function homepageElement(board, tag, props, children) {
   const mobile = board.artboardName === "V2-Mobil-Home";
   if (mobile && props.className === "eps-frame") {
     props.style = { ...props.style, width: "100%", height: "auto", minHeight: "100vh" };
   }
-  const items = board.resources.items;
-  if (!items) return { props, children };
-  if (tag === "p" && items.length && items.every((event) => event.programmeOnly) &&
+  const { items, homeEventsError } = board.resources;
+  const pending = !items && !homeEventsError;
+  if (tag === "p" && items?.length && items.every((event) => event.programmeOnly) &&
       /biletele alese|biletele potrivite/i.test(plainText(children))) {
     return { props, children: ["Trei întrebări. Sheii îți arată evenimentele potrivite gusturilor tale."] };
   }
 
   if (tag === "a" && props.href === "/event/" && props["aria-label"]?.startsWith("Tideline 2027")) {
-    const [featured] = items;
+    if (pending) return featuredLoading(props.style, mobile);
+    const featured = items?.[0];
     if (!featured) return null;
     const link = { ...props, href: eventHref(featured.slug), "aria-label": featured.name };
     if (hasProgrammeArtwork(featured)) {
@@ -115,8 +144,16 @@ export function homepageElement(board, tag, props, children) {
   }
 
   if (tag === "div" && props.className === "marquee") {
+    if (pending) {
+      const count = mobile ? 6 : 10;
+      return {
+        props: { ...props, style: { ...props.style, animation: "none" } },
+        children: [h("span", { key: "ticker", className: "eps-event-marquee-loading" },
+          ...Array.from({ length: count }, (_, index) => h("span", { key: index, className: "eps-event-loading-shape" })))],
+      };
+    }
     const [label, separator] = nodes(children);
-    const messages = items.length
+    const messages = items?.length
       ? items.slice(0, 5).map((event) => `${event.name} · ${eventDates(event)} · ${event.city}`)
       : ["festivaluri", "concerte", "teatru", "sport"];
     return {
@@ -127,15 +164,20 @@ export function homepageElement(board, tag, props, children) {
     };
   }
 
-  if (tag === "section" && props["aria-labelledby"] === "mnext") {
+  if (tag === "section" && ["next", "mnext"].includes(props["aria-labelledby"])) {
     const [heading, list] = nodes(children);
-    if (!items.length) return { props, children: [heading, emptyCatalog()] };
-    return { props, children: [heading, mobileCards(list, items)] };
-  }
-
-  if (tag === "section" && props["aria-labelledby"] === "next" && !items.length) {
-    const [heading] = nodes(children);
-    return { props, children: [heading, emptyCatalog()] };
+    if (pending) {
+      const placeholder = h(EventListPlaceholder, {
+        key: "events-loading", listStyle: list.props.style, count: mobile ? 3 : 4, variant: mobile ? "compact" : "home",
+      });
+      return { props, children: [heading, placeholder] };
+    }
+    if (homeEventsError || items.length < 2) {
+      const message = homeEventsError ? "Momentan nu am putut încărca evenimentele." :
+        items.length ? "Nu sunt alte evenimente publicate." : "Nu sunt încă evenimente publicate.";
+      return { props, children: [heading, h("p", { key: "events-status", role: "status", style: { color: "#B9C1CB", margin: 0 } }, message)] };
+    }
+    if (mobile) return { props, children: [heading, mobileCards(list, items)] };
   }
 
   return { props, children };

@@ -500,6 +500,134 @@ a.eps-programme-link {
   margin-inline: auto;
 }
 
+@media (min-width: 768px) {
+  .eps-event-desktop-intro {
+    background: #dfe5eb;
+  }
+
+  .eps-event-desktop-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(288px, 31vw, 420px);
+    gap: clamp(30px, 5vw, 72px);
+    max-width: 1360px;
+    margin-inline: auto;
+    padding: 32px;
+    box-sizing: border-box;
+  }
+
+  .eps-event-desktop-grid > section {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .eps-event-desktop-grid > section > div:last-child {
+    width: 100%;
+    margin: 0 !important;
+    padding: 16px 2px 120px !important;
+    gap: clamp(18px, 2vw, 28px) !important;
+    box-sizing: border-box;
+  }
+
+  .eps-event-desktop-grid ul[aria-label="Pe scurt"] {
+    margin: 0 !important;
+    font-size: 12px !important;
+    letter-spacing: .04em !important;
+  }
+
+  .eps-event-desktop-grid ul[aria-label="Pe scurt"] li {
+    padding: 6px 11px !important;
+  }
+
+  .eps-event-desktop-grid h1 {
+    margin: 0 !important;
+    font-size: clamp(40px, 5.3vw, 78px) !important;
+    line-height: .93 !important;
+    text-wrap: balance;
+  }
+
+  .eps-event-desktop-grid a:focus-visible {
+    outline: 3px solid #ef233c;
+    outline-offset: 4px;
+  }
+
+  .eps-event-desktop-grid > section > div[aria-hidden]:first-child {
+    top: auto !important;
+    bottom: -178px;
+    right: -128px !important;
+    width: 340px !important;
+    height: 340px !important;
+    border-width: 28px !important;
+  }
+
+  .eps-event-desktop-grid > section > div[aria-hidden]:nth-child(2) {
+    top: auto !important;
+    right: 166px !important;
+    bottom: 98px;
+    width: 36px !important;
+    height: 36px !important;
+  }
+
+  .eps-event-desktop-grid > section > div[aria-hidden]:nth-child(3) {
+    bottom: 90px !important;
+    height: 8px !important;
+  }
+
+  .eps-event-desktop-grid > section > svg {
+    height: 88px !important;
+  }
+
+  .eps-event-desktop-grid > figure {
+    align-self: start;
+    height: auto !important;
+    border-radius: 24px;
+  }
+
+  .eps-event-desktop-grid > figure > :is(img, .eps-event-cover) {
+    width: calc(100% - 24px) !important;
+    height: auto !important;
+    margin: 12px 12px 0;
+    aspect-ratio: 4 / 5;
+    object-fit: contain !important;
+  }
+
+  .eps-event-desktop-grid > figure > figcaption {
+    position: static !important;
+    padding: 12px 16px !important;
+  }
+
+  .eps-event-desktop-grid > figure > span[aria-hidden]:not(.eps-event-cover) {
+    top: 12px !important;
+  }
+
+  .eps-event-desktop-grid > figure > span[aria-hidden]:nth-last-child(2) {
+    right: 12px !important;
+  }
+
+  .eps-event-desktop-grid > figure > span[aria-hidden]:last-child {
+    left: 12px !important;
+  }
+
+  .eps-event-desktop-intro + main {
+    width: 100%;
+    padding-block: 56px 80px !important;
+    gap: clamp(56px, 6vw, 80px) !important;
+    box-sizing: border-box;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 999px) {
+  .eps-event-desktop-grid {
+    grid-template-columns: minmax(0, 1fr) 250px;
+    gap: 24px;
+    padding: 24px;
+  }
+
+  .eps-event-desktop-grid > section > div:last-child {
+    padding-bottom: 104px !important;
+  }
+}
+
 .eps-ticket-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));

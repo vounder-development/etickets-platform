@@ -4,8 +4,10 @@ const links = [
   { route: "sheii", href: "/sheii/", label: "Sheii" },
 ] as const;
 
+const eventRoutes = new Set(["event", "queue", "checkout"]);
+
 export function hasSiteNavigation(route: string) {
-  return route !== "sheii" && (route === "event" || route === "cont" || links.some((link) => link.route === route));
+  return route !== "sheii" && (eventRoutes.has(route) || route === "cont" || links.some((link) => link.route === route));
 }
 
 export function SiteNavigation({ route }: { route: string }) {
@@ -13,7 +15,7 @@ export function SiteNavigation({ route }: { route: string }) {
     <a
       key={link.route}
       href={link.href}
-      aria-current={route === link.route ? "page" : route === "event" && link.route === "evenimente" ? "location" : undefined}
+      aria-current={route === link.route ? "page" : eventRoutes.has(route) && link.route === "evenimente" ? "location" : undefined}
     >
       {link.label}
     </a>
