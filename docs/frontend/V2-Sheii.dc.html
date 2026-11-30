@@ -125,7 +125,7 @@ button{font:inherit}
 <article style="position: relative; flex-shrink: 0; overflow: hidden; border-radius: 24px; background: #1A1C23">
 <sc-if value="{{ r.scratch }}" hint-placeholder-val="{{ false }}">
 <div style="{{ r.scratchWrap }}">
-<canvas ref="{{ r.setCanvas }}" aria-hidden="true" onPointerDown="{{ r.scDown }}" onPointerMove="{{ r.scMove }}" onPointerUp="{{ r.scUp }}" onPointerCancel="{{ r.scUp }}" style="position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair"></canvas>
+<canvas ref="{{ r.setCanvas }}" aria-hidden="true" onPointerDown="{{ r.scDown }}" onPointerMove="{{ r.scMove }}" onPointerUp="{{ r.scUp }}" onPointerCancel="{{ r.scUp }}" style="position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: crosshair"></canvas>
 <button type="button" onClick="{{ r.reveal }}" hidden="{{ r.revealed }}" style="position: absolute; right: 12px; bottom: 12px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 0; background: #111217; color: #DFE5EB; font-weight: 700; cursor: pointer">Arată direct</button>
 </div>
 </sc-if>
