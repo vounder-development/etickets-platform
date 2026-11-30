@@ -104,7 +104,7 @@ function AccountWristband({ demo }) {
   const { wristband, squadId } = demo;
   return h("section", { className: "eps-account-wristband", "aria-labelledby": "account-wristband" },
     h("div", null, h("h2", { id: "account-wristband" }, "Brățara mea"),
-      h("p", null, `Pulse în Parc · Demo · ${wristband.reference}`)),
+      h("p", null, [demo.eventName, "Demo", wristband.reference].filter(Boolean).join(" · "))),
     h("dl", null,
       h("div", null, h("dt", null, "Sold disponibil"), h("dd", null, money(wristband.balanceMinor))),
       h("div", null, h("dt", null, "Fondul Squad"), h("dd", null, money(wristband.poolMinor)))),

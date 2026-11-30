@@ -167,9 +167,9 @@
   align-items: center;
   gap: 18px 24px;
   padding: clamp(18px, 3vw, 28px);
-  border: 1px solid #373b46;
+  border: 1px solid #4f4369;
   border-radius: 22px;
-  background: #1a1c23;
+  background: radial-gradient(ellipse at 99% 5%, #39304f, transparent 63%), #1e1929;
 }
 .eps-account-main .eps-account-wristband h2 { margin: 0; font: 800 24px/1.15 Geist, system-ui, sans-serif !important; }
 .eps-account-wristband p { margin: 5px 0 0; color: #b9c1cb; font-size: 13px; overflow-wrap: anywhere; }
@@ -189,7 +189,7 @@
   font-weight: 700;
   text-decoration: none;
 }
-.eps-account-wristband-links a:first-child { border-color: #dfe5eb; background: #dfe5eb; color: #111217; }
+.eps-account-wristband-links a:first-child { border-color: #d7f980; background: #d7f980; color: #161e0e; }
 
 .eps-account-edit-profile, .eps-account-profile-form button {
   min-height: 44px;

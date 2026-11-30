@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, clearFragment, idempotencyKey, mutate, request, resourceLink, type ApiBody, type ApiResult } from "./api";
 import { publicApi } from "./api-client";
+import { ArchiveProgramme } from "./squad-archive";
 
 type Group = ApiResult<"squad">;
 type Member = Group["members"][number];
@@ -11,7 +12,8 @@ type Groups = ApiResult<"squads">;
 type Tickets = ApiResult<"myTickets">;
 type Run = <T>(path: string, payload: unknown, method?: "PATCH" | "POST") => Promise<T | undefined>;
 const tokenKey = "epsSquadInvitation";
-const tabs = ["Program", "Bilete", "Grup", "Cheltuieli", "Brățară"] as const;
+const tabs = { program: "Program", tickets: "Bilete", group: "Grup", expenses: "Cheltuieli", wristband: "Brățară" } as const;
+type SquadTab = keyof typeof tabs;
 const gateDuration = 10 * 60_000;
 const fullName = (member?: Member) => member && [member.firstName, member.lastName].filter(Boolean).join(" ");
 const lei = new Intl.NumberFormat("ro-RO", { style: "currency", currency: "RON" });
@@ -28,6 +30,11 @@ function note(error: unknown) {
 
 function panel(title: string, children: ReactNode) {
   return <section className="eps-squad-panel"><h2>{title}</h2>{children}</section>;
+}
+
+function Avatar({ member }: { member: Member }) {
+  const initials = [member.firstName, member.lastName].filter(Boolean).map(name => [...name][0]).join("");
+  return <span aria-hidden="true" className="eps-squad-avatar">{initials}</span>;
 }
 
 function PersonFields() {
@@ -189,9 +196,9 @@ function GroupTickets({ group, run, pending }: { group: Group; run: Run; pending
 function DemoTickets({ group, run, pending, refresh }: { group: Group; run: Run; pending: boolean; refresh: () => void }) {
   const tickets = group.demo!.tickets;
   const availableMembers = group.members.filter(member => !tickets.some(ticket => ticket.memberId === member.id));
-  return panel("Bilete demonstrative", <ul className="eps-squad-list">{tickets.map(ticket => <li key={ticket.id}>
-    <div><strong>{ticket.name}</strong><span>{ticket.id.toUpperCase()}</span></div>
-    <span>{ticket.memberId ? fullName(group.members.find(member => member.id === ticket.memberId)) : "Disponibil pentru distribuire"}</span>
+  return panel("Bilete demonstrative", <ul className="eps-squad-tickets">{tickets.map((ticket, index) => <li key={ticket.id}>
+    <div className="eps-squad-ticket-stub"><span>Bilet {String(index + 1).padStart(2, "0")}</span><strong>{ticket.name}</strong></div>
+    <div className="eps-squad-ticket-holder">{ticket.memberId ? fullName(group.members.find(member => member.id === ticket.memberId)) : "Disponibil pentru distribuire"}</div>
     {!ticket.memberId && <form onSubmit={async event => {
       event.preventDefault();
       const { memberId } = Object.fromEntries(new FormData(event.currentTarget));
@@ -208,14 +215,16 @@ function DemoTickets({ group, run, pending, refresh }: { group: Group; run: Run;
 
 function Wristband({ demo, run, pending, refresh }: { demo: NonNullable<Group["demo"]>; run: Run; pending: boolean; refresh: () => void }) {
   const { reference, balanceMinor, poolMinor } = demo.wristband;
-  return panel("Brățara mea", <>
-    <p className="eps-squad-muted">Solduri și operațiuni simulate pentru Pulse în Parc.</p>
-    <dl className="eps-squad-wallet">
-      <div><dt>Brățară</dt><dd>{reference}</dd></div>
+  return <div className="eps-squad-grid">
+    <section className="eps-squad-band" aria-labelledby="eps-squad-band-title">
+      <header><h2 id="eps-squad-band-title">Brățara mea</h2><span>{reference}</span></header>
+      <dl className="eps-squad-wallet">
       <div><dt>Sold disponibil</dt><dd>{money(balanceMinor)}</dd></div>
       <div><dt>Fondul Squad</dt><dd>{money(poolMinor)}</dd></div>
-    </dl>
-    <form onSubmit={async event => {
+      </dl>
+      <p>Solduri demo</p>
+    </section>
+    {panel("Alimentare și transfer", <form onSubmit={async event => {
       event.preventDefault();
       const form = event.currentTarget;
       const fields = new FormData(form);
@@ -230,8 +239,8 @@ function Wristband({ demo, run, pending, refresh }: { demo: NonNullable<Group["d
         <label>Sumă în lei<input name="amount" type="number" step="0.01" min="0.01" max="1000" required inputMode="decimal" /></label>
       </div>
       <button className="eps-squad-button" disabled={pending}>Simulează operațiunea</button>
-    </form>
-  </>);
+    </form>)}
+  </div>;
 }
 
 const escapeIcs = (value: string) => value.replace(/\\/gu, "\\\\").replace(/[;,]/gu, "\\$&").replace(/\r?\n/gu, "\\n");
@@ -260,11 +269,11 @@ function GroupDetails({ group, run, refresh, pending }: { group: Group; run: Run
   const [pinMessage, setPinMessage] = useState("");
   const meeting = group.meeting;
   const waits = group.gateWaits.filter(wait => wait.reportedAt > Date.now() - gateDuration);
-  return <>
+  return <div className="eps-squad-grid">
     {panel("Membrii grupului", <>
-      <ul className="eps-squad-list">{group.members.map(member => <li key={member.id}>
-        <strong>{fullName(member)}</strong>{member.id === group.ownerId ? <span>Organizatorul grupului</span>
-          : group.demo && <span>Prieten fictiv</span>}
+      <ul className="eps-squad-list eps-squad-people">{group.members.map(member => <li key={member.id}>
+        <Avatar member={member} /><div><strong>{fullName(member)}</strong>{member.id === group.ownerId ? <span>Organizatorul grupului</span>
+          : group.demo && <span>Prieten fictiv</span>}</div>
       </li>)}</ul>
       {!group.demo && group.ownerId === group.viewerId && <button className="eps-squad-button" disabled={pending} onClick={async () => {
         const result = await run<ApiResult<"inviteSquad">>(detailPath(group.id, "/invitations"), {});
@@ -288,7 +297,7 @@ function GroupDetails({ group, run, refresh, pending }: { group: Group; run: Run
         {Date.parse(meeting.at) - Date.now() > 0 && Date.parse(meeting.at) - Date.now() <= 5 * 60_000 &&
           <p role="status">Întâlnirea începe în mai puțin de cinci minute.</p>}
         <div className="eps-squad-actions">
-          <button type="button" className="eps-squad-link" onClick={() => addCalendar(group, meeting)}>Adaugă alarma în calendar</button>
+          {Date.parse(meeting.at) > Date.now() && <button type="button" className="eps-squad-link" onClick={() => addCalendar(group, meeting)}>Adaugă alarma în calendar</button>}
           {meeting.latitude !== undefined && meeting.longitude !== undefined &&
             <a className="eps-squad-link" href={`https://www.openstreetmap.org/?mlat=${meeting.latitude}&mlon=${meeting.longitude}#map=18/${meeting.latitude}/${meeting.longitude}`}>Deschide harta</a>}
         </div>
@@ -301,6 +310,7 @@ function GroupDetails({ group, run, refresh, pending }: { group: Group; run: Run
         const body = { place: String(fields.get("place")), at: at.toISOString(), ...pin } satisfies ApiBody<"squadMeeting">;
         if (await run(detailPath(group.id, "/meeting"), body, "PATCH")) refresh();
       }}>
+        {group.event?.archive && <p className="eps-squad-muted">Setează o dată viitoare ca să testezi alarma de grup.</p>}
         <div className="eps-squad-fields">
           <label>Locul întâlnirii<input name="place" maxLength={250} required /></label>
           <label>Data și ora locală<input name="at" type="datetime-local" required /></label>
@@ -325,11 +335,11 @@ function GroupDetails({ group, run, refresh, pending }: { group: Group; run: Run
           <strong>{wait.minutes} min</strong>
         </li>)}</ul>
       : <p>Operatorii nu au publicat estimări în ultimele zece minute.</p>)}
-  </>;
+  </div>;
 }
 
 function Expenses({ group, run, pending, refresh }: { group: Group; run: Run; pending: boolean; refresh: () => void }) {
-  return <>
+  return <div className="eps-squad-grid">
     {panel("Decontul grupului", <>
       <ul className="eps-squad-list">{group.members.map(member => <li key={member.id}>
         <strong>{fullName(member)}</strong><span>{member.netMinor > 0 ? "De primit" : member.netMinor < 0 ? "De plătit" : "Echilibrat"} · {money(Math.abs(member.netMinor))}</span>
@@ -368,35 +378,63 @@ function Expenses({ group, run, pending, refresh }: { group: Group; run: Run; pe
       </fieldset>
       <button className="eps-squad-button" disabled={pending}>Salvează și împarte suma</button>
     </form>)}
-  </>;
+  </div>;
 }
 
 function GroupWorkspace({ group, run, refresh, pending }: { group: Group; run: Run; refresh: () => void; pending: boolean }) {
-  const [tab, select] = useState<(typeof tabs)[number]>("Program");
+  const [tab, setTab] = useState<SquadTab>("program");
+  const archive = group.event?.archive;
+  const [eventTitle, edition] = group.event?.name.match(/^(.*) (\d{4})$/u)?.slice(1) ?? [group.event?.name];
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    if (requested === "tickets") select("Bilete");
-    if (requested === "expenses") select("Cheltuieli");
-    if (requested === "wristband" && group.demo) select("Brățară");
+    if (requested && Object.hasOwn(tabs, requested) && (requested !== "wristband" || group.demo)) setTab(requested as SquadTab);
   }, [Boolean(group.demo)]);
+  const select = (next: SquadTab) => {
+    setTab(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", next);
+    window.history.replaceState(null, "", url);
+  };
   const untilMeeting = group.meeting ? Date.parse(group.meeting.at) - Date.now() : -1;
   return <>
-    <div className="eps-squad-heading"><div><a className="eps-squad-back" href="/squad/">Squad-urile mele</a><h1>{group.name}</h1>
-      {group.event && <p>{group.event.name} · {group.event.venue}</p>}</div></div>
-    {tab !== "Grup" && untilMeeting > 0 && untilMeeting <= 5 * 60_000 && <div className="eps-squad-panel">
+    <a className="eps-squad-back" href="/squad/"><span aria-hidden="true">←</span> Squad-urile mele</a>
+    {archive && group.event ? <header className="eps-squad-hero" data-compact={tab !== "program"}>
+      <img className="eps-squad-hero-image" src={group.event.image} alt="" fetchPriority="high" />
+      <div className="eps-squad-hero-content">
+        <span className="eps-squad-overline">Arhivă festival</span>
+        <h1>{eventTitle}{edition && <> <span>{edition}</span></>}</h1>
+        <p>{archive.dates} <span aria-hidden="true">/</span> {group.event.venue}</p>
+        {tab === "program" && group.event.description && <p className="eps-squad-hero-description">{group.event.description}</p>}
+        {tab === "program" && <div className="eps-squad-hero-footer">
+          <div className="eps-squad-avatar-stack">{group.members.map(member => <Avatar key={member.id} member={member} />)}</div>
+          <button type="button" className="eps-squad-hero-team" onClick={() => select("group")}>Squad-ul tău <span aria-hidden="true">↗</span></button>
+        </div>}
+      </div>
+    </header> : <header className="eps-squad-heading"><h1>{group.name}</h1>
+      {group.event && <p>{group.event.name} · {group.event.venue}</p>}</header>}
+    {tab !== "group" && untilMeeting > 0 && untilMeeting <= 5 * 60_000 && <div className="eps-squad-panel">
       <p role="status">Întâlnirea începe în curând la {group.meeting?.place}.</p>
-      <button className="eps-squad-link" type="button" onClick={() => select("Grup")}>Deschide punctul de întâlnire</button>
+      <button className="eps-squad-link" type="button" onClick={() => select("group")}>Deschide punctul de întâlnire</button>
     </div>}
     {!group.event && (group.ownerId === group.viewerId ? <EventPicker group={group} run={run} refresh={refresh} pending={pending} />
       : <p>Organizatorul grupului va alege evenimentul.</p>)}
-    <nav aria-label="Secțiunile grupului" className="eps-squad-tabs">{tabs.filter(name => group.demo || name !== "Brățară").map(name => <button key={name}
-      type="button" aria-pressed={tab === name} className="eps-squad-pill" onClick={() => select(name)}>{name}</button>)}</nav>
-    {tab === "Program" && <Programme group={group} run={run} refresh={refresh} pending={pending} />}
-    {tab === "Bilete" && (group.demo ? <DemoTickets group={group} run={run} pending={pending} refresh={refresh} />
+    <nav aria-label="Secțiunile grupului" className="eps-squad-tabs">{(Object.keys(tabs) as SquadTab[]).filter(key => group.demo || key !== "wristband").map(key => <button key={key}
+      type="button" aria-pressed={tab === key} className="eps-squad-pill" onClick={() => select(key)}>{tabs[key]}</button>)}</nav>
+    {tab === "program" && (archive ? <ArchiveProgramme group={group} pending={pending} save={async picks => {
+      if (!await run(detailPath(group.id, "/votes"), { picks }, "PATCH")) return false;
+      await refresh();
+      return true;
+    }} /> : <Programme group={group} run={run} refresh={refresh} pending={pending} />)}
+    {tab === "tickets" && (group.demo ? <DemoTickets group={group} run={run} pending={pending} refresh={refresh} />
       : <GroupTickets group={group} run={run} pending={pending} />)}
-    {tab === "Grup" && <GroupDetails group={group} run={run} pending={pending} refresh={refresh} />}
-    {tab === "Cheltuieli" && <Expenses group={group} run={run} pending={pending} refresh={refresh} />}
-    {tab === "Brățară" && group.demo && <Wristband demo={group.demo} run={run} pending={pending} refresh={refresh} />}
+    {tab === "group" && <GroupDetails group={group} run={run} pending={pending} refresh={refresh} />}
+    {tab === "expenses" && <Expenses group={group} run={run} pending={pending} refresh={refresh} />}
+    {tab === "wristband" && group.demo && <Wristband demo={group.demo} run={run} pending={pending} refresh={refresh} />}
+    {archive && <footer className="eps-squad-credits">
+      <a href={archive.editionUrl}>Arhiva ediției</a>
+      <a href={archive.programmeUrl}>Sursa programului</a>
+      {archive.photo && <span>Foto <a href={archive.photo.url}>{archive.photo.author}</a> · <a href={archive.photo.licenseUrl}>CC BY-SA 4.0</a> · decupată</span>}
+    </footer>}
   </>;
 }
 
@@ -474,7 +512,7 @@ export function SquadPage() {
   }
 
   return <main className="eps-squad">
-    {!group || guest ? <h1>Squad</h1> : null}
+    {!group || guest ? <header className="eps-squad-heading"><h1>Squad</h1></header> : null}
     {error && <p className="eps-squad-feedback" role="alert">{error}</p>}
     {guest ? panel("Intră în cont", <>
       <p>Conectează-te pentru a crea sau a intra într-un grup.</p>
@@ -488,7 +526,7 @@ export function SquadPage() {
               setError(""); setState({ ...state, token: undefined });
             }}>Înapoi la grupurile mele</button></div>
         </form>)}
-        {!state.token && <>
+        {!state.token && <div className="eps-squad-grid">
           {groups.length > 0 && panel("Squad-urile mele", <ul className="eps-squad-list">{groups.map(item => <li key={item.id}>
             <a href={link(item.id)}>{item.name}</a><span>{item.memberCount} {item.memberCount === 1 ? "membru" : "membri"}</span>
           </li>)}</ul>)}
@@ -496,7 +534,7 @@ export function SquadPage() {
             <label>Numele grupului<input name="name" maxLength={100} required /></label>
             <PersonFields /><button className="eps-squad-button" disabled={pending}>Creează grupul</button>
           </form>)}
-        </>}
+        </div>}
       </> : !error && <p role="status">Încărcăm Squad…</p>}
     {error && !guest && !group && !groups && <a className="eps-squad-link" href="/squad/">Înapoi la Squad</a>}
   </main>;
