@@ -173,6 +173,48 @@
 .eps-checkout-payment button:not(:disabled) { cursor: pointer; }
 .eps-checkout-payment button:disabled { opacity: .62; }
 
+.eps-checkout-buyer-complete {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.eps-checkout-buyer-complete strong, .eps-checkout-buyer-complete span { display: block; overflow-wrap: anywhere; }
+.eps-checkout-buyer-complete span { color: var(--checkout-muted); font-size: 14px; }
+.eps-checkout-buyer-complete svg { flex: none; color: #30d158; }
+.eps-checkout-buyer-complete :is(circle, path) { stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.eps-checkout-buyer-complete button {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.eps-checkout-agreement {
+  margin: 0;
+  color: var(--checkout-muted);
+  text-align: center;
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .eps-checkout-buyer-complete :is(circle, path) {
+    stroke-dasharray: 1;
+    animation: eps-checkout-draw .48s cubic-bezier(.65, 0, .35, 1) both;
+  }
+  .eps-checkout-buyer-complete path { animation-delay: .27s; }
+  .eps-checkout-buyer-complete svg { animation: eps-checkout-check-pulse .34s ease-out .63s both; }
+
+  @keyframes eps-checkout-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes eps-checkout-check-pulse { 55% { transform: scale(1.1); } }
+}
+
 .eps-checkout :is(button, input, a):focus-visible { outline: 2px solid #ff6576; outline-offset: 2px; }
 
 .eps-checkout[data-eps-hold-only] .eps-checkout-buyer {

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import { createDynamoAccountStore, type AccountStore } from '@eps/dynamo/accounts';
 import { routes } from '@eps/contracts/http';
+import { TicketingError } from '@eps/core/commerce/domain/ticketing';
+import { buyerProfile, cognitoBuyerProfile } from './buyer-profile.ts';
 import { apiHeaders } from './public-catalog.ts';
 import { cookie, cookieProof, hash, opaque, randomProof, sameProof } from './session-proof.ts';
 
@@ -80,7 +82,7 @@ export function accountHandler(config: AccountConfig, store: AccountStore, {
       if (iss !== config.issuer || aud !== config.clientId || token_use !== 'id' || typeof exp !== 'number' || exp * 1000 <= clock()
         || !sameProof(claims.nonce, nonce) || typeof sub !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/u.test(sub)
         || email_verified !== true || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) return undefined;
-      return { customerIdentity: hash(JSON.stringify([iss, sub])), email };
+      return { customerIdentity: hash(JSON.stringify([iss, sub])), email, profile: cognitoBuyerProfile(claims) };
     } catch {
       return undefined;
     }
@@ -123,7 +125,7 @@ export function accountHandler(config: AccountConfig, store: AccountStore, {
         });
         const url = new URL(input.data.mode === 'signup' ? '/signup' : '/oauth2/authorize', config.domain);
         url.search = new URLSearchParams({
-          response_type: 'code', client_id: config.clientId, redirect_uri: callback, scope: 'openid email', state, nonce,
+          response_type: 'code', client_id: config.clientId, redirect_uri: callback, scope: 'openid email profile phone', state, nonce,
           code_challenge_method: 'S256', code_challenge: hash(codeVerifier),
         }).toString();
         return redirect(url.href, [cookie(loginCookie, binding, loginSeconds)]);
@@ -149,18 +151,23 @@ export function accountHandler(config: AccountConfig, store: AccountStore, {
         const sessionId = previous?.customerId === customerId ? previous.sessionId : randomUUID();
         if (!await store.createSession(hash(newCredential), {
           sessionId, customerId, email: identity.email, expiresAt: now + sessionSeconds * 1000,
+          ...(identity.profile ? { profile: identity.profile } : {}),
         }, now, previous ? credentialHash : undefined)) return failed();
         return redirect(signIn.returnTo, [clearLogin, cookie(sessionCookie, newCredential, sessionSeconds)]);
       }
 
       const accountRead = method === 'GET' && ['/v1/session', '/v1/me', '/v1/me/orders', '/v1/me/tickets'].includes(path);
       const signOut = method === 'POST' && path === '/v1/auth/logout';
-      if (!accountRead && !signOut) return error(404, 'NOT_FOUND', 'Resursa nu este disponibilă.');
+      const saveProfile = method === 'POST' && path === '/v1/me/profile';
+      if (!accountRead && !signOut && !saveProfile) return error(404, 'NOT_FOUND', 'Resursa nu este disponibilă.');
       const current = await findSession();
       if (!credential || !credentialHash || !current) return error(401, 'SESSION_REQUIRED', 'Conectează-te pentru a continua.');
       if (path === '/v1/session') return json({ csrfToken: csrf(credential) });
-      if (path === '/v1/me') return json({ customerId: current.customerId, email: current.email });
-      if (!signOut) return json([]);
+      if (path === '/v1/me') {
+        const profile = await store.readProfile(current.customerId) ?? current.profile;
+        return json({ customerId: current.customerId, email: current.email, ...(profile ? { profile } : {}) });
+      }
+      if (accountRead) return json([]);
 
       if (headers.get('Origin') !== config.origin || !sameProof(headers.get('X-CSRF-Token'), csrf(credential))) {
         return error(403, 'FORBIDDEN', 'Acțiunea nu este permisă.');
@@ -176,10 +183,18 @@ export function accountHandler(config: AccountConfig, store: AccountStore, {
       let payload: unknown;
       try { payload = JSON.parse(event.isBase64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body); }
       catch { return error(400, 'INVALID_INPUT', 'Datele cererii sunt invalide.'); }
+      if (saveProfile) {
+        const result = routes.saveProfile.body.safeParse(payload);
+        if (!result.success) return error(400, 'INVALID_INPUT', 'Datele profilului sunt invalide.');
+        const profile = buyerProfile(result.data);
+        await store.saveProfile(current.customerId, profile);
+        return json(profile);
+      }
       if (!routes.logout.body.safeParse(payload).success) return error(400, 'INVALID_INPUT', 'Datele cererii sunt invalide.');
       await store.revokeSession(credentialHash);
       return json({ accepted: true, redirectUrl: logout.href }, 200, [cookie(sessionCookie, '', 0), cookie(loginCookie, '', 0)]);
-    } catch {
+    } catch (failure) {
+      if (failure instanceof TicketingError) return error(failure.status, failure.code, failure.message, failure.retryable);
       console.error('Account service error', { correlationId });
       return error(503, 'UNAVAILABLE', 'Serviciul este momentan indisponibil.', true);
     }

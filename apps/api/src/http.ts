@@ -8,6 +8,7 @@ import type { LocalSession } from '../../../packages/bootstrap/src/local-session
 import { ticketPDF, ticketQR } from './documents.ts';
 import { eventFacets, type EventQuery } from '@eps/core/catalog/application/catalog';
 import { apiHeaders, respondWithCatalog } from './public-catalog.ts';
+import { buyerProfile } from './buyer-profile.ts';
 
 const paths = routeEntries.map(([id, route]) => ({
   id, route, match: new RegExp(`^/v1${route.path.replace(/\{(\w+)\}/g, '(?<$1>[a-zA-Z0-9_-]{1,128})')}$`)
@@ -30,6 +31,7 @@ export function createApi(platform: LocalPlatform, origin: string) {
   const checkoutRoutes = new Set<RouteId>(['reserve', 'replace', 'startOrder', 'retryPayment']);
   const recent = new Map<string, { start: number; count: number }>();
   const catalogMutations = new Map<string, { payload: string; result: unknown }>();
+  const profiles = new Map<string, ReturnType<typeof buyerProfile>>();
 
   function limit(key: string, max: number, window: number) {
     const now = platform.clock();
@@ -142,7 +144,19 @@ export function createApi(platform: LocalPlatform, origin: string) {
           result = accepted;
           break;
         }
-        case 'me': result = { customerId: session().customerId, email: session().verifiedEmail, orderRecoveryAvailable: true }; break;
+        case 'me': {
+          const { customerId, verifiedEmail } = session();
+          result = { customerId, email: verifiedEmail, orderRecoveryAvailable: true, profile: customerId ? profiles.get(customerId) : undefined };
+          break;
+        }
+        case 'saveProfile': {
+          const { customerId } = session();
+          if (!customerId) throw unauthorized();
+          const profile = buyerProfile(input<'saveProfile'>());
+          profiles.set(customerId, profile);
+          result = profile;
+          break;
+        }
         case 'myOrders': result = ticketing.listOrders(actor()); break;
         case 'myTickets': result = ticketing.listTickets(actor()); break;
         case 'requestOrderLink': {

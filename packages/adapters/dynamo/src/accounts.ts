@@ -1,5 +1,6 @@
 import { ConditionalCheckFailedException, TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { DeleteCommand, GetCommand, PutCommand, TransactWriteCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import type { BuyerProfile } from '@eps/core/accounts/domain/customer';
 import { catalogClient } from './catalog-read.ts';
 
 export type AccountSignIn = Readonly<{
@@ -16,6 +17,7 @@ export type AccountSession = Readonly<{
   customerId: string;
   email: string;
   expiresAt: number;
+  profile?: BuyerProfile;
 }>;
 
 export interface AccountStore {
@@ -25,9 +27,11 @@ export interface AccountStore {
   createSession(credentialHash: string, session: AccountSession, now: number, previousHash?: string): Promise<boolean>;
   revokeSession(credentialHash: string): Promise<void>;
   resolveCustomer(identityHash: string, proposedCustomerId: string): Promise<string>;
+  readProfile(customerId: string): Promise<BuyerProfile | undefined>;
+  saveProfile(customerId: string, profile: BuyerProfile): Promise<void>;
 }
 
-const current = (prefix: 'SIGNIN' | 'SESSION' | 'IDENTITY', id: string) => ({ pk: `${prefix}#${id}`, sk: 'CURRENT' });
+const current = (prefix: 'SIGNIN' | 'SESSION' | 'IDENTITY' | 'PROFILE', id: string) => ({ pk: `${prefix}#${id}`, sk: 'CURRENT' });
 const ttlAt = (time: number) => Math.ceil(time / 1000);
 const absent = { ConditionExpression: 'attribute_not_exists(#pk)', ExpressionAttributeNames: { '#pk': 'pk' } };
 
@@ -74,8 +78,8 @@ export function createDynamoAccountStore({
       }));
       if (Item?.kind !== 'SESSION' || typeof Item.sessionId !== 'string' || typeof Item.customerId !== 'string'
         || typeof Item.email !== 'string' || !Number.isSafeInteger(Item.expiresAt) || Item.expiresAt <= now) return undefined;
-      const { sessionId, customerId, email, expiresAt } = Item as AccountSession;
-      return { sessionId, customerId, email, expiresAt };
+      const { sessionId, customerId, email, expiresAt, profile } = Item as AccountSession;
+      return { sessionId, customerId, email, expiresAt, ...(profile ? { profile } : {}) };
     },
     async createSession(credentialHash, session, now, previousHash) {
       const put = {
@@ -109,6 +113,14 @@ export function createDynamoAccountStore({
     },
     async revokeSession(credentialHash) {
       await client.send(new DeleteCommand({ TableName: tableName, Key: current('SESSION', credentialHash) }));
+    },
+    async readProfile(customerId) {
+      const { Item } = await client.send(new GetCommand({ TableName: tableName, Key: current('PROFILE', customerId), ConsistentRead: true }));
+      if (Item?.kind === 'BUYER_PROFILE') return Item.profile as BuyerProfile | undefined;
+    },
+    async saveProfile(customerId, profile) {
+      await client.send(new PutCommand({ TableName: tableName,
+        Item: { ...current('PROFILE', customerId), kind: 'BUYER_PROFILE', profile } }));
     },
     async resolveCustomer(identityHash, proposedCustomerId) {
       const existing = await readIdentity(identityHash);

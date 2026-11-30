@@ -1,6 +1,7 @@
 import { Children, createElement as h } from "react";
 import { ApiError, clearFragment, idempotencyKey, mutate, request, resourceLink, session } from "./api";
 import { commerceApi } from "./api-client";
+import { BuyerProfile } from "./buyer-profile";
 import { eventDates, eventPlace } from "./catalog-view";
 import { eventPath, input, money, orderHref, orderPath, plainText, presentDate, report, segment, ticketHref, ticketPath, value } from "./view-data.mjs";
 
@@ -465,12 +466,14 @@ export function ticketElement(board, tag, props, _scope, children) {
     if (tag === "header" && board.artboardName === "V2-Cont") return null;
     if (tag === "div" && props.className === "eps-account-identity") {
       const signingOut = Boolean(board.resources.signingOut);
-      return { props, children: [...children, h("button", {
-        key: "logout", type: "button", className: "eps-account-signout", disabled: signingOut, onClick: () => void signOut(board),
-      }, h("svg", { width: 18, height: 18, viewBox: "0 0 24 24", "aria-hidden": true, fill: "none",
-        stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
-      h("path", { d: "M10 17H5V7h5m6 1 4 4-4 4m4-4H9" })),
-      signingOut ? "Se deconectează…" : "Deconectează-te")] };
+      return { props, children: [...children, h("div", { key: "actions", className: "eps-account-actions" },
+        h(BuyerProfile, { profile: profile.profile, onSave: (details) => board.updateResources({ profile: { ...profile, profile: details } }) }),
+        h("button", {
+          type: "button", className: "eps-account-signout", disabled: signingOut, onClick: () => void signOut(board),
+        }, h("svg", { width: 18, height: 18, viewBox: "0 0 24 24", "aria-hidden": true, fill: "none",
+          stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
+        h("path", { d: "M10 17H5V7h5m6 1 4 4-4 4m4-4H9" })),
+        signingOut ? "Se deconectează…" : "Deconectează-te"))] };
     }
     if (tag === "main") props.className = "eps-account-main";
     if (props.id === "hi") return { props, children: ["Contul meu"] };

@@ -31,6 +31,7 @@ const expiredMessage = "Rezervarea a expirat. Alege din nou biletele.";
 const paymentStatusHref = (id) => resourceLink("/payment-verification/", { id });
 const receiptHref = (id) => resourceLink("/payment-confirmed/", { id });
 const confirmingPayment = "Se confirmă plata…";
+const buyerFields = { fn: "firstName", ln: "lastName", em: "email", ph: "phone" };
 const isOrderPreview = (resource) => resource?.checkoutMode === "ORDER_PREVIEW";
 const isSandboxCheckout = (resource) => resource?.checkoutMode === "NETOPIA_SANDBOX";
 const resumesAttachedOrder = (resource) => isOrderPreview(resource) || isSandboxCheckout(resource);
@@ -216,14 +217,17 @@ function resumeAttachedOrder(reservation) {
   return true;
 }
 
-async function readCheckout(board, id) {
+async function readCheckout(board, id, loadProfile = false) {
   const signal = board.abort.signal;
+  const profile = loadProfile ? request("/me", AbortSignal.any([signal, AbortSignal.timeout(1800)])).catch(() => undefined) : undefined;
   const reservation = await commerceApi.reservation(id, signal);
   if (signal.aborted || resumeAttachedOrder(reservation)) return false;
   board.updateResources({ eventSlug: reservation.eventId, bookingSelection: reservation });
-  const event = await request(eventPath(reservation.eventId), signal);
+  const [event, account] = await Promise.all([request(eventPath(reservation.eventId), signal), profile]);
   if (signal.aborted) return false;
-  board.updateResources({ reservation, event, eventSlug: event.slug, error: undefined, block: false });
+  const buyer = account?.customerId ? { ...account.profile, email: account.email } : undefined;
+  board.updateResources({ reservation, event, eventSlug: event.slug, error: undefined, block: false,
+    ...(loadProfile ? { buyer } : {}) });
   trackExpiry(board);
   return true;
 }
@@ -237,7 +241,7 @@ async function loadCheckout(board, query) {
     return;
   }
   try {
-    await readCheckout(board, id);
+    await readCheckout(board, id, true);
   } catch (error) {
     report(board, error, true);
   }
@@ -519,11 +523,21 @@ export function checkoutValues(board, values) {
   };
 }
 
+function buyerConfirmation(board, buyer) {
+  return h("div", { className: "eps-checkout-buyer-complete", key: "buyer-complete" },
+    h("svg", { viewBox: "0 0 48 48", width: 44, height: 44, fill: "none", "aria-hidden": true },
+      h("circle", { cx: 24, cy: 24, r: 20, pathLength: 1, transform: "rotate(-90 24 24)" }),
+      h("path", { d: "M15 24l6 6 12-13", pathLength: 1 })),
+    h("div", null, h("strong", null, "Date completate din cont"), h("span", null, `${buyer.firstName} ${buyer.lastName}`)),
+    h("button", { type: "button", "aria-controls": "checkout-buyer", "aria-label": "Modifică datele cumpărătorului",
+      onClick: () => board.setState({ editBuyer: true }, () => board.frame?.querySelector("#fn")?.focus()) }, "Modifică"));
+}
+
 export function checkoutElement(board, tag, props, _scope, children) {
   const route = board.props.route;
   const click = props["data-eps-click"];
   const text = plainText(children);
-  const { order, event, reservation, pending, queue, queueChoice, queueUpdatedAt, remainingSeconds = 0 } = board.resources;
+  const { order, event, reservation, pending, queue, queueChoice, queueUpdatedAt, remainingSeconds = 0, buyer } = board.resources;
   if (tag === "header" && (route === "queue" || route === "checkout")) return bookingHeader(board, props, children);
   if (tag === "header" && board.artboardName === "V2-Plata-Confirmata") return null;
   if (route === "queue") {
@@ -550,6 +564,8 @@ export function checkoutElement(board, tag, props, _scope, children) {
     const holdOnly = reservation.checkoutMode === "HOLD_ONLY";
     const preview = isOrderPreview(reservation);
     const sandbox = isSandboxCheckout(reservation);
+    const collapsed = Boolean(board.artboardName === "V2-Checkout" && !holdOnly && !preview && !board.state.editBuyer &&
+      buyer?.firstName && buyer.lastName && buyer.email && (!sandbox || buyer.phone));
     if (holdOnly && tag === "main") props["data-eps-hold-only"] = "";
     if (props.role === "timer") {
       const time = [Math.floor(remainingSeconds / 60), remainingSeconds % 60].map((period) => String(period).padStart(2, "0")).join(":");
@@ -579,10 +595,14 @@ export function checkoutElement(board, tag, props, _scope, children) {
     if (tag === "form") {
       props.id = "checkout-buyer";
       props.onSubmit = (e) => { e.preventDefault(); void submitCheckout(board); };
+      if (collapsed) {
+        props.hidden = true;
+        props.style = { ...props.style, display: "none" };
+      }
     }
-    if (tag === "input" && ["fn", "ln", "em"].includes(props.id)) {
-      props.defaultValue = "";
-      props.required = true;
+    if (tag === "input" && Object.hasOwn(buyerFields, props.id)) {
+      props.defaultValue = buyer?.[buyerFields[props.id]] ?? "";
+      props.required = props.id !== "ph" || sandbox;
     }
     if (sandbox && tag === "label" && props.htmlFor === "ph") return { props, children: ["Telefon"] };
     if (sandbox && tag === "input" && props.id === "ph") {
@@ -591,7 +611,15 @@ export function checkoutElement(board, tag, props, _scope, children) {
     }
     if (tag === "input" && props.type === "checkbox") {
       props.defaultChecked = false;
-      props.required = true;
+      props.required = !collapsed;
+    }
+    if (props.className === "eps-checkout-buyer") {
+      return { props, children: [collapsed ? buyerConfirmation(board, buyer) : null, ...children] };
+    }
+    if (collapsed && props.className === "eps-checkout-payment") {
+      return { props, children: [...children, h("p", { key: "agreement", className: "eps-checkout-agreement" },
+        "Prin apăsarea butonului „Plătește”, accepți ", h("a", { href: "/" }, "termenii EPS"),
+        " și ", h("a", { href: bookingBack(board.resources).href }, "condițiile organizatorului"), ".")] };
     }
     if (props.href === "/payment-verification/") {
       return { tag: "button", props: { ...props, href: undefined, type: "submit", form: "checkout-buyer",

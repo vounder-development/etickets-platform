@@ -70,13 +70,13 @@ resource "aws_cognito_user_pool_client" "web" {
   generate_secret                      = false
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
-  allowed_oauth_scopes                 = ["openid", "email"]
+  allowed_oauth_scopes                 = ["openid", "email", "profile", "phone"]
   supported_identity_providers         = ["COGNITO"]
   callback_urls                        = ["${var.public_origin}/v1/auth/callback"]
   logout_urls                          = ["${var.public_origin}/"]
   prevent_user_existence_errors        = "ENABLED"
   enable_token_revocation              = true
-  read_attributes                      = ["email", "email_verified"]
+  read_attributes                      = ["email", "email_verified", "given_name", "family_name", "phone_number", "phone_number_verified"]
   write_attributes                     = ["email"]
 }
 

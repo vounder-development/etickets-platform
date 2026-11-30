@@ -50,8 +50,8 @@ resource "aws_iam_role_policy" "account" {
     Version = "2012-10-17"
     Statement = concat([
       for action, keys in {
-        GetItem    = ["SESSION#*", "IDENTITY#*"]
-        PutItem    = ["SIGNIN#*", "SESSION#*", "IDENTITY#*"]
+        GetItem    = ["SESSION#*", "IDENTITY#*", "PROFILE#*"]
+        PutItem    = ["SIGNIN#*", "SESSION#*", "IDENTITY#*", "PROFILE#*"]
         DeleteItem = ["SIGNIN#*", "SESSION#*"]
         } : {
         Effect   = "Allow"

@@ -72,6 +72,9 @@ const reservation = z.object({ reservationId: id, expiresAt: instant, unitPriceM
   checkoutMode: stagingCheckoutMode.or(z.literal('NETOPIA_SANDBOX')).optional(), orderId: id.optional(),
 });
 const buyer = z.strictObject({ email, firstName: text, lastName: text, phone: z.string().trim().min(1).max(32).optional() });
+const profileName = z.string().trim().min(1).max(100);
+const profilePhone = z.string().trim().min(1).max(32);
+const profile = z.object({ firstName: profileName.optional(), lastName: profileName.optional(), phone: profilePhone.optional() });
 const order = z.object({
   orderId: id, status: z.enum(['PAYMENT_STARTING', 'PAYMENT_READY', 'PAYMENT_VERIFYING', 'PAYMENT_FAILED',
     'TICKETS_ISSUING', 'TICKETS_READY', 'EXPIRED', 'REFUND_PENDING', 'REFUNDED', 'SUPPORT_REVIEW']),
@@ -133,8 +136,11 @@ export const routes = {
   logout: { method: 'POST', path: '/auth/logout', action: true, body: empty,
     response: ok.extend({ redirectUrl: z.url({ protocol: /^https$/ }).max(2048).optional() }) },
   me: { method: 'GET', path: '/me', session: true, response: z.object({
-    customerId: id.optional(), email: z.string().optional(), orderRecoveryAvailable: z.literal(true).optional(),
+    customerId: id.optional(), email: z.string().optional(), orderRecoveryAvailable: z.literal(true).optional(), profile: profile.optional(),
   }) },
+  saveProfile: { method: 'POST', path: '/me/profile', action: true,
+    body: z.strictObject({ firstName: profileName.nullable(), lastName: profileName.nullable(), phone: profilePhone.nullable() }),
+    response: profile },
   myOrders: { method: 'GET', path: '/me/orders', session: true, response: z.array(order) },
   myTickets: { method: 'GET', path: '/me/tickets', session: true, response: z.array(ticket) },
   requestOrderLink: { method: 'POST', path: '/session/order-links', action: true, status: 202,

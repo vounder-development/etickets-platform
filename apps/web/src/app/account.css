@@ -152,3 +152,36 @@
   .eps-account-order .eps-account-order-total { grid-column: 3; min-width: 0 !important; }
   .eps-account-order > a { grid-column: 1 / -1; }
 }
+.eps-account-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.eps-account-edit-profile, .eps-account-profile-form button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #dfe5eb;
+  color: #111217;
+  font: 700 15px/1.25 Geist, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.eps-account-profile-form, .eps-account-profile-form label { display: grid; gap: 8px; }
+.eps-account-profile-form { gap: 14px; }
+.eps-account-profile-form input {
+  min-height: 48px;
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid #424654;
+  border-radius: 12px;
+  background: #111217;
+  color: inherit;
+  font: inherit;
+}
+
+.eps-account-profile-form [role="alert"] { margin: 0; color: #ff8794; }
+.eps-account-profile-form button:disabled { opacity: .65; cursor: wait; }

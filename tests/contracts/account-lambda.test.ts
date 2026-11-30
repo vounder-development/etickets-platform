@@ -27,6 +27,7 @@ function memoryStore(): AccountStore {
   const signIns = new Map<string, AccountSignIn>();
   const sessions = new Map<string, AccountSession>();
   const identities = new Map<string, string>();
+  const profiles = new Map<string, NonNullable<AccountSession['profile']>>();
   return {
     async saveSignIn(state, flow) { signIns.set(state, flow); },
     async takeSignIn(state, binding, now) {
@@ -46,6 +47,8 @@ function memoryStore(): AccountStore {
       return true;
     },
     async revokeSession(key) { sessions.delete(key); },
+    async readProfile(id) { return profiles.get(id); },
+    async saveProfile(id, profile) { profiles.set(id, profile); },
     async resolveCustomer(identity, proposedId) {
       const customerId = identities.get(identity) ?? proposedId;
       identities.set(identity, customerId);
@@ -96,7 +99,7 @@ function fixture() {
     const location = new URL(start.headers.location!);
     assert.equal(location.origin, config.domain);
     assert.equal(location.pathname, signup ? '/signup' : '/oauth2/authorize');
-    assert.equal(location.searchParams.get('scope'), 'openid email');
+    assert.equal(location.searchParams.get('scope'), 'openid email profile phone');
     assert.equal(location.searchParams.get('code_challenge_method'), 'S256');
     const state = location.searchParams.get('state')!;
     for (const key of ['state', 'nonce', 'code_challenge']) assert.match(location.searchParams.get(key)!, /^[A-Za-z0-9_-]{43}$/u);
@@ -210,6 +213,32 @@ test('reauthentication rotates credentials, shares identity by subject and rejec
   assert.equal((await app.invoke('/v1/me', [different])).statusCode, 401);
 });
 
+test('buyer profile reads Cognito fields and persists edits for the verified account only', async () => {
+  const app = fixture();
+  const flow = await app.start();
+  const buyer = accountCookie(await app.invoke(flow.callback({ given_name: ' Ana ', family_name: 'Pop', phone_number: '+40722444111' }), [flow.login]));
+  const me = async (cookie: string) => JSON.parse((await app.invoke('/v1/me', [cookie])).body);
+  assert.deepEqual((await me(buyer)).profile, { firstName: 'Ana', lastName: 'Pop', phone: '+40722444111' });
+  const session = JSON.parse((await app.invoke('/v1/session', [buyer])).body);
+  const body = JSON.stringify({ firstName: 'Mara', lastName: 'Dobre', phone: '0722 000 111' });
+  const update = { requestContext: { http: { method: 'POST' } },
+    headers: { Origin: config.origin, 'Content-Type': 'application/json', 'Idempotency-Key': 'edit-profile-1', 'X-CSRF-Token': session.csrfToken }, body };
+  assert.equal((await app.invoke('/v1/me/profile', [], update)).statusCode, 401);
+  assert.equal((await app.invoke('/v1/me/profile', [buyer], { ...update, headers: { ...update.headers, Origin: 'https://other.test' } })).statusCode, 403);
+  assert.equal((await app.invoke('/v1/me/profile', [buyer], { ...update,
+    body: JSON.stringify({ firstName: null, lastName: null, phone: '555' }) })).statusCode, 400);
+  const saved = await app.invoke('/v1/me/profile', [buyer], update);
+  assert.equal(saved.statusCode, 200);
+  assert.equal(saved.headers['cache-control'], 'no-store');
+  assert.deepEqual(JSON.parse(saved.body), { firstName: 'Mara', lastName: 'Dobre', phone: '+40722000111' });
+  const newFlow = await app.start();
+  const reauth = accountCookie(await app.invoke(newFlow.callback(), [newFlow.login]));
+  assert.deepEqual((await me(reauth)).profile, JSON.parse(saved.body));
+  const otherFlow = await app.start();
+  const other = accountCookie(await app.invoke(otherFlow.callback({ sub: 'another-account', email: 'other@example.test' }), [otherFlow.login]));
+  assert.equal((await me(other)).profile, undefined);
+});
+
 const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
 test('DynamoDB Local consumes sign-in once, resolves one customer and rotates credentials atomically', { skip: !endpoint }, async t => {
   const url = new URL(endpoint!);
@@ -248,6 +277,9 @@ test('DynamoDB Local consumes sign-in once, resolves one customer and rotates cr
   assert.deepEqual(used.filter(Boolean), [flow]);
   const [customerId, peerId] = await Promise.all([a.resolveCustomer('identifier', 'customer-a'), b.resolveCustomer('identifier', 'customer-b')]);
   assert.equal(customerId, peerId);
+  await a.saveProfile(customerId, { firstName: 'Ana', phone: '+40700000000' });
+  assert.deepEqual(await b.readProfile(customerId), { firstName: 'Ana', phone: '+40700000000' });
+  assert.equal(await a.readProfile('different-customer'), undefined);
   const first = { sessionId: 'session-id', customerId, email: 'alice@example.test', expiresAt: 60_001 };
   assert.equal(await a.createSession('original', first, now), true);
   const rotations = await Promise.all([a.createSession('a', first, now, 'original'), b.createSession('b', first, now, 'original')]);
