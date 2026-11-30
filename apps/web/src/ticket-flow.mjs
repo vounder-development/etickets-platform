@@ -229,7 +229,7 @@ export function ticketStatus(board) {
   if (route === "cont") {
     const heading = "Contul meu";
     if (guest) return {
-      block: true, heading, error: authFailed,
+      block: true, heading, error: authFailed, accountAccess: true,
       message: authFailed ? "Conectarea nu a putut fi finalizată. Încearcă din nou." : "Conectează-te pentru a vedea comenzile și biletele tale.",
       href: signIn(), action: "Intră în cont",
       secondaryHref: profile?.orderRecoveryAvailable ? "/find-order/" : signIn("/cont/", "signup"),
@@ -435,9 +435,15 @@ export function ticketElement(board, tag, props, _scope, children) {
   }
   if (route === "cont" && accountOrders && accountTickets) {
     const { upcoming, hasTickets } = board.resources;
-    if (tag === "header" && board.artboardName === "V2-Cont") {
-      const logout = Children.toArray(children).find((child) => child.type === "a" && plainText(child.props.children) === "Deconectează-te");
-      return { tag: "div", props: { ...props, style: { ...props.style, justifyContent: "flex-end" } }, children: [logout] };
+    if (tag === "header" && board.artboardName === "V2-Cont") return null;
+    if (tag === "div" && props.className === "eps-account-identity") {
+      const signingOut = Boolean(board.resources.signingOut);
+      return { props, children: [...children, h("button", {
+        key: "logout", type: "button", className: "eps-account-signout", disabled: signingOut, onClick: () => void signOut(board),
+      }, h("svg", { width: 18, height: 18, viewBox: "0 0 24 24", "aria-hidden": true, fill: "none",
+        stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
+      h("path", { d: "M10 17H5V7h5m6 1 4 4-4 4m4-4H9" })),
+      signingOut ? "Se deconectează…" : "Deconectează-te")] };
     }
     if (tag === "main") props.className = "eps-account-main";
     if (props.id === "hi") return { props, children: ["Contul meu"] };
@@ -456,10 +462,26 @@ export function ticketElement(board, tag, props, _scope, children) {
     if (tag === "img" && props.style?.position === "absolute" && props.style?.opacity === ".55") {
       return upcoming?.image ? { props: { ...props, src: upcoming.image }, children } : null;
     }
-    if (tag === "aside" && props["aria-live"] === "polite" && !accountTickets.length) return null;
-    if (tag === "div" && props.className === "fan" && !accountTickets.length) {
-      return { tag: "p", props: { className: "eps-account-empty" },
+    if (tag === "aside" && props["aria-live"] === "polite") {
+      if (!accountTickets.length) return null;
+      props.className = "eps-account-ticket-detail";
+    }
+    if (tag === "div" && props.className === "fan") {
+      if (!accountTickets.length) return { tag: "p", props: { className: "eps-account-empty" },
         children: [hasTickets ? "Nu ai bilete pentru evenimentele următoare." : "Nu ai încă bilete."] };
+      return { tag: "div", props: {}, children: [
+        h("div", { ...props, key: "fan", className: "fan eps-account-ticket-fan" }, ...children),
+        h("ul", { key: "mobile", className: "eps-account-ticket-list", "aria-label": "Biletele următoare" },
+          ...accountTickets.map(ticket => {
+            const event = board.resources.events[ticket.eventId];
+            return h("li", { key: ticket.ticketId }, h("a", { href: ticketHref(ticket.ticketId) },
+              event?.image && h("img", { src: event.image, width: 48, height: 54, alt: "", loading: "lazy" }),
+              h("span", { className: "eps-account-ticket-info" }, h("strong", null, ticket.eventTitle ?? event?.name),
+                h("span", null, event ? eventDates(event) : undefined),
+                h("span", null, accessLabel[ticket.accessType] ?? ticket.accessType)),
+              h("span", { className: "eps-account-ticket-arrow", "aria-hidden": true }, "›")));
+          })),
+      ] };
     }
     if (tag === "section" && props["aria-labelledby"] === "orders" && !accountOrders.length) {
       const heading = Children.toArray(children).find(child => child?.type === "h2");
@@ -469,13 +491,9 @@ export function ticketElement(board, tag, props, _scope, children) {
       if (!accountTickets.length) return null;
       return { props, children: [accountTickets.length === 1 ? "URMĂTORUL BILET" : `URMĂTOARELE ${accountTickets.length} BILETE`] };
     }
-    if (text === "Deconectează-te" || text === "Ieși din cont") props.onClick = async (e) => {
-      e.preventDefault();
-      try {
-        const { redirectUrl } = await mutate("/auth/logout", {}, { signal: board.abort.signal, account: true });
-        window.location.assign(redirectUrl ?? "/");
-      }
-      catch (error) { report(board, error); }
+    if (text === "Ieși din cont") props.onClick = event => {
+      event.preventDefault();
+      void signOut(board);
     };
   }
   if (route === "order" && order && tickets) {
@@ -523,4 +541,16 @@ export function ticketElement(board, tag, props, _scope, children) {
     if (props.href === "/order/") props.href = "/cont/";
   }
   return { props, children };
+}
+
+async function signOut(board) {
+  if (board.resources.signingOut) return;
+  board.updateResources({ signingOut: true, error: undefined });
+  try {
+    const { redirectUrl } = await mutate("/auth/logout", {}, { signal: board.abort.signal, account: true });
+    window.location.assign(redirectUrl ?? "/");
+  } catch (error) {
+    board.updateResources({ signingOut: false });
+    report(board, error);
+  }
 }

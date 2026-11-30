@@ -68,11 +68,15 @@ export function defineArtboard(Design, name, defaults, view) {
       const state = connected ? pageState(this) : null;
       const values = this.renderVals?.() ?? {};
       const content = state?.block
-        ? h("main", { className: "eps-message" },
+        ? h("main", { className: state.accountAccess ? "eps-message eps-account-access" : "eps-message" },
+            state.accountAccess && h("div", { className: "eps-account-access-icon", "aria-hidden": true },
+              h("svg", { width: 28, height: 28, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.65 },
+                h("path", { d: "M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z", strokeLinejoin: "round" }))),
             state.heading && h("h1", null, state.heading),
             h("p", { role: state.error ? "alert" : "status" }, state.message),
             state.href && h("a", { href: state.href }, state.action),
-            state.secondaryHref && h("p", null, h("a", { href: state.secondaryHref }, state.secondaryAction)))
+            state.secondaryHref && h("p", { className: state.accountAccess ? "eps-account-access-secondary" : undefined },
+              h("a", { href: state.secondaryHref }, state.secondaryAction)))
         : fragment(
             state?.message && h("p", { role: "alert", className: "eps-message eps-feedback" }, state.message),
             view(this, connected ? artboardValues(this, values) : values),

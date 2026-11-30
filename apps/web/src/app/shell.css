@@ -121,38 +121,6 @@ body {
     linear-gradient(145deg, #22242c, #111217);
 }
 
-.eps-catalog-search {
-  width: 100%;
-}
-
-.eps-catalog-submit, .eps-catalog-chip {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid #3a3e4a;
-  border-radius: 999px;
-  background: transparent;
-  color: #dfe5eb;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.eps-catalog-submit, .eps-catalog-chip[aria-pressed="true"] {
-  border-color: #dfe5eb;
-  background: #dfe5eb;
-  color: #111217;
-}
-
-.eps-catalog-filter-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.eps-catalog-chip span {
-  margin-inline-start: 6px;
-  opacity: .7;
-}
-
 .eps-site-nav {
   max-width: 1360px;
   margin-inline: auto;
@@ -220,7 +188,7 @@ body {
   font-weight: 700;
 }
 
-.eps-site-nav a:focus-visible, .eps-site-nav summary:focus-visible {
+.eps-site-nav a:focus-visible, .eps-site-nav button:focus-visible {
   outline: 3px solid #ef233c;
   outline-offset: 3px;
 }
@@ -273,7 +241,7 @@ body {
     height: 8px;
   }
 
-  .eps-site-nav-tickets, .eps-site-nav-mobile summary {
+  .eps-site-nav-tickets {
     min-height: 44px;
     padding-inline: clamp(9px, 3.6vw, 14px);
     gap: 6px;
@@ -287,34 +255,49 @@ body {
   .eps-site-nav-mobile {
     display: block;
     grid-area: menu;
-    position: relative;
-    z-index: 10;
   }
 
-  .eps-site-nav-mobile summary {
-    display: flex;
-    align-items: center;
+  .eps-site-nav-trigger {
+    display: grid;
+    width: 44px;
+    min-height: 44px;
+    place-items: center;
+    padding: 0;
     border: 1px solid #3a3e4a;
-    border-radius: 999px;
-    font-weight: 600;
-    list-style: none;
+    border-radius: 14px;
+    background: #1a1c23;
+    color: #dfe5eb;
     cursor: pointer;
   }
 
-  .eps-site-nav-mobile summary::-webkit-details-marker {
-    display: none;
+  .eps-mobile-menu-links {
+    display: grid;
+    gap: 6px;
   }
 
-  .eps-site-nav-mobile .eps-site-nav-tabs {
-    position: absolute;
-    right: 0;
-    top: calc(100% + 8px);
-    min-width: 160px;
-    padding: 6px;
-    flex-direction: column;
-    align-items: stretch;
-    border-radius: 20px;
-    box-shadow: 0 12px 28px #0008;
+  .eps-mobile-menu-links a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 52px;
+    padding: 0 14px;
+    border-radius: 12px;
+    background: #232631;
+    font-weight: 650;
+  }
+
+  .eps-mobile-menu-links a::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border: solid currentColor;
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg);
+  }
+
+  .eps-mobile-menu-links a[aria-current] {
+    background: #dfe5eb;
+    color: #111217;
   }
 
   .eps-featured-artwork-face {
@@ -363,7 +346,7 @@ body {
     font-size: 24px;
   }
 
-  .eps-site-nav-tickets, .eps-site-nav-mobile summary {
+  .eps-site-nav-tickets {
     padding-inline: 8px;
     font-size: 14px;
   }

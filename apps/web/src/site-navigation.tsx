@@ -1,3 +1,5 @@
+import { Sheet } from "./sheet";
+
 const links = [
   { route: "", href: "/", label: "Acasă" },
   { route: "evenimente", href: "/evenimente/", label: "Evenimente" },
@@ -31,17 +33,17 @@ export function SiteNavigation({ route }: { route: string }) {
         </svg>
         Biletele mele
       </a>
-      <details className="eps-site-nav-mobile">
-        <summary>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-            <path d="M4 8h16M4 16h16" />
-          </svg>
-          Meniu
-        </summary>
-        <nav className="eps-site-nav-tabs" aria-label="Navigație principală">
-          {tabs}
-        </nav>
-      </details>
+      <div className="eps-site-nav-mobile">
+        <Sheet title="Meniu" triggerClassName="eps-site-nav-trigger" mobileOnly
+          trigger={<><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg><span className="eps-sr-only">Meniu</span></>}>
+          <nav className="eps-mobile-menu-links" aria-label="Navigație principală">
+            {tabs}
+            <a href="/cont/" aria-current={route === "cont" ? "page" : ticketRoutes.has(route) ? "location" : undefined}>Biletele mele</a>
+          </nav>
+        </Sheet>
+      </div>
     </header>
   );
 }

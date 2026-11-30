@@ -30,6 +30,64 @@
   overflow-wrap: anywhere;
 }
 
+.eps-account-access {
+  display: grid;
+  box-sizing: border-box;
+  gap: 16px;
+  width: min(100% - 32px, 440px);
+  max-width: none;
+  margin: clamp(30px, 8vh, 84px) auto;
+  padding: clamp(18px, 5vw, 30px);
+  border: 1px solid #353946;
+  border-top: 3px solid #ef233c;
+  border-radius: 22px;
+  background: #1a1c23;
+}
+
+.eps-account .eps-account-access h1 { font-size: clamp(28px, 8vw, 40px); }
+.eps-account-access p { margin: 0; color: #c5ccd5; }
+.eps-account-access-icon {
+  display: grid;
+  place-items: center;
+  width: 55px;
+  height: 55px;
+  border-radius: 13px;
+  background: #2b1c27;
+  color: #ff6577;
+}
+
+.eps-account .eps-account-access > a, .eps-account-access-secondary a {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.eps-account-access-secondary a { border: 1px solid #444856; }
+
+.eps-account-signout {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #484c5a;
+  border-radius: 11px;
+  background: #111217;
+  color: #dfe5eb;
+  font: 650 14px/1.3 Geist, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.eps-account-signout:disabled { opacity: .68; cursor: wait; }
+.eps-account-ticket-list { display: none; }
+.eps-account :is(a, button):focus-visible { outline: 2px solid #ff596c; outline-offset: 3px; }
+
 @media (max-width: 767px) {
   .eps-account-main {
     padding: 24px 16px 60px !important;
@@ -44,25 +102,53 @@
     font-size: clamp(26px, 8vw, 40px) !important;
   }
 
+  .eps-account-main :is(.eps-account-identity, .eps-account-upcoming) {
+    padding: 18px !important;
+    border-radius: 20px !important;
+  }
+
+  .eps-account-identity > span:first-child { opacity: .42; }
+  .eps-account-identity > div { position: relative; }
+  .eps-account-upcoming { min-height: 0 !important; gap: 14px !important; }
+  .eps-account-upcoming > div:first-of-type > span:nth-child(2) { font-size: clamp(21px, 7vw, 34px) !important; overflow-wrap: anywhere; }
+  .eps-account-upcoming [role="timer"] { gap: 8px !important; }
   .eps-account-upcoming [role="timer"] > div > span:first-child {
-    font-size: clamp(22px, 7vw, 40px) !important;
+    gap: 2px !important;
+    font-size: clamp(18px, 6vw, 30px) !important;
   }
 
-  .eps-account-main .fan {
+  .eps-account-main .eps-account-ticket-fan, .eps-account-main .eps-account-ticket-detail { display: none !important; }
+  .eps-account-ticket-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+
+  .eps-account-ticket-list a {
     display: flex;
-    gap: 12px;
-    height: auto;
-    overflow-x: auto;
-    padding: 8px;
-    scroll-snap-type: x mandatory;
+    align-items: center;
+    gap: 11px;
+    min-height: 66px;
+    padding: 9px;
+    border: 1px solid #343844;
+    border-radius: 15px;
+    background: #1a1c23;
+    color: #dfe5eb;
+    text-decoration: none;
   }
 
-  .eps-account-main .fcard {
-    position: relative;
-    inset: auto;
-    flex: none;
-    margin: 0;
-    scroll-snap-align: start;
-    transform: none !important;
+  .eps-account-ticket-list img { flex: none; border-radius: 8px; object-fit: cover; }
+  .eps-account-ticket-info { display: grid; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .eps-account-ticket-info > span { color: #b9c1cb; font-size: 13px; }
+  .eps-account-ticket-arrow { padding-inline: 5px; color: #ff6577; font-size: 25px; }
+
+  .eps-account-main .eps-account-order {
+    display: grid !important;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 10px !important;
+    padding: 12px !important;
+    border-radius: 16px !important;
   }
+
+  .eps-account-order > img { width: 48px !important; height: 52px !important; grid-column: 1; }
+  .eps-account-order > div:first-of-type { grid-column: 2 / -1; min-width: 0; overflow-wrap: anywhere; }
+  .eps-account-order > div:nth-of-type(2) { grid-column: 1 / 3; }
+  .eps-account-order .eps-account-order-total { grid-column: 3; min-width: 0 !important; }
+  .eps-account-order > a { grid-column: 1 / -1; }
 }

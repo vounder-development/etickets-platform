@@ -1,8 +1,9 @@
-import { Children, cloneElement, createElement as h, isValidElement } from "react";
+import { createElement as h } from "react";
 import { resourceLink } from "./api";
 import { publicApi } from "./api-client";
 import { eventCard } from "./catalog-view";
 import { eventSkeletons, EventListPlaceholder } from "./event-loading.mjs";
+import { Sheet } from "./sheet";
 import { plainText, report } from "./view-data.mjs";
 
 const typeNames = {
@@ -21,8 +22,6 @@ const genreNames = {
   eurodance: "Eurodance",
   "drum-and-bass": "Drum and bass",
 };
-const nodes = (children) => Children.toArray(children).filter(isValidElement);
-
 function catalogQuery() {
   const current = new URLSearchParams(window.location.search);
   const query = new URLSearchParams();
@@ -74,7 +73,10 @@ function updateQuery(board, key, selection) {
   if (q) query.set("q", q);
   else query.delete("q");
   if (key === "type" && (selection ?? null) !== before.get("type")) query.delete("genre");
-  if (key) {
+  if (key === "filters") {
+    query.delete("type");
+    query.delete("genre");
+  } else if (key) {
     if (selection) query.set(key, selection);
     else query.delete(key);
   }
@@ -91,48 +93,58 @@ function genreLabel(value) {
   return label[0].toLocaleUpperCase("ro-RO") + label.slice(1);
 }
 
-function filterGroup(board, key, label, options, allLabel, allCount) {
-  const current = board.resources.query?.get(key);
-  if (!options.length && !current) return null;
-  const chips = [{ value: undefined, label: allLabel, count: allCount }, ...options];
-  return h("div", { key, className: "eps-catalog-filter-row", role: "group", "aria-label": label },
-    ...chips.map((chip) => {
-      const pressed = (chip.value ?? null) === (current ?? null);
-      return h("button", {
-        key: chip.value ?? "all",
-        className: "eps-catalog-chip",
-        type: "button",
-        "aria-pressed": pressed,
-        onClick: () => updateQuery(board, key, key === "genre" && pressed ? undefined : chip.value),
-      }, chip.label, chip.count === undefined ? null : h("span", null, chip.count));
-    }),
-  );
+function filterButtons(board, key, options, className) {
+  const current = board.resources.query?.get(key) ?? null;
+  return options.map(({ value, label, count }) => h("button", {
+    key: value ?? "all",
+    className,
+    type: "button",
+    "aria-pressed": (value ?? null) === current,
+    onClick: event => {
+      event.currentTarget.closest("dialog")?.close();
+      updateQuery(board, key, key === "genre" && value === current ? undefined : value);
+    },
+  }, h("span", null, label), count === undefined ? null : h("span", { className: "eps-catalog-option-count" }, count)));
 }
 
-function catalogForm(board, props, children) {
-  const [originalRow] = nodes(children);
-  const [searchBox] = nodes(originalRow.props.children).filter((child) => child.type === "div");
-  const search = cloneElement(searchBox, {
-    key: "search",
-    className: "eps-catalog-search",
-    style: { ...searchBox.props.style, flex: "0 1 auto" },
-  },
-    ...nodes(searchBox.props.children),
-    h("button", { key: "submit", type: "submit", className: "eps-catalog-submit" }, "Caută"),
-  );
+function catalogForm(board, props) {
+  const query = board.resources.query;
+  const q = query?.get("q") ?? "";
+  const search = h("div", { key: "search", className: "eps-catalog-search" },
+    h("svg", { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2,
+      strokeLinecap: "round", "aria-hidden": true },
+    h("circle", { cx: 10.5, cy: 10.5, r: 6.5 }), h("path", { d: "m16 16 4 4" })),
+    h("label", { className: "eps-sr-only", htmlFor: "catalog-search-input" }, "Artist, eveniment sau loc"),
+    h("input", { key: q, id: "catalog-search-input", type: "search", defaultValue: q, placeholder: "Artist, eveniment sau loc" }),
+    h("button", { type: "submit", className: "eps-catalog-submit" }, "Caută"));
   const types = (board.resources.facets?.types ?? [])
     .filter(({ value, count }) => count > 0 && Object.hasOwn(typeNames, value))
     .map(({ value, count }) => ({ value, count, label: typeNames[value] }));
-  const currentType = board.resources.query?.get("type") ?? null;
+  const currentType = query?.get("type") ?? null;
+  const currentGenre = query?.get("genre");
   const genres = (board.resources.facetType === currentType ? board.resources.facets?.genres ?? [] : [])
     .filter(({ value, count }) => value && count > 0)
     .map(({ value, count }) => ({ value, count, label: genreLabel(value) }));
   return {
-    props: { ...props, onSubmit: (event) => { event.preventDefault(); updateQuery(board); } },
+    props: { ...props, className: "eps-catalog-filters", style: undefined,
+      onSubmit: (event) => { event.preventDefault(); updateQuery(board); } },
     children: [
       search,
-      filterGroup(board, "type", "Tip de eveniment", types, "Toate", types.length ? types.reduce((total, { count }) => total + count, 0) : undefined),
-      filterGroup(board, "genre", "Gen muzical", genres, "Toate genurile"),
+      types.length > 0 && h("div", { key: "types", className: "eps-catalog-types-section" },
+        h("h2", { id: "catalog-types-heading" }, "Tip de eveniment"),
+        h("div", { className: "eps-catalog-types", role: "group", "aria-labelledby": "catalog-types-heading" },
+          ...filterButtons(board, "type", [{ label: "Toate" }, ...types], "eps-catalog-type"))),
+      (genres.length > 0 || currentType || currentGenre) && h("div", { key: "filters", className: "eps-catalog-more-filters" },
+        (genres.length > 0 || currentGenre) && h(Sheet, {
+          title: "Gen muzical", triggerClassName: "eps-catalog-genre-trigger",
+          trigger: [h("span", { key: "label" }, currentGenre ? `Gen: ${genreLabel(currentGenre)}` : "Gen muzical"),
+            h("svg", { key: "icon", width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+              strokeWidth: 2, strokeLinecap: "round", "aria-hidden": true }, h("path", { d: "m6 9 6 6 6-6" }))],
+        }, h("div", { className: "eps-catalog-genre-options" },
+          ...filterButtons(board, "genre", [{ label: "Toate genurile" }, ...genres], "eps-catalog-genre"))),
+        (currentType || currentGenre) && h("button", {
+          type: "button", className: "eps-catalog-reset", onClick: () => updateQuery(board, "filters"),
+        }, "Resetează filtrele")),
     ],
   };
 }
@@ -151,11 +163,7 @@ export function catalogValues(board, values) {
 }
 
 export function catalogElement(board, tag, props, children) {
-  if (tag === "form" && props.role === "search") return catalogForm(board, props, children);
-  if (tag === "input" && props.type === "search") {
-    const q = board.resources.query?.get("q") ?? "";
-    return { props: { ...props, key: q, defaultValue: q }, children };
-  }
+  if (tag === "form" && props.role === "search") return catalogForm(board, props);
   const text = plainText(children);
   if (tag === "p" && text.startsWith("DISPONIBILITATE ACTUALIZATĂ")) return null;
   if (tag === "main") props.style = { ...props.style, paddingInline: "clamp(16px, 4vw, 32px)", paddingLeft: undefined, paddingRight: undefined };
