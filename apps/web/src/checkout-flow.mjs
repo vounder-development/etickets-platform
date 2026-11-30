@@ -33,6 +33,8 @@ const confirmingPayment = "Se confirmă plata…";
 const isOrderPreview = (resource) => resource?.checkoutMode === "ORDER_PREVIEW";
 const isSandboxCheckout = (resource) => resource?.checkoutMode === "NETOPIA_SANDBOX";
 const resumesAttachedOrder = (resource) => isOrderPreview(resource) || isSandboxCheckout(resource);
+const isReceiptConfirmed = (order) => ["TICKETS_ISSUING", "TICKETS_READY"].includes(order.status) &&
+  (!isSandboxCheckout(order) || order.paymentStatus === "CAPTURED");
 
 function validSelection({ offerId, offerVersion, quantity }) {
   return typeof offerId === "string" && resourceId.test(offerId) && Number.isSafeInteger(offerVersion) && offerVersion >= 1 &&
@@ -324,7 +326,7 @@ async function pollOrder(board, id) {
   try {
     const order = await commerceApi.order(id, board.abort.signal);
     const sandbox = isSandboxCheckout(order);
-    const confirmed = ["TICKETS_ISSUING", "TICKETS_READY"].includes(order.status);
+    const confirmed = isReceiptConfirmed(order);
     if (receiptPage && !sandbox && !confirmed) {
       window.location.replace(paymentStatusHref(id));
       return;
@@ -397,7 +399,7 @@ export function checkoutStatus(board) {
     if ((error && block) || (order && !resumesAttachedOrder(order) && orderTerminal[order.status] && order.status !== "REFUND_PENDING")) {
       return { block: true, error, message: error ?? orderTerminal[order.status], href: "/find-order/", action: "Găsește comanda" };
     }
-    if (route === "payment-confirmed" && (!order || sandbox && !["TICKETS_ISSUING", "TICKETS_READY"].includes(order.status))) {
+    if (route === "payment-confirmed" && (!order || sandbox && !isReceiptConfirmed(order))) {
       const terminal = sandboxTerminal[order?.status];
       if (terminal) return { block: true, heading: terminal[0], message: terminal[1],
         href: eventHref(order.eventId), action: "Înapoi la eveniment" };
@@ -593,7 +595,13 @@ export function checkoutElement(board, tag, props, _scope, children) {
   if (route.startsWith("payment-") && order) {
     const preview = isOrderPreview(order);
     const sandbox = isSandboxCheckout(order);
-    if (sandbox && route === "payment-confirmed" && tag === "main") props["data-eps-sandbox-receipt"] = "";
+    if (route === "payment-confirmed") {
+      if (sandbox && tag === "main") props["data-eps-sandbox-receipt"] = "";
+      if (sandbox && tag === "div" && props.role === "img" && props.className === "apw ok") {
+        props.style = { ...props.style, "--d": "0s" };
+      }
+      if (tag === "p" && props.role === "status") props.style = { ...props.style, overflowWrap: "anywhere" };
+    }
     if (["demoOk", "demoNo", "replay"].includes(click)) return null;
     if (click === "retry" && (preview || order.nextAction !== "RETRY_PAYMENT")) return null;
     if (preview) {
@@ -624,7 +632,12 @@ export function checkoutElement(board, tag, props, _scope, children) {
       if (sandbox) return { props: { ...props, href }, children: ["Înapoi la eveniment"] };
       props.href = href;
     }
-    if (tag === "span" && props["aria-label"] === "TDL-3814") props["aria-label"] = order.orderReference ?? order.orderId;
+    if (tag === "span" && props["aria-label"] === "TDL-3814") {
+      props["aria-label"] = order.orderReference ?? order.orderId;
+      if (route === "payment-confirmed") props.style = {
+        ...props.style, minWidth: 0, marginInlineStart: 12, textAlign: "end", overflowWrap: "anywhere",
+      };
+    }
     if (text === "Tideline 2027 · 09—12.07") return { props, children: [order.eventTitle ?? "Eveniment"] };
     if (text === "TDL-3814") return { props, children: [order.orderReference ?? order.orderId] };
     if (text === "4 × Golden Circle") return { props, children: [`${order.quantity ?? 1} × ${accessLabels[order.accessType] ?? order.accessType ?? "bilet"}`] };

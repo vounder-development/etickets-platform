@@ -53,16 +53,32 @@ body {
   cursor: pointer;
 }
 
-[data-eps-sandbox-receipt] :is(.paper, .printer, .stamp, .apw, .apw .rg, .apw .mk) {
-  animation: none;
-}
-
 [data-eps-sandbox-receipt] .apw > .sp {
   display: none;
 }
 
-[data-eps-sandbox-receipt] .apw :is(.rg, .mk) {
-  stroke-dashoffset: 0;
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  [data-eps-sandbox-receipt] {
+    --receipt-print-delay: 1.1s;
+  }
+
+  [data-eps-sandbox-receipt] :is(.paper, .printer) {
+    animation-delay: var(--receipt-print-delay);
+  }
+
+  [data-eps-sandbox-receipt] .stamp {
+    animation-delay: calc(var(--receipt-print-delay) + 2.3s);
+  }
+}
+
+@media (min-width: 768px) {
+  [data-eps-sandbox-receipt] :is(.paper, .printer, .stamp, .apw, .apw .rg, .apw .mk) {
+    animation: none;
+  }
+
+  [data-eps-sandbox-receipt] .apw :is(.rg, .mk) {
+    stroke-dashoffset: 0;
+  }
 }
 
 .eps-feedback {
