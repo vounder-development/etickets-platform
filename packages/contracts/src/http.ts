@@ -124,12 +124,15 @@ interface Route {
 const squadPerson = z.strictObject({ firstName: profileName, lastName: profileName });
 const squadHeader = z.object({ id, name: profileName, eventId: id.optional(), memberCount: z.number().int() });
 const squadToken = z.string().regex(/^[a-f0-9]{32}\.[A-Za-z0-9_-]{43}$/u);
+const squadWristband = z.object({ reference: id, balanceMinor: z.number().int().nonnegative(), poolMinor: z.number().int().nonnegative() });
+const squadFunding = z.enum(['wristband', 'pool']);
 const squadMeeting = z.strictObject({ place: text, at: instant,
   latitude: z.number().min(-90).max(90).optional(), longitude: z.number().min(-180).max(180).optional(),
 }).refine(value => (value.latitude === undefined) === (value.longitude === undefined));
 const squadDetail = squadHeader.extend({
   ownerId: id, viewerId: id, event: event.pick({ eventId: true, slug: true, name: true, venue: true, timeZone: true }).optional(),
-  members: z.array(squadPerson.extend({ id, netMinor: z.number().int() })),
+  members: z.array(squadPerson.extend({ id, lastName: z.string().max(100), netMinor: z.number().int() })),
+  demo: z.object({ wristband: squadWristband, tickets: z.array(z.object({ id, name: text, memberId: id.nullable() })) }).optional(),
   artists: z.array(z.object({ id, name: text, votes: z.number().int() })),
   myPicks: z.array(id),
   timeline: z.array(z.object({ id, artist: text, stage: text, startsAt: instant, endsAt: instant, votes: z.number().int() })),
@@ -137,7 +140,7 @@ const squadDetail = squadHeader.extend({
   scheduleSource: z.enum(['OFFICIAL', 'SQUAD', 'PENDING']),
   customSchedule: z.array(z.object({ artistId: id, stage: text, startsAt: instant })),
   meeting: squadMeeting.optional(),
-  expenses: z.array(z.object({ id, memberId: id, description: text, amountMinor: money,
+  expenses: z.array(z.object({ id, memberId: id, description: text, amountMinor: money, funding: squadFunding.optional(),
     shares: z.array(z.object({ memberId: id, amountMinor: money })) })),
   gateWaits: z.array(z.object({ gate: text, minutes: z.number().int(), reportedAt: z.number().int() })),
 });
@@ -213,6 +216,10 @@ export const routes = {
     body: squadPerson.extend({ name: profileName }), response: z.object({ id }) },
   joinSquad: { method: 'POST', path: '/squads/join', action: true,
     body: squadPerson.extend({ token: squadToken }), response: z.object({ id }) },
+  squadDemo: { method: 'GET', path: '/squads/demo', session: true,
+    response: z.object({ demo: z.object({ squadId: id, wristband: squadWristband }).optional() }) },
+  fundSquadDemo: { method: 'PATCH', path: '/squads/demo', action: true,
+    body: z.strictObject({ action: z.enum(['topUp', 'contribute']), amountMinor: money.min(1).max(100_000) }), response: ok },
   squad: { method: 'GET', path: '/squads/{squadId}', session: true, response: squadDetail },
   inviteSquad: { method: 'POST', path: '/squads/{squadId}/invitations', action: true, body: empty,
     response: z.object({ token: squadToken, expiresAt: instant }) },
@@ -224,7 +231,9 @@ export const routes = {
     body: z.strictObject({ artistId: id, slot: z.strictObject({ stage: text, startsAt: instant }).optional() }), response: ok },
   squadMeeting: { method: 'PATCH', path: '/squads/{squadId}/meeting', action: true, body: squadMeeting, response: ok },
   squadExpense: { method: 'POST', path: '/squads/{squadId}/expenses', action: true,
-    body: z.strictObject({ description: text, amountMinor: money.min(1), participants: z.array(id).min(1).max(24) }), response: ok },
+    body: z.strictObject({ description: text, amountMinor: money.min(1), participants: z.array(id).min(1).max(24), funding: squadFunding.optional() }), response: ok },
+  squadDemoTicket: { method: 'PATCH', path: '/squads/{squadId}/demo-tickets/{ticketId}', action: true,
+    body: z.strictObject({ memberId: id }), response: ok },
   squadTicket: { method: 'POST', path: '/squads/{squadId}/tickets/{ticketId}/invitations', action: true, status: 201,
     body: z.strictObject({ memberId: id, version }), response: z.object({ invitationId: id }) },
   reportGateWait: { method: 'PATCH', path: '/admin/events/{eventId}/gate-wait', action: true,

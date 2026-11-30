@@ -5,16 +5,23 @@ import { bestTimeline, estimatedSetMinutes, programme, stageTransferMinutes, typ
 
 export type SquadActor = { customerId: string; verifiedEmail: string };
 type Person = { firstName: string; lastName: string };
-type Member = Person & { id: string; email: string };
+type Member = Person & { id: string; email?: string };
 type Meeting = { place: string; at: string; latitude?: number; longitude?: number };
-type Expense = { id: string; memberId: string; description: string; amountMinor: number; shares: { memberId: string; amountMinor: number }[] };
+type Expense = { id: string; memberId: string; description: string; amountMinor: number;
+  funding?: 'wristband' | 'pool'; shares: { memberId: string; amountMinor: number }[] };
 type Vote = { memberId: string; picks: string[] };
+type DemoSquad = {
+  reference: string; balanceMinor: number; poolMinor: number;
+  tickets: { id: string; name: string; memberId: string | null }[];
+  funding: { key: string; action: 'topUp' | 'contribute'; amountMinor: number }[];
+};
 
 export type Squad = {
   id: string; name: string; ownerId: string; revision: number; createdAt: number; creationHash: string;
   members: Member[]; eventId?: string; inviteSecret: string;
   invite?: { requestHash: string; expiresAt: number };
   votes: Vote[]; schedule?: SquadSet[]; meeting?: Meeting; expenses: Expense[];
+  demo?: DemoSquad;
 };
 
 export type GateWait = { gate: string; minutes: number; reportedAt: number };
@@ -30,8 +37,10 @@ const inviteAge = 7 * 86_400_000;
 const maxMembers = 24;
 const maxExpenses = 100;
 const memberFor = (squad: Squad, actor: SquadActor) => squad.members.find(member => member.id === actor.customerId);
-const expenseFingerprint = (expense: Expense) => JSON.stringify([expense.description, expense.amountMinor,
+const expenseFingerprint = (expense: Expense) => JSON.stringify([expense.description, expense.amountMinor, expense.funding,
   expense.shares.map(share => [share.memberId, share.amountMinor])]);
+const demoId = (customerId: string) => hash(JSON.stringify(['squad-demo', customerId])).slice(0, 32);
+const wristband = ({ reference, balanceMinor, poolMinor }: DemoSquad) => ({ reference, balanceMinor, poolMinor });
 const makeMember = (actor: SquadActor, person: Person): Member => ({
   id: actor.customerId, email: normalizedEmail(actor.verifiedEmail),
   firstName: normalizedName(person.firstName), lastName: normalizedName(person.lastName),
@@ -43,7 +52,8 @@ function ownerOnly(squad: Squad, actor: SquadActor) {
 }
 const header = (squad: Squad) => ({ id: squad.id, name: squad.name, eventId: squad.eventId, memberCount: squad.members.length });
 
-export function createSquads(store: SquadStore, getEvent: (id: string) => Promise<PublicEventDetail | undefined>, clock = Date.now) {
+export function createSquads(store: SquadStore, getEvent: (id: string) => Promise<PublicEventDetail | undefined>,
+  clock = Date.now, demoEvent?: PublicEventDetail) {
   async function owned(actor: SquadActor, id: string) {
     const squad = await store.read(id);
     if (!squad || !memberFor(squad, actor)) throw notFound();
@@ -60,11 +70,88 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
   }
 
   async function currentEvent(squad: Squad) {
+    if (squad.demo && demoEvent?.eventId === squad.eventId) return demoEvent;
     return squad.eventId ? getEvent(squad.eventId) : undefined;
   }
 
   return {
     owned,
+    async demo(actor: SquadActor) {
+      const squad = await store.read(demoId(actor.customerId));
+      return squad?.demo && squad.ownerId === actor.customerId
+        ? { demo: { squadId: squad.id, wristband: wristband(squad.demo) } } : {};
+    },
+    async activateDemo({ customerId }: Pick<SquadActor, 'customerId'>, person: Partial<Person> = {}) {
+      if (!demoEvent) throw notFound();
+      const id = demoId(customerId);
+      const previous = await store.read(id);
+      if (previous?.demo && previous.ownerId === customerId) return { id };
+      const friends: Person[] = [
+        { firstName: 'Matei', lastName: 'Dinu' }, { firstName: 'Ioana', lastName: 'Radu' },
+        { firstName: 'Alex', lastName: 'Marin' }, { firstName: 'Daria', lastName: 'Pop' },
+      ];
+      const members: Member[] = [
+        { id: customerId, firstName: person.firstName ?? 'Tu', lastName: person.lastName ?? '' },
+        ...friends.map((friend, index) => ({ ...friend, id: `demo-friend-${index + 1}` })),
+      ];
+      const picks = [...programme(demoEvent).names.keys()];
+      const next: Squad = {
+        id, name: 'Pulse în Parc · Squad demo', ownerId: customerId, revision: 1, createdAt: clock(),
+        creationHash: id, members, eventId: demoEvent.eventId, inviteSecret: randomBytes(32).toString('base64url'),
+        votes: members.slice(1).map(({ id: memberId }, index) => ({
+          memberId, picks: [picks[index], picks[index + 2], picks[picks.length - 1]].filter((pick): pick is string => Boolean(pick)),
+        })),
+        meeting: { place: 'Pavilionul de lângă Poarta Est', at: demoEvent.startAt, latitude: 44.41365, longitude: 26.10549 },
+        expenses: [],
+        demo: {
+          reference: `PULSE-${id.slice(0, 8).toUpperCase()}`, balanceMinor: 12000, poolMinor: 30000, funding: [],
+          tickets: members.map((member, index) => ({
+            id: `pulse-${index + 1}`, name: 'Acces general', memberId: index < 3 ? member.id : null,
+          })),
+        },
+      };
+      for (let attempt = 0; attempt < 5; attempt++) {
+        if (await store.save(next, undefined, customerId)) return { id };
+        const existing = await store.read(id);
+        if (existing?.demo && existing.ownerId === customerId) return { id };
+        if (existing) break;
+      }
+      throw conflict('SQUAD_CHANGED', 'Grupul nu a putut fi salvat. Încearcă din nou.', true);
+    },
+    async fundDemo(actor: SquadActor, input: { action: 'topUp' | 'contribute'; amountMinor: number }, key: string) {
+      const operation = { ...input, key: hash(key) };
+      await change(actor, demoId(actor.customerId), squad => {
+        const demo = squad.demo;
+        if (!demo) throw notFound();
+        const existing = demo.funding.find(item => item.key === operation.key);
+        if (existing) {
+          if (existing.action !== input.action || existing.amountMinor !== input.amountMinor) {
+            throw conflict('IDEMPOTENCY_CONFLICT', 'Cheia a fost folosită cu alte date.');
+          }
+          return squad;
+        }
+        if (demo.funding.length >= maxExpenses) throw conflict('EXPENSE_LIMIT', 'Limita de operațiuni demo a fost atinsă.');
+        const transfer = input.action === 'contribute';
+        if (transfer && demo.balanceMinor < input.amountMinor) throw conflict('INSUFFICIENT_FUNDS', 'Soldul brățării este insuficient.');
+        return { ...squad, demo: { ...demo, funding: [...demo.funding, operation],
+          balanceMinor: demo.balanceMinor + (transfer ? -input.amountMinor : input.amountMinor),
+          poolMinor: demo.poolMinor + (transfer ? input.amountMinor : 0),
+        } };
+      });
+    },
+    async assignDemoTicket(actor: SquadActor, id: string, ticketId: string, memberId: string) {
+      await change(actor, id, squad => {
+        const ticket = squad.demo?.tickets.find(item => item.id === ticketId);
+        if (!squad.demo || !ticket || !squad.members.some(member => member.id === memberId)) throw notFound();
+        if (ticket.memberId === memberId) return squad;
+        if (ticket.memberId) throw conflict('TICKET_ALREADY_ASSIGNED', 'Biletul demo este deja distribuit.');
+        if (squad.demo.tickets.some(item => item.memberId === memberId)) {
+          throw conflict('TICKET_ALREADY_ASSIGNED', 'Acest membru are deja un bilet demo.');
+        }
+        return { ...squad, demo: { ...squad.demo, tickets: squad.demo.tickets.map(item => item.id === ticketId
+          ? { ...item, memberId } : item) } };
+      });
+    },
     async list(actor: SquadActor) {
       const squads = await Promise.all((await store.listIds(actor.customerId)).map(id => store.read(id)));
       return squads.flatMap(squad => squad && memberFor(squad, actor) ? [squad] : [])
@@ -92,6 +179,7 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
       const requestHash = hash(key);
       const squad = await change(actor, id, squad => {
         ownerOnly(squad, actor);
+        if (squad.demo) throw notFound();
         return squad.invite?.requestHash === requestHash ? squad
           : { ...squad, invite: { requestHash, expiresAt: clock() + inviteAge } };
       });
@@ -101,7 +189,7 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
       const [id, code] = input.token.split('.');
       for (let attempt = 0; attempt < 5; attempt++) {
         const squad = await store.read(id);
-        if (!squad) throw notFound();
+        if (!squad || squad.demo) throw notFound();
         if (memberFor(squad, actor)) return { id };
         const invite = squad.invite;
         if (!invite || invite.expiresAt <= clock() || !/^[A-Za-z0-9_-]{43}$/u.test(code ?? '') ||
@@ -150,13 +238,18 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
       if (Date.parse(meeting.at) <= clock()) throw invalid('Alege o oră viitoare.');
       await change(actor, id, squad => ({ ...squad, meeting }));
     },
-    async expense(actor: SquadActor, id: string, input: { description: string; amountMinor: number; participants: string[] }, key: string) {
+    async expense(actor: SquadActor, id: string, input: {
+      description: string; amountMinor: number; participants: string[]; funding?: 'wristband' | 'pool';
+    }, key: string) {
       const expenseId = hash(JSON.stringify([actor.customerId, key])).slice(0, 32);
       await change(actor, id, squad => {
         const participants = [...new Set(input.participants)].sort();
         if (!participants.length || participants.some(id => !squad.members.some(member => member.id === id))) throw invalid('Alege membrii care împart cheltuiala.');
         const quotient = Math.floor(input.amountMinor / participants.length);
+        const funding = squad.demo ? input.funding ?? 'wristband' : undefined;
+        if (!squad.demo && input.funding) throw invalid('Alege o cheltuială înregistrată manual.');
         const expense = { id: expenseId, memberId: actor.customerId, description: input.description, amountMinor: input.amountMinor,
+          ...(funding ? { funding } : {}),
           shares: participants.map((memberId, i) => ({ memberId, amountMinor: quotient + Number(i < input.amountMinor % participants.length) })) };
         const existing = squad.expenses.find(item => item.id === expenseId);
         if (existing) {
@@ -164,6 +257,12 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
           return squad;
         }
         if (squad.expenses.length >= maxExpenses) throw conflict('EXPENSE_LIMIT', 'Grupul a atins limita de cheltuieli.');
+        if (squad.demo) {
+          const balance = funding === 'pool' ? 'poolMinor' : 'balanceMinor';
+          if (squad.demo[balance] < input.amountMinor) throw conflict('INSUFFICIENT_FUNDS', 'Soldul ales este insuficient.');
+          return { ...squad, expenses: [...squad.expenses, expense],
+            demo: { ...squad.demo, [balance]: squad.demo[balance] - input.amountMinor } };
+        }
         return { ...squad, expenses: [...squad.expenses, expense] };
       });
     },
@@ -180,13 +279,18 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
       }));
       const net = new Map(squad.members.map(member => [member.id, 0]));
       for (const expense of squad.expenses) {
+        if (expense.funding === 'pool') continue;
         net.set(expense.memberId, (net.get(expense.memberId) ?? 0) + expense.amountMinor);
         for (const share of expense.shares) net.set(share.memberId, (net.get(share.memberId) ?? 0) - share.amountMinor);
       }
-      const gateWaits = event ? (await store.gateWaits(event.eventId)).filter(item => item.reportedAt > clock() - 10 * 60_000)
+      const gateWaits = squad.demo ? [
+        { gate: 'Poarta Est', minutes: 4, reportedAt: clock() },
+        { gate: 'Poarta Nord', minutes: 11, reportedAt: clock() },
+      ] : event ? (await store.gateWaits(event.eventId)).filter(item => item.reportedAt > clock() - 10 * 60_000)
         .sort((a, b) => a.minutes - b.minutes || b.reportedAt - a.reportedAt) : [];
       return {
         ...header(squad), ownerId: squad.ownerId, viewerId: actor.customerId,
+        ...(squad.demo ? { demo: { wristband: wristband(squad.demo), tickets: squad.demo.tickets } } : {}),
         event: event && { eventId: event.eventId, slug: event.slug, name: event.name, venue: event.venue, timeZone: event.timeZone },
         members: squad.members.map(({ id, firstName, lastName }) => ({ id, firstName, lastName, netMinor: net.get(id) ?? 0 })),
         artists, myPicks: squad.votes.find(vote => vote.memberId === actor.customerId)?.picks ?? [], timeline,

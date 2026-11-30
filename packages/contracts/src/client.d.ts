@@ -596,6 +596,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/squads/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["squadDemo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["fundSquadDemo"];
+        trace?: never;
+    };
     "/v1/squads/{squadId}": {
         parameters: {
             query?: never;
@@ -706,6 +722,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/squads/{squadId}/demo-tickets/{ticketId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["squadDemoTicket"];
         trace?: never;
     };
     "/v1/squads/{squadId}/tickets/{ticketId}/invitations": {
@@ -3243,6 +3275,97 @@ export interface operations {
             };
         };
     };
+    squadDemo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        demo?: {
+                            squadId: string;
+                            wristband: {
+                                reference: string;
+                                balanceMinor: number;
+                                poolMinor: number;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description EPS error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        retryable: boolean;
+                        correlationId: string;
+                    };
+                };
+            };
+        };
+    };
+    fundSquadDemo: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "topUp" | "contribute";
+                    amountMinor: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        accepted: true;
+                    };
+                };
+            };
+            /** @description EPS error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        retryable: boolean;
+                        correlationId: string;
+                    };
+                };
+            };
+        };
+    };
     squad: {
         parameters: {
             query?: never;
@@ -3280,6 +3403,18 @@ export interface operations {
                             id: string;
                             netMinor: number;
                         }[];
+                        demo?: {
+                            wristband: {
+                                reference: string;
+                                balanceMinor: number;
+                                poolMinor: number;
+                            };
+                            tickets: {
+                                id: string;
+                                name: string;
+                                memberId: string | null;
+                            }[];
+                        };
                         artists: {
                             id: string;
                             name: string;
@@ -3318,6 +3453,8 @@ export interface operations {
                             memberId: string;
                             description: string;
                             amountMinor: number;
+                            /** @enum {string} */
+                            funding?: "wristband" | "pool";
                             shares: {
                                 memberId: string;
                                 amountMinor: number;
@@ -3613,6 +3750,57 @@ export interface operations {
                     description: string;
                     amountMinor: number;
                     participants: string[];
+                    /** @enum {string} */
+                    funding?: "wristband" | "pool";
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        accepted: true;
+                    };
+                };
+            };
+            /** @description EPS error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        retryable: boolean;
+                        correlationId: string;
+                    };
+                };
+            };
+        };
+    };
+    squadDemoTicket: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                squadId: string;
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    memberId: string;
                 };
             };
         };

@@ -109,3 +109,6 @@
 .eps-squad-split dl { display: grid; gap: 6px; margin: 0 0 4px; }
 .eps-squad-split dl div { display: flex; justify-content: space-between; gap: 10px; }
 .eps-squad-split dd { margin: 0; white-space: nowrap; }
+.eps-squad-wallet { display: flex; flex-wrap: wrap; gap: 12px 26px; margin: 0; }
+.eps-squad-wallet dt { color: #b9c1cb; font-size: 14px; }
+.eps-squad-wallet dd { margin: 0; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }

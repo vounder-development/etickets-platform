@@ -4,6 +4,7 @@ import type { Input, Query, RouteId } from '@eps/contracts/http';
 import { TicketingError, conflict, invalid, notFound } from '@eps/core/commerce/domain/ticketing';
 import { mayOperate } from '@eps/core/organizers/domain/staff';
 import type { LocalPlatform } from '../../../packages/bootstrap/src/local.ts';
+import { privateSquadDemoEvent } from '../../../packages/bootstrap/src/squad-demo-event.ts';
 import type { LocalSession } from '../../../packages/bootstrap/src/local-sessions.ts';
 import { ticketPDF, ticketQR } from './documents.ts';
 import { eventFacets, type EventQuery } from '@eps/core/catalog/application/catalog';
@@ -36,7 +37,8 @@ export function createApi(platform: LocalPlatform, origin: string, demo?: {
     }
   };
   const squadStore = demo?.store ?? createLocalSquadStore();
-  const squadHandler = createSquadHandler(createSquads(squadStore, async id => publicCatalog.getEvent(id), platform.clock),
+  const squads = createSquads(squadStore, async id => publicCatalog.getEvent(id), platform.clock, privateSquadDemoEvent(platform.clock()));
+  const squadHandler = createSquadHandler(squads,
     async (actor, ticketId, eventId, member, version, key) => {
       const ticket = ticketing.getTicket(actor, ticketId);
       if (ticket.eventId !== eventId || !ticket.orderId) throw notFound();

@@ -71,6 +71,9 @@ async function mountAccount(board, query) {
       board.updateResources({ guest: true, profile, authFailed });
       return;
     }
+    void request("/squads/demo", board.abort.signal).then(({ demo }) => {
+      if (demo) board.updateResources({ squadDemo: demo });
+    }).catch(() => {});
     void request("/admin/gate/events", board.abort.signal).then(events => {
       if (events.length) board.updateResources({ canScanTickets: true });
     }).catch(() => {});
@@ -95,6 +98,19 @@ async function mountAccount(board, query) {
     if (error instanceof ApiError && [401, 403].includes(error.status)) board.updateResources({ guest: true, authFailed });
     else report(board, error, true);
   }
+}
+
+function AccountWristband({ demo }) {
+  const { wristband, squadId } = demo;
+  return h("section", { className: "eps-account-wristband", "aria-labelledby": "account-wristband" },
+    h("div", null, h("h2", { id: "account-wristband" }, "Brățara mea"),
+      h("p", null, `Pulse în Parc · Demo · ${wristband.reference}`)),
+    h("dl", null,
+      h("div", null, h("dt", null, "Sold disponibil"), h("dd", null, money(wristband.balanceMinor))),
+      h("div", null, h("dt", null, "Fondul Squad"), h("dd", null, money(wristband.poolMinor)))),
+    h("div", { className: "eps-account-wristband-links" },
+      h("a", { href: resourceLink("/squad/", { id: squadId, tab: "wristband" }) }, "Deschide brățara"),
+      h("a", { href: resourceLink("/squad/", { id: squadId }) }, "Deschide Squad-ul")));
 }
 
 async function readOrder(board, id) {
@@ -575,7 +591,7 @@ export function ticketElement(board, tag, props, _scope, children) {
     if (tag === "p" && text.includes("Cere-i Ioanei")) return { props, children: ["Linkul nu mai este valabil. Cere expeditorului să trimită o invitație nouă."] };
   }
   if (route === "cont" && accountOrders && accountTickets) {
-    const { upcoming, hasTickets } = board.resources;
+    const { upcoming, hasTickets, squadDemo } = board.resources;
     if (tag === "header" && board.artboardName === "V2-Cont") return null;
     if (tag === "div" && props.className === "eps-account-identity") {
       const signingOut = Boolean(board.resources.signingOut);
@@ -592,6 +608,9 @@ export function ticketElement(board, tag, props, _scope, children) {
         signingOut ? "Se deconectează…" : "Deconectează-te"))] };
     }
     if (tag === "main") props.className = "eps-account-main";
+    if (tag === "section" && props["aria-labelledby"] === "hi" && squadDemo) {
+      return { props, children: [...children, h(AccountWristband, { key: "wristband", demo: squadDemo })] };
+    }
     if (props.id === "hi") return { props, children: ["Contul meu"] };
     if (tag === "p" && text.startsWith("ioana.test@exemplu.ro")) {
       const badge = Children.toArray(children).find(child => child?.type === "span");

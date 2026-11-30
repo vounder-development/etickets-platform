@@ -26,6 +26,7 @@ import { createPersistentTicketActions } from '../../packages/core/src/fulfillme
 import { createGateScanner } from '../../packages/core/src/fulfillment/application/gate.ts';
 import { createSquads } from '../../packages/core/src/squads/application/squad.ts';
 import { createAccessMailWorker } from '../../apps/api/src/access-mail-lambda.ts';
+import { privateSquadDemoEvent } from '../../packages/bootstrap/src/squad-demo-event.ts';
 
 const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
 const indexName = 'hold-due';
@@ -1083,6 +1084,47 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal(detail.expenses[0].shares.reduce((sum, item) => sum + item.amountMinor, 0), 101);
     assert.equal(detail.members.reduce((sum, item) => sum + item.netMinor, 0), 0);
     assert.deepEqual(detail.gateWaits.map(wait => wait.gate), ['Nord', 'Est']);
+  });
+
+  await t.test('Private demo provisions five members once and keeps simulated money and tickets in the squad', async () => {
+    const owner = { customerId: 'squad-demo-owner', verifiedEmail: 'demo-owner@example.test' };
+    const stranger = { customerId: 'squad-demo-stranger', verifiedEmail: 'demo-stranger@example.test' };
+    const event = privateSquadDemoEvent(now);
+    const store = createDynamoSquadStore({ commerceTableName, client });
+    const service = createSquads(store, async () => undefined, clock, event);
+    const [first, second] = await Promise.all([service.activateDemo(owner), service.activateDemo(owner)]);
+    assert.deepEqual(first, second);
+    const { id } = first;
+    const detail = await service.detail(owner, id);
+    const friend = detail.members.at(-1)!;
+    assert.equal(detail.members.length, 5);
+    assert.equal(detail.event?.eventId, event.eventId);
+    assert.ok(detail.timeline.length > 0);
+    assert.equal(detail.demo?.tickets.length, 5);
+    assert.deepEqual(await service.list(stranger), []);
+    assert.deepEqual(await service.demo(stranger), {});
+    await assert.rejects(service.detail(stranger, id), { code: 'NOT_FOUND' });
+    await assert.rejects(service.invite(owner, id, 'demo-invite'), { code: 'NOT_FOUND' });
+    await assert.rejects(service.assignDemoTicket(stranger, id, 'pulse-4', friend.id), { code: 'NOT_FOUND' });
+    await service.assignDemoTicket(owner, id, 'pulse-4', friend.id);
+    await service.assignDemoTicket(owner, id, 'pulse-4', friend.id);
+    await assert.rejects(service.assignDemoTicket(owner, id, 'pulse-5', friend.id), { code: 'TICKET_ALREADY_ASSIGNED' });
+
+    await Promise.all([1, 2].map(() => service.fundDemo(owner, { action: 'topUp', amountMinor: 2100 }, 'demo-top-up')));
+    await service.fundDemo(owner, { action: 'contribute', amountMinor: 4000 }, 'demo-contribution');
+    await assert.rejects(service.fundDemo(owner, { action: 'topUp', amountMinor: 2200 }, 'demo-top-up'), { code: 'IDEMPOTENCY_CONFLICT' });
+    await assert.rejects(service.fundDemo(owner, { action: 'contribute', amountMinor: 20_000 }, 'demo-overdraw'), { code: 'INSUFFICIENT_FUNDS' });
+    const expense = { description: 'Apă', amountMinor: 101, participants: [owner.customerId, friend.id] };
+    await service.expense(owner, id, expense, 'demo-split');
+    await service.expense(owner, id, expense, 'demo-split');
+    await service.expense(owner, id, { ...expense, amountMinor: 2800, funding: 'pool' }, 'demo-pool');
+    const final = await service.detail(owner, id);
+    assert.equal(final.demo?.wristband.balanceMinor, 9999);
+    assert.equal(final.demo?.wristband.poolMinor, 31200);
+    assert.deepEqual((await service.demo(owner)).demo?.wristband, final.demo?.wristband);
+    assert.equal(final.expenses.length, 2);
+    assert.equal(final.expenses[0].shares.reduce((sum, item) => sum + item.amountMinor, 0), 101);
+    assert.equal(final.members.find(member => member.id === friend.id)?.netMinor, -51);
   });
 
   await t.test('ambiguous start is never resent and a verified late capture records one refund intent', async () => {
