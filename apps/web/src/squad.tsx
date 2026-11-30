@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, clearFragment, idempotencyKey, mutate, request, resourceLink, type ApiBody, type ApiResult } from "./api";
 import { publicApi } from "./api-client";
-import { ArchiveProgramme } from "./squad-archive";
+import { ArchiveProgramme, dayLabel, festivalCalendar, type ArchiveEntry } from "./squad-archive";
 
 type Group = ApiResult<"squad">;
 type Member = Group["members"][number];
@@ -12,7 +12,7 @@ type Groups = ApiResult<"squads">;
 type Tickets = ApiResult<"myTickets">;
 type Run = <T>(path: string, payload: unknown, method?: "PATCH" | "POST") => Promise<T | undefined>;
 const tokenKey = "epsSquadInvitation";
-const tabs = { program: "Program", tickets: "Bilete", group: "Grup", expenses: "Cheltuieli", wristband: "Brățară" } as const;
+const tabs = { overview: "Pe scurt", program: "Program", tickets: "Bilete", group: "Grup", expenses: "Cheltuieli", wristband: "Brățară" } as const;
 type SquadTab = keyof typeof tabs;
 const gateDuration = 10 * 60_000;
 const fullName = (member?: Member) => member && [member.firstName, member.lastName].filter(Boolean).join(" ");
@@ -381,31 +381,106 @@ function Expenses({ group, run, pending, refresh }: { group: Group; run: Run; pe
   </div>;
 }
 
-function GroupWorkspace({ group, run, refresh, pending }: { group: Group; run: Run; refresh: () => void; pending: boolean }) {
-  const [tab, setTab] = useState<SquadTab>("program");
+function SquadOverview({ group, show }: { group: Group; show: (tab: SquadTab, entry?: ArchiveEntry) => void }) {
+  const { event, demo, meeting } = group;
+  const calendar = festivalCalendar(event?.timeZone ?? "Europe/Bucharest");
+  const highlights = [...group.timeline].sort((a, b) => b.votes - a.votes).slice(0, 3);
+  const distributed = demo?.tickets.filter(ticket => ticket.memberId !== null).length ?? 0;
+  const available = (demo?.tickets.length ?? 0) - distributed;
+  return <div className="eps-squad-overview">
+    <section className="eps-squad-panel eps-squad-brief" aria-labelledby="eps-squad-brief-title">
+      <div>
+        <p className="eps-squad-overline">{group.memberCount} în Squad</p>
+        <h2 id="eps-squad-brief-title">Planul grupului</h2>
+        <p className="eps-squad-muted">{group.myPicks.length
+          ? `Ai votat ${group.myPicks.length} ${group.myPicks.length === 1 ? "artist" : "artiști"}. Poți actualiza selecția oricând.`
+          : "Votează artiștii pe care vrei să îi vezi, ca alegerile tale să intre în plan."}</p>
+      </div>
+      <div className="eps-squad-actions">
+        <button type="button" className={group.myPicks.length ? "eps-squad-link" : "eps-squad-button"}
+          onClick={() => show("program", { view: "vote" })}>Votează artiști</button>
+        <button type="button" className={group.myPicks.length ? "eps-squad-button" : "eps-squad-link"}
+          onClick={() => show("program", { view: "plan" })}>Vezi planul pe zile</button>
+      </div>
+      {highlights.length > 0 && <ul className="eps-squad-highlights" aria-label="Cele mai votate seturi din plan">
+        {highlights.map(slot => {
+          const day = calendar.day(slot.startsAt);
+          const time = calendar.time(slot.startsAt);
+          return <li key={slot.id}><button type="button" className="eps-squad-highlight" onClick={() => show("program", { view: "plan", day })}>
+            <time dateTime={slot.startsAt}>{calendar.date(slot.startsAt)}<br />{time}</time>
+            <span><strong>{slot.artist}</strong><small>{slot.stage}
+              {time < "08:00" && ` · noaptea de ${dayLabel.format(new Date(day + "T12:00:00Z"))}`}
+            </small></span><span aria-hidden="true">↗</span>
+          </button></li>;
+        })}
+      </ul>}
+    </section>
+    <div className="eps-squad-shortcuts">
+      {demo && <button type="button" className="eps-squad-shortcut" onClick={() => show("tickets")}>
+        <span><span className="eps-squad-overline">Bilete demo</span><strong>{distributed} din {demo.tickets.length} distribuite</strong>
+          <small>{available ? available === 1 ? "Mai ai un bilet de distribuit" : `Mai ai ${available} bilete de distribuit` : "Toate biletele sunt distribuite"}</small></span>
+        <span aria-hidden="true">↗</span>
+      </button>}
+      <button type="button" className="eps-squad-shortcut" onClick={() => show("group")}>
+        <span><span className="eps-squad-overline">Grup și întâlnire</span><strong>{meeting?.place ?? "Alege unde vă întâlniți"}</strong>
+          <small>{group.memberCount} membri{group.gateWaits[0] && demo ? ` · ${group.gateWaits[0].gate}, ${group.gateWaits[0].minutes} min (demo)` : ""}</small></span>
+        <span aria-hidden="true">↗</span>
+      </button>
+      {demo && <button type="button" className="eps-squad-shortcut" onClick={() => show("wristband")}>
+        <span><span className="eps-squad-overline">Bani demo</span><strong>{money(demo.wristband.balanceMinor)} pe brățară</strong>
+          <small>{money(demo.wristband.poolMinor)} în fondul comun</small></span>
+        <span aria-hidden="true">↗</span>
+      </button>}
+    </div>
+  </div>;
+}
+
+function GroupWorkspace({ group, run, refresh, pending }: { group: Group; run: Run; refresh: () => Promise<boolean>; pending: boolean }) {
   const archive = group.event?.archive;
-  const [eventTitle, edition] = group.event?.name.match(/^(.*) (\d{4})$/u)?.slice(1) ?? [group.event?.name];
+  const [tab, setTab] = useState<SquadTab>(archive ? "overview" : "program");
+  const [archiveEntry, setArchiveEntry] = useState<ArchiveEntry>({ view: "plan" });
+  const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get("tab");
-    if (requested && Object.hasOwn(tabs, requested) && (requested !== "wristband" || group.demo)) setTab(requested as SquadTab);
-  }, [Boolean(group.demo)]);
-  const select = (next: SquadTab) => {
+    const query = new URLSearchParams(window.location.search);
+    const requested = query.get("tab");
+    if (requested && Object.hasOwn(tabs, requested) && (requested !== "wristband" || group.demo) &&
+      (requested !== "overview" || archive)) setTab(requested as SquadTab);
+    setArchiveEntry({ view: query.get("view") === "vote" ? "vote" : "plan", day: query.get("day") ?? undefined });
+  }, [Boolean(group.demo), Boolean(archive)]);
+  const select = (next: SquadTab, entry = archiveEntry, focus = next !== tab) => {
     setTab(next);
+    setArchiveEntry(entry);
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
+    if (next === "program" && archive) {
+      url.searchParams.set("view", entry.view);
+      if (entry.day) url.searchParams.set("day", entry.day);
+      else url.searchParams.delete("day");
+    } else {
+      url.searchParams.delete("view");
+      url.searchParams.delete("day");
+    }
     window.history.replaceState(null, "", url);
+    if (focus) window.requestAnimationFrame(() => {
+      if (!content.current) return;
+      content.current.focus({ preventScroll: true });
+      const { top } = content.current.getBoundingClientRect();
+      if (top < 12 || top > window.innerHeight - 120) content.current.scrollIntoView({ block: "start" });
+    });
   };
   const untilMeeting = group.meeting ? Date.parse(group.meeting.at) - Date.now() : -1;
+  const moneyTab = tab === "wristband" || tab === "expenses";
+  const visibleTabs: SquadTab[] = archive ? ["overview", "program", "tickets", "group", group.demo ? "wristband" : "expenses"]
+    : ["program", "tickets", "group", "expenses", ...(group.demo ? ["wristband" as const] : [])];
   return <>
     <a className="eps-squad-back" href="/squad/"><span aria-hidden="true">←</span> Squad-urile mele</a>
-    {archive && group.event ? <header className="eps-squad-hero" data-compact={tab !== "program"}>
+    {archive && group.event ? <header className="eps-squad-hero" data-compact={tab !== "overview"}>
       <img className="eps-squad-hero-image" src={group.event.image} alt="" fetchPriority="high" />
       <div className="eps-squad-hero-content">
-        <span className="eps-squad-overline">Arhivă festival</span>
-        <h1>{eventTitle}{edition && <> <span>{edition}</span></>}</h1>
+        <span className="eps-squad-overline">Squad demo · Arhiva festivalului</span>
+        <h1>{group.event.name}</h1>
         <p>{archive.dates} <span aria-hidden="true">/</span> {group.event.venue}</p>
-        {tab === "program" && group.event.description && <p className="eps-squad-hero-description">{group.event.description}</p>}
-        {tab === "program" && <div className="eps-squad-hero-footer">
+        {tab === "overview" && <div className="eps-squad-hero-footer">
           <div className="eps-squad-avatar-stack">{group.members.map(member => <Avatar key={member.id} member={member} />)}</div>
           <button type="button" className="eps-squad-hero-team" onClick={() => select("group")}>Squad-ul tău <span aria-hidden="true">↗</span></button>
         </div>}
@@ -418,18 +493,25 @@ function GroupWorkspace({ group, run, refresh, pending }: { group: Group; run: R
     </div>}
     {!group.event && (group.ownerId === group.viewerId ? <EventPicker group={group} run={run} refresh={refresh} pending={pending} />
       : <p>Organizatorul grupului va alege evenimentul.</p>)}
-    <nav aria-label="Secțiunile grupului" className="eps-squad-tabs">{(Object.keys(tabs) as SquadTab[]).filter(key => group.demo || key !== "wristband").map(key => <button key={key}
-      type="button" aria-pressed={tab === key} className="eps-squad-pill" onClick={() => select(key)}>{tabs[key]}</button>)}</nav>
-    {tab === "program" && (archive ? <ArchiveProgramme group={group} pending={pending} save={async picks => {
+    <nav aria-label="Secțiunile grupului" className="eps-squad-tabs">{visibleTabs.map(key => <button key={key}
+      type="button" aria-pressed={tab === key || Boolean(archive && key === "wristband" && moneyTab)}
+      className="eps-squad-pill" onClick={() => select(key)}>{archive && key === "wristband" ? "Bani" : tabs[key]}</button>)}</nav>
+    <div className="eps-squad-content" ref={content} tabIndex={-1}>
+    {tab === "overview" && archive && <SquadOverview group={group} show={select} />}
+    {tab === "program" && (archive ? <ArchiveProgramme group={group} entry={archiveEntry} onChange={(entry, focus) => select("program", entry, focus ?? false)} pending={pending} save={async picks => {
       if (!await run(detailPath(group.id, "/votes"), { picks }, "PATCH")) return false;
-      await refresh();
-      return true;
+      return refresh();
     }} /> : <Programme group={group} run={run} refresh={refresh} pending={pending} />)}
     {tab === "tickets" && (group.demo ? <DemoTickets group={group} run={run} pending={pending} refresh={refresh} />
       : <GroupTickets group={group} run={run} pending={pending} />)}
     {tab === "group" && <GroupDetails group={group} run={run} pending={pending} refresh={refresh} />}
+    {archive && group.demo && moneyTab && <div className="eps-squad-mode" aria-label="Brățară și decont">
+      <button type="button" className="eps-squad-pill" aria-pressed={tab === "wristband"} onClick={() => select("wristband")}>Brățară și fond comun</button>
+      <button type="button" className="eps-squad-pill" aria-pressed={tab === "expenses"} onClick={() => select("expenses")}>Cheltuieli și decont</button>
+    </div>}
     {tab === "expenses" && <Expenses group={group} run={run} pending={pending} refresh={refresh} />}
     {tab === "wristband" && group.demo && <Wristband demo={group.demo} run={run} pending={pending} refresh={refresh} />}
+    </div>
     {archive && <footer className="eps-squad-credits">
       <a href={archive.editionUrl}>Arhiva ediției</a>
       <a href={archive.programmeUrl}>Sursa programului</a>
@@ -462,15 +544,17 @@ export function SquadPage() {
     return () => controller.abort();
   }, []);
   const refresh = useCallback(async () => {
-    if (!state || !abort.current) return;
+    if (!state || !abort.current) return false;
     const signal = abort.current.signal;
     try {
       if (state.id) setGroup(await request<Group>(detailPath(state.id), signal));
       else setGroups(await request<Groups>("/squads", signal));
+      return true;
     } catch (error) {
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       if (error instanceof ApiError && error.status === 401) setGuest(true);
       else setError(note(error));
+      return false;
     }
   }, [state]);
   useEffect(() => {
