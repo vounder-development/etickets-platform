@@ -122,17 +122,18 @@ button{font:inherit}
 <span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; color: #8E97A4; text-transform: uppercase">{{ answersLine }}</span>
 </div>
 <sc-for list="{{ recs }}" as="r" hint-placeholder-count="2">
-<article style="position: relative; overflow: hidden; border-radius: 24px; background: #1A1C23">
+<article style="position: relative; flex-shrink: 0; overflow: hidden; border-radius: 24px; background: #1A1C23">
 <sc-if value="{{ r.scratch }}" hint-placeholder-val="{{ false }}">
-<div style="{{ scratchWrap }}">
-<canvas ref="{{ setCanvas }}" aria-hidden="true" onPointerDown="{{ scDown }}" onPointerMove="{{ scMove }}" onPointerUp="{{ scUp }}" style="position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair"></canvas>
-<button type="button" onClick="{{ reveal }}" style="position: absolute; right: 12px; bottom: 12px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 0; background: #111217; color: #DFE5EB; font-weight: 700; cursor: pointer">Arată direct</button>
+<div style="{{ r.scratchWrap }}">
+<canvas ref="{{ r.setCanvas }}" aria-hidden="true" onPointerDown="{{ r.scDown }}" onPointerMove="{{ r.scMove }}" onPointerUp="{{ r.scUp }}" onPointerCancel="{{ r.scUp }}" style="position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair"></canvas>
+<button type="button" onClick="{{ r.reveal }}" hidden="{{ r.revealed }}" style="position: absolute; right: 12px; bottom: 12px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 0; background: #111217; color: #DFE5EB; font-weight: 700; cursor: pointer">Arată direct</button>
 </div>
 </sc-if>
+<div inert="{{ r.covered }}">
 <div aria-hidden="true" style="position: relative; height: 120px; padding: 16px 18px; display: flex; align-items: flex-end; overflow: hidden; background: #111217"><img src="{{ r.img }}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 62%"><span style="position: relative; font-family: Unbounded, 'Arial Black', sans-serif; font-weight: 800; font-size: 34px; line-height: 0.9; letter-spacing: -0.06em; color: #DFE5EB">{{ r.short }}</span></div>
 <span aria-hidden="true" style="position: absolute; left: -12px; top: 108px; width: 24px; height: 24px; border-radius: 50%; background: #111217"></span><span aria-hidden="true" style="position: absolute; right: -12px; top: 108px; width: 24px; height: 24px; border-radius: 50%; background: #111217"></span>
 <div style="padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 10px; border-top: 2px dashed #2B2E38">
-<div style="display: flex; flex-direction: column"><h2 style="margin: 0; font-size: 18px; font-weight: 700">{{ r.name }}</h2><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8E97A4; text-transform: uppercase">{{ r.dates }} · {{ r.place }}</span></div>
+<div style="display: flex; flex-direction: column"><h2 tabindex="-1" style="margin: 0; font-size: 18px; font-weight: 700">{{ r.name }}</h2><span style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8E97A4; text-transform: uppercase">{{ r.dates }} · {{ r.place }}</span></div>
 <p style="margin: 0; font-size: 15px; color: #B9C1CB">{{ r.why }}</p>
 <sc-if value="{{ r.hasNote }}" hint-placeholder-val="{{ false }}">
 <p style="margin: 0; display: flex; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid #3A3E4A; font-size: 14px"><span aria-hidden="true" style="width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: #EF233C; flex: 0 0 auto"></span>{{ r.note }}</p>
@@ -143,6 +144,7 @@ button{font:inherit}
 </dl>
 <a href="V2-Coada.dc.html" style="display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; border-radius: 999px; background: #DFE5EB; color: #111217; font-weight: 700; text-decoration: none">Mergi la plată <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EF233C" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
 <a href="V2-Eveniment.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 44px; font-weight: 600">Vezi detaliile</a>
+</div>
 </div>
 </article>
 </sc-for>
@@ -161,6 +163,8 @@ button{font:inherit}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"startStep":{"editor":"enum","options":["1","2","3","4"],"default":"1"},"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
+  scratchCanvases = new WeakMap();
+
   constructor(p) {
     super(p);
     const st = parseInt((p && p.startStep) || '1', 10);
@@ -172,23 +176,75 @@ class Component extends DCLogic {
   setGang(v) { v = Math.max(3, Math.min(12, v)); if (v !== this.state.gang) { this.setState({ gang: v }); if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} } } }
   knobAt(e) { const r = e.currentTarget.getBoundingClientRect(); const a = Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180 / Math.PI; const cl = Math.max(-135, Math.min(135, a)); this.setGang(Math.round((cl + 135) / 30) + 3); }
   initScratch(el) {
-    if (!el || el === this._cv) return; this._cv = el;
-    requestAnimationFrame(() => {
-      const w = el.offsetWidth, h = el.offsetHeight; if (!w) return;
-      const dpr = window.devicePixelRatio || 1; el.width = w * dpr; el.height = h * dpr;
-      const g = el.getContext('2d'); g.scale(dpr, dpr); this._g = g; this._dpr = dpr;
-      g.fillStyle = '#DFE5EB'; g.fillRect(0, 0, w, h);
-      g.save(); g.rotate(-0.25); g.fillStyle = '#C5CCD5'; g.font = '800 22px Unbounded, Arial Black, sans-serif';
-      for (let y = -40; y < h + 120; y += 44) for (let x = -120; x < w + 80; x += 210) g.fillText('răzuiește ✦', x + (y % 88 ? 100 : 0), y);
-      g.restore();
-      g.strokeStyle = '#EF233C'; g.lineWidth = 16; g.beginPath(); g.arc(w * 0.78, h * 0.3, 52, 0, Math.PI * 2); g.stroke();
-      g.fillStyle = '#111217'; g.font = '800 30px Unbounded, Arial Black, sans-serif'; g.fillText('festivalul tău', 20, h * 0.5);
-      g.font = '700 13px Geist Mono, monospace'; g.fillStyle = '#4B5260'; g.fillText('RĂZUIEȘTE CU DEGETUL SAU CU MOUSE-UL', 20, h * 0.5 + 28);
-      g.globalCompositeOperation = 'destination-out';
-    });
+    if (!el || this.scratchCanvases.has(el)) return;
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const g = el.getContext('2d', { willReadFrequently: true });
+    if (!w || !h || !g) return;
+    const dpr = window.devicePixelRatio || 1;
+    el.width = w * dpr;
+    el.height = h * dpr;
+    g.scale(dpr, dpr);
+    this.scratchCanvases.set(el, { g, w, h, moves: 0 });
+    g.fillStyle = '#DFE5EB'; g.fillRect(0, 0, w, h);
+    g.save(); g.rotate(-0.25); g.fillStyle = '#C5CCD5'; g.font = '800 22px Unbounded, Arial Black, sans-serif';
+    for (let y = -40; y < h + 120; y += 44) for (let x = -120; x < w + 80; x += 210) g.fillText('răzuiește ✦', x + (y % 88 ? 100 : 0), y);
+    g.restore();
+    g.strokeStyle = '#EF233C'; g.lineWidth = 16; g.beginPath(); g.arc(w * 0.78, h * 0.3, 52, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#111217'; g.font = '800 30px Unbounded, Arial Black, sans-serif'; g.fillText('festivalul tău', 20, h * 0.5);
+    g.font = '700 13px Geist Mono, monospace'; g.fillStyle = '#4B5260'; g.fillText('RĂZUIEȘTE CU DEGETUL SAU CU MOUSE-UL', 20, h * 0.5 + 28, w - 40);
+    g.globalCompositeOperation = 'destination-out';
   }
-  scrape(e) { const g = this._g; if (!g) return; const r = e.currentTarget.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; g.beginPath(); g.arc(x, y, 26, 0, Math.PI * 2); g.fill(); if (this._last) { g.lineWidth = 52; g.lineCap = 'round'; g.beginPath(); g.moveTo(this._last[0], this._last[1]); g.lineTo(x, y); g.stroke(); } this._last = [x, y]; this._n = (this._n || 0) + 1; if (this._n % 12 === 0) this.checkScratch(); }
-  checkScratch() { this._last = null; const el = this._cv, g = this._g; if (!el || !g || this.state.revealed) return; const d = g.getImageData(0, 0, el.width, el.height).data; let clear = 0, tot = 0; for (let i = 3; i < d.length; i += 64) { tot++; if (d[i] < 40) clear++; } if (clear / tot > 0.42) this.setState({ revealed: true }); }
+  scrape(e, key) {
+    const el = e.currentTarget, layer = this.scratchCanvases.get(el);
+    if (!layer || layer.pointer !== e.pointerId || this.state.revealed?.[key] === true) return;
+    const { g, w, h, last } = layer;
+    const rect = el.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * w / rect.width, y = (e.clientY - rect.top) * h / rect.height;
+    g.beginPath(); g.arc(x, y, 26, 0, Math.PI * 2); g.fill();
+    if (last) {
+      g.lineWidth = 52; g.lineCap = 'round'; g.beginPath();
+      g.moveTo(last[0], last[1]); g.lineTo(x, y); g.stroke();
+    }
+    layer.last = [x, y];
+    if (++layer.moves % 12 === 0) this.checkScratch(el, key);
+  }
+  checkScratch(el, key) {
+    const layer = this.scratchCanvases.get(el);
+    if (!layer || this.state.revealed?.[key] === true) return;
+    const pixels = layer.g.getImageData(0, 0, el.width, el.height).data;
+    let clear = 0, samples = 0;
+    for (let i = 3; i < pixels.length; i += 64) { samples++; if (pixels[i] < 40) clear++; }
+    if (clear / samples > 0.42) this.revealScratch(key, el);
+  }
+  revealScratch(key, target) {
+    const heading = target.closest('article')?.querySelector('h2');
+    this.setState(({ revealed }) => revealed?.[key] === true ? null : { revealed: { ...revealed, [key]: true } },
+      () => heading?.focus({ preventScroll: true }));
+  }
+  scratchProps(key) {
+    const revealed = this.state.revealed?.[key] === true;
+    return {
+      scratch: true, covered: !revealed, revealed,
+      scratchWrap: 'position: absolute; inset: 0; z-index: 5; transition: opacity .5s ease; ' +
+        (revealed ? 'opacity: 0; pointer-events: none' : 'opacity: 1'),
+      setCanvas: el => this.initScratch(el),
+      scDown: e => {
+        const layer = this.scratchCanvases.get(e.currentTarget);
+        if (!layer || layer.pointer !== undefined) return;
+        layer.pointer = e.pointerId;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+        this.scrape(e, key);
+      },
+      scMove: e => this.scrape(e, key),
+      scUp: e => {
+        const layer = this.scratchCanvases.get(e.currentTarget);
+        if (!layer || layer.pointer !== e.pointerId) return;
+        layer.pointer = layer.last = undefined;
+        this.checkScratch(e.currentTarget, key);
+      },
+      reveal: e => this.revealScratch(key, e.currentTarget),
+    };
+  }
   money(lei) { return String(lei).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' lei'; }
   opt(sel) {
     return 'display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; min-height: 68px; padding: 12px 18px; border-radius: 20px; cursor: pointer; background: #111217; color: #DFE5EB; border: ' + (sel ? '3px solid #EF233C' : '3px solid #111217');
@@ -236,7 +292,7 @@ class Component extends DCLogic {
       recs.push({
         img: f.img, name: f.name, short: f.short, dates: f.dates, place: f.place, why: f.why,
         offer: pick.n, qtyLine: qty + ' × ' + this.money(pick.p), total: this.money(pick.p * qty),
-        hasNote: !!skipped, scratch: recs.length === 0,
+        hasNote: !!skipped, key: f.short, ...this.scratchProps(f.short),
         note: skipped ? 'Mai sunt ' + skipped.st + ' bilete ' + skipped.n + '. Am ales ' + pick.n + ' pentru ' + pers(qty) + '.' : '',
         posterStyle: 'position: relative; height: 120px; padding: 16px 18px; display: flex; align-items: flex-end; overflow: hidden; background: ' + f.bg + '; color: ' + f.fg + '; background-image: radial-gradient(circle at 86% 40%, transparent 0 34px, ' + f.sun + ' 35px 50px, transparent 51px), radial-gradient(circle at 66% 16%, ' + f.sun + ' 0 14px, transparent 15px)'
       });
@@ -270,19 +326,13 @@ class Component extends DCLogic {
       knobDown: (e) => { this._knob = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {} this.knobAt(e); },
       knobMove: (e) => { if (this._knob) this.knobAt(e); },
       knobUp: () => { this._knob = false; },
-      setCanvas: (el) => this.initScratch(el),
-      scratchWrap: 'position: absolute; inset: 0; z-index: 5; transition: opacity .5s ease; ' + (s.revealed ? 'opacity: 0; pointer-events: none' : 'opacity: 1'),
-      scDown: (e) => { this._sc = true; this._last = null; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {} this.scrape(e); },
-      scMove: (e) => { if (this._sc) this.scrape(e); },
-      scUp: () => { this._sc = false; this.checkScratch(); },
-      reveal: () => this.setState({ revealed: true }),
       gangInc: () => this.setState({ gang: Math.min(12, s.gang + 1) }),
       gangNext: () => this.setState({ step: 3 }),
       budgetOpts: budgets.map((x) => ({ ...x, pressed: String(s.budget === x.id), style: this.opt(s.budget === x.id), dot: this.dot(s.budget === x.id), pick: () => this.setState({ budget: x.id, step: 4 }) })),
       answersLine: (g ? g.label : '') + ' · ' + pers(qty) + ' · ' + (b ? b.label : ''),
       recs, empty: recs.length === 0, qty,
       toBudget: () => this.setState({ step: 3 }),
-      restart: () => this.setState({ step: 1, revealed: false })
+      restart: () => this.setState({ step: 1, revealed: {} })
     };
   }
 }

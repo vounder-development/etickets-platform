@@ -31,7 +31,7 @@ export function sheiiValues(board, values) {
         }, signal);
         if (signal.aborted) return;
         board.updateResources({ recommendations, recommending: false });
-        board.setState({ revealed: false }, option.pick);
+        board.setState({ revealed: {} }, option.pick);
       } catch (error) {
         if (signal.aborted) return;
         board.updateResources({ recommending: false });
@@ -50,7 +50,7 @@ export function sheiiValues(board, values) {
   };
   const recommendations = board.resources.recommendations;
   if (!recommendations) return quiz;
-  const recs = recommendations.map((item, index) => {
+  const recs = recommendations.map(item => {
     const programme = item.kind === "PROGRAMME";
     return {
       ...item,
@@ -63,7 +63,7 @@ export function sheiiValues(board, values) {
       offer: programme ? undefined : item.offerName,
       qtyLine: programme ? undefined : `${item.quantity} × ${money(item.unitPriceMinor)}`,
       total: programme ? undefined : money(item.totalMinor),
-      scratch: index === 0,
+      ...board.scratchProps?.(item.eventId),
       hasNote: false,
     };
   });
@@ -72,12 +72,6 @@ export function sheiiValues(board, values) {
     recs,
     empty: recs.length === 0,
     answersLine: recs.some(({ kind }) => kind === "PROGRAMME") ? values.answersLine.replace(/\s*·\s*[^·]+$/, "") : values.answersLine,
-    reveal: () => {
-      values.reveal?.();
-      requestAnimationFrame(() => {
-        board.frame?.querySelector("[data-eps-scratch-title]")?.focus({ preventScroll: true });
-      });
-    },
     restart: () => {
       cancelSearch();
       board.updateResources({ recommendations: undefined });
@@ -97,12 +91,6 @@ export function sheiiElement(board, tag, props, scope, children) {
   if (tag === "button" && scope.b?.pick && board.resources.recommending) props.disabled = true;
   if (!recommendations) return { props, children };
 
-  if (recommendation?.scratch) {
-    if (tag === "canvas") props.onPointerCancel = props.onPointerUp;
-    if (tag === "h2") Object.assign(props, { tabIndex: -1, "data-eps-scratch-title": true });
-    if (tag === "a" && !board.state.revealed) props.tabIndex = -1;
-    if (tag === "button" && props["data-eps-click"] === "reveal") props.hidden = !!board.state.revealed;
-  }
   if (tag === "h2" && text === "Nimic sub plafonul ăsta, deocamdată") {
     return { props, children: ["Nicio recomandare pentru alegerile tale"] };
   }
