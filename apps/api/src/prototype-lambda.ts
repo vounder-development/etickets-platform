@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { routes } from '@eps/contracts/http';
 import { createPersistentAdmission } from '@eps/core/admission/application/persistent-admission';
 import { createPersistentOrders } from '@eps/core/commerce/application/persistent-orders';
+import type { createSandboxPayments } from '@eps/core/commerce/application/sandbox-payments';
 import { createHoldExpiry, createPersistentReservations } from '@eps/core/commerce/application/persistent-reservations';
 import { TicketingError, invalid } from '@eps/core/commerce/domain/ticketing';
 import { createDynamoAdmissionStore } from '@eps/dynamo/admission';
@@ -14,6 +15,8 @@ import { createDynamoReservationStore } from '@eps/dynamo/reservations';
 import { createProductionCatalog } from '../../../packages/bootstrap/src/aws-catalog.ts';
 import { purchaseDemoTenantId } from '../../../packages/bootstrap/src/purchase-demo-catalog.ts';
 import { ticketPDF, ticketQR } from './documents.ts';
+import type { netopiaCallback, SandboxCallbackEvent } from './netopia-callback.ts';
+import { createAwsSandboxCheckout } from './netopia-sandbox-checkout.ts';
 import { apiHeaders, missingResource, respondWithCatalog, type PublicCatalog } from './public-catalog.ts';
 import { cookie, cookieProof, hash, randomProof, sameProof } from './session-proof.ts';
 
@@ -26,7 +29,7 @@ type FunctionEvent = Readonly<{
   body?: string | null;
   isBase64Encoded?: boolean;
 }>;
-type Invocation = FunctionEvent | Readonly<{ operation: 'tick'; scheduledAt?: string }>;
+type Invocation = FunctionEvent | SandboxCallbackEvent | Readonly<{ operation: 'tick'; scheduledAt?: string }>;
 const sessionCookie = '__Host-eps_prototype';
 const sessionSeconds = 7 * 86_400;
 const queuePath = /^\/v1\/events\/([A-Za-z0-9_-]{1,128})\/queue$/u;
@@ -45,18 +48,33 @@ async function parseBody(request: Request) {
   catch { throw invalid('Cererea trebuie să conțină JSON valid.'); }
 }
 
-export function prototypeHandler({ origin, guestSessions, catalog, admission, reservations, orders, expiry, clock = Date.now }: {
+export function prototypeHandler({ origin, guestSessions, catalog, admission, reservations, orders, sandbox, callback, expiry, clock = Date.now }: {
   origin: string;
   guestSessions: GuestSessions;
   catalog: PublicCatalog;
   admission: Pick<ReturnType<typeof createPersistentAdmission>, 'joinQueue' | 'getQueue'>;
   reservations: ReturnType<typeof createPersistentReservations>;
   orders: ReturnType<typeof createPersistentOrders>;
+  sandbox?: Pick<ReturnType<typeof createSandboxPayments>, 'startOrder' | 'getOrder' | 'getOrderTickets' | 'getTicket'>;
+  callback?: ReturnType<typeof netopiaCallback>;
   expiry: Pick<ReturnType<typeof createHoldExpiry>, 'expireDue'>;
   clock?: () => number;
 }) {
   const site = new URL(origin);
   if (site.origin !== origin || site.protocol !== 'https:') throw new Error('Prototype checkout requires an HTTPS origin');
+  const sandboxMode = { checkoutMode: 'NETOPIA_SANDBOX' as const };
+  const reservationMode = sandbox ? sandboxMode : {};
+
+  async function readPurchase<Sandbox, Legacy>(readSandbox: () => Promise<Sandbox> | undefined, readLegacy: () => Promise<Legacy>) {
+    try {
+      const current = readSandbox();
+      if (current) return await current;
+    } catch (error) {
+      // Existing simulated orders and tickets keep their original ownership checks.
+      if (!(error instanceof TicketingError) || error.code !== 'NOT_FOUND') throw error;
+    }
+    return readLegacy();
+  }
 
   async function http(event: FunctionEvent): Promise<Response> {
     const correlationId = randomUUID();
@@ -104,10 +122,18 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       const actor = { sessionId: session.sessionId };
       if (get) {
         if (eventId) return json(await admission.getQueue(actor.sessionId, eventId));
-        if (reservationId) return json(await reservations.getReservation(actor.sessionId, reservationId));
-        if (order) return json(order[2] ? await orders.getOrderTickets(actor, order[1]) : await orders.getOrder(actor, order[1]));
+        if (reservationId) return json({ ...await reservations.getReservation(actor.sessionId, reservationId), ...reservationMode });
+        if (order) {
+          const orderId = order[1];
+          if (order[2]) return json(await readPurchase(() => sandbox?.getOrderTickets(actor, orderId), () => orders.getOrderTickets(actor, orderId)));
+          return json(await readPurchase(
+            () => sandbox?.getOrder(actor, orderId).then(value => ({ ...value, ...sandboxMode })),
+            () => orders.getOrder(actor, orderId),
+          ));
+        }
         if (ticket) {
-          const { qrCredential, ...details } = await orders.getTicket(actor, ticket[1]);
+          const ticketId = ticket[1];
+          const { qrCredential, ...details } = await readPurchase(() => sandbox?.getTicket(actor, ticketId), () => orders.getTicket(actor, ticketId));
           if (ticket[2]) {
             if (!qrCredential) throw new TicketingError(409, 'TICKET_NOT_READY', 'Biletul nu este pregătit pentru intrare.');
             headers.set('Content-Type', 'application/pdf');
@@ -132,18 +158,20 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       if (reserve) {
         const input = routes.reserve.body.safeParse(payload);
         if (!input.success) throw invalid('Datele cererii sunt invalide.');
-        return json(await reservations.reserve(actor.sessionId, input.data, key), 201);
+        return json({ ...await reservations.reserve(actor.sessionId, input.data, key), ...reservationMode }, 201);
       }
       if (startOrder) {
         const input = routes.startOrder.body.safeParse(payload);
         if (!input.success) throw invalid('Datele cererii sunt invalide.');
         const { buyer, reservationId, reservationVersion } = input.data;
         if (reservationVersion === undefined) throw invalid('Versiunea rezervării este necesară.');
-        return json(await orders.startOrder(actor, { buyer, reservationId, reservationVersion }, key), 201);
+        const orderInput = { buyer, reservationId, reservationVersion };
+        return json(sandbox ? { ...await sandbox.startOrder(actor, orderInput, key), ...sandboxMode }
+          : await orders.startOrder(actor, orderInput, key), 201);
       }
       const input = routes.replace.body.safeParse(payload);
       if (!reservationId || !input.success) throw invalid('Datele cererii sunt invalide.');
-      return json(await reservations.replaceReservation(actor.sessionId, reservationId, input.data, key));
+      return json({ ...await reservations.replaceReservation(actor.sessionId, reservationId, input.data, key), ...reservationMode });
     } catch (error) {
       if (error instanceof TicketingError) return failure(error);
       console.error('Prototype checkout request failed', { correlationId, type: error instanceof Error ? error.name : 'unknown' });
@@ -155,6 +183,9 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
     if ('operation' in event) {
       if (event.operation !== 'tick') throw new Error('Unknown prototype operation');
       return expiry.expireDue();
+    }
+    if ('routeKey' in event && (event.routeKey === 'POST /ipn' || event.routeKey === 'GET /return/{orderId}')) {
+      return callback ? callback(event) : { statusCode: 404, body: '' };
     }
     const response = await http(event);
     const cookies = response.headers.getSetCookie();
@@ -172,7 +203,8 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
 let deployed: ReturnType<typeof prototypeHandler> | undefined;
 export function handler(event: Invocation) {
   if (!deployed) {
-    const { EPS_PROFILE, PROTOTYPE_ORIGIN, CATALOG_TABLE, COMMERCE_TABLE, ACCOUNTS_TABLE, WAITING_INDEX, HOLD_DUE_INDEX } = process.env;
+    const { EPS_PROFILE, PROTOTYPE_ORIGIN, CATALOG_TABLE, COMMERCE_TABLE, ACCOUNTS_TABLE, WAITING_INDEX, HOLD_DUE_INDEX,
+      PROTOTYPE_PAYMENT_MODE, NETOPIA_SANDBOX_SECRET_ARN, NETOPIA_SANDBOX_IPN_KEY_PARAMETER, NETOPIA_SANDBOX_CALLBACK_ORIGIN } = process.env;
     if (EPS_PROFILE !== 'aws-prototype' || !PROTOTYPE_ORIGIN || CATALOG_TABLE !== 'eps-prototype-catalog' ||
       COMMERCE_TABLE !== 'eps-prototype-commerce' || ACCOUNTS_TABLE !== 'eps-prototype-accounts' ||
       WAITING_INDEX !== 'waiting' || HOLD_DUE_INDEX !== 'hold-due') throw new Error('The isolated prototype AWS tables are required');
@@ -180,8 +212,14 @@ export function handler(event: Invocation) {
     const clock = Date.now;
     const id = randomUUID;
     const prototypeTenantId = purchaseDemoTenantId;
+    const payments = PROTOTYPE_PAYMENT_MODE === 'NETOPIA_SANDBOX' ? createAwsSandboxCheckout({
+      browserOrigin: PROTOTYPE_ORIGIN, callbackOrigin: NETOPIA_SANDBOX_CALLBACK_ORIGIN,
+      secretArn: NETOPIA_SANDBOX_SECRET_ARN, signingKeyParameter: NETOPIA_SANDBOX_IPN_KEY_PARAMETER,
+      commerceTableName: COMMERCE_TABLE, tenantId: prototypeTenantId, retentionSeconds: sessionSeconds,
+    }) : {};
     deployed = prototypeHandler({
       origin: PROTOTYPE_ORIGIN,
+      ...payments,
       guestSessions: createDynamoGuestSessions({ tableName: ACCOUNTS_TABLE }),
       catalog: createProductionCatalog(createDynamoCatalogReader({ tableName: CATALOG_TABLE }), clock,
         createDynamoInventoryReader({ tableName: COMMERCE_TABLE }), { salesEnabled: true }),

@@ -44,6 +44,7 @@ export function netopiaCallback({ browserOrigin, verifyIpn, observe }: {
     catch { return response(401, 1); }
     try {
       await observe(observation);
+      console.info('netopia.sandbox.ipn.accepted', { attemptId: observation.externalOrderId, status: observation.status });
       return response(200, 0);
     } catch (error) {
       if (error instanceof TicketingError && !error.retryable) return response(error.code === 'NOT_FOUND' ? 404 : 422, 1);

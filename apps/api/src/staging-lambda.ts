@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { routes } from '@eps/contracts/http';
 import { createPersistentAdmission } from '@eps/core/admission/application/persistent-admission';
 import { createPersistentOrders } from '@eps/core/commerce/application/persistent-orders';
-import { createSandboxPayments } from '@eps/core/commerce/application/sandbox-payments';
+import type { createSandboxPayments } from '@eps/core/commerce/application/sandbox-payments';
 import { createHoldExpiry, createPersistentReservations } from '@eps/core/commerce/application/persistent-reservations';
 import { TicketingError, invalid } from '@eps/core/commerce/domain/ticketing';
 import { createDynamoAdmissionStore } from '@eps/dynamo/admission';
@@ -12,12 +12,10 @@ import { createDynamoHoldExpiryStore } from '@eps/dynamo/hold-expiry';
 import { createDynamoInventoryReader } from '@eps/dynamo/inventory';
 import { createDynamoOrderStore } from '@eps/dynamo/orders';
 import { createDynamoReservationStore } from '@eps/dynamo/reservations';
-import { createDynamoSandboxPaymentStore } from '@eps/dynamo/sandbox-payments';
 import { createProductionCatalog } from '../../../packages/bootstrap/src/aws-catalog.ts';
 import { ticketPDF, ticketQR } from './documents.ts';
-import { netopiaCallback, type SandboxCallbackEvent } from './netopia-callback.ts';
-import { createNetopiaSandbox, NetopiaSandboxError } from './netopia-sandbox.ts';
-import { readSandboxConfig } from './netopia-sandbox-config.ts';
+import type { SandboxCallbackEvent } from './netopia-callback.ts';
+import { createAwsSandboxCheckout } from './netopia-sandbox-checkout.ts';
 import { apiHeaders, missingResource, respondWithCatalog, type PublicCatalog } from './public-catalog.ts';
 import { cookieProof, hash, randomProof, sameProof } from './session-proof.ts';
 
@@ -34,13 +32,6 @@ const reservationPath = /^\/v1\/reservations\/([A-Za-z0-9_-]{1,128})$/u;
 const orderPath = /^\/v1\/orders\/([A-Za-z0-9_-]{1,128})(\/tickets)?$/u;
 const ticketPath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})(\/document)?$/u;
 const csrf = (credential: string) => hash(`eps/staging/csrf/v1:${credential}`);
-
-function reportSandboxFailure(error: unknown): never {
-  if (error instanceof NetopiaSandboxError) console.warn('NETOPIA Sandbox request failed', {
-    operation: error.operation, kind: error.kind, status: error.httpStatus, code: error.providerCode,
-  });
-  throw error;
-}
 
 function parseBody(request: StagingHttp, headers: Headers): unknown {
   if (headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
@@ -201,30 +192,11 @@ async function configure() {
   }
   const tables = { catalogTableName: CATALOG_TABLE, commerceTableName: COMMERCE_TABLE };
   const checkoutMode = STAGING_PAYMENT_MODE === 'ORDER_PREVIEW' ? 'ORDER_PREVIEW' : 'HOLD_ONLY';
-  let sandbox: ReturnType<typeof createSandboxPayments> | undefined;
-  let callback: ReturnType<typeof netopiaCallback> | undefined;
-  if (STAGING_PAYMENT_MODE === 'NETOPIA_SANDBOX') {
-    if (!NETOPIA_SANDBOX_SECRET_ARN || !NETOPIA_SANDBOX_IPN_KEY_PARAMETER || !NETOPIA_SANDBOX_CALLBACK_ORIGIN) {
-      throw new Error('The NETOPIA Sandbox references are required');
-    }
-    const origin = new URL(NETOPIA_SANDBOX_CALLBACK_ORIGIN);
-    if (origin.origin !== NETOPIA_SANDBOX_CALLBACK_ORIGIN || origin.protocol !== 'https:' ||
-        !/^[a-z0-9]+\.execute-api\.eu-central-1\.amazonaws\.com$/u.test(origin.hostname)) {
-      throw new Error('Invalid NETOPIA Sandbox callback origin');
-    }
-    const config = await readSandboxConfig(NETOPIA_SANDBOX_SECRET_ARN, NETOPIA_SANDBOX_IPN_KEY_PARAMETER);
-    const gateway = createNetopiaSandbox({ ...config, notifyUrl: new URL('/ipn', origin).href });
-    sandbox = createSandboxPayments({
-      orders: createPersistentOrders(createDynamoOrderStore(tables), { clock: Date.now, id: randomUUID, sandbox: true }),
-      store: createDynamoSandboxPaymentStore(tables), clock: Date.now, id: randomUUID,
-      gateway: {
-        start: input => gateway.start(input).catch(reportSandboxFailure),
-        status: input => gateway.status(input).catch(reportSandboxFailure),
-      },
-      redirectUrl: orderId => new URL(`/return/${orderId}`, origin).href,
-    });
-    callback = netopiaCallback({ browserOrigin: STAGING_ORIGIN, verifyIpn: gateway.verifyIpn, observe: sandbox.observe });
-  }
+  const { sandbox, callback } = STAGING_PAYMENT_MODE === 'NETOPIA_SANDBOX' ? createAwsSandboxCheckout({
+    browserOrigin: STAGING_ORIGIN, callbackOrigin: NETOPIA_SANDBOX_CALLBACK_ORIGIN,
+    secretArn: NETOPIA_SANDBOX_SECRET_ARN, signingKeyParameter: NETOPIA_SANDBOX_IPN_KEY_PARAMETER,
+    commerceTableName: COMMERCE_TABLE,
+  }) : {};
   const stage = stagingHandler({
     origin: STAGING_ORIGIN,
     guestSessions: createDynamoGuestSessions({ tableName: ACCOUNTS_TABLE }),

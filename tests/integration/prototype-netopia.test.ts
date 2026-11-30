@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { netopiaCallback, type SandboxCallbackEvent } from '../../apps/api/src/netopia-callback.ts';
+import { prototypeHandler } from '../../apps/api/src/prototype-lambda.ts';
+import type { GuestSession } from '../../packages/adapters/dynamo/src/guest-sessions.ts';
+import { notFound, type Actor } from '../../packages/core/src/commerce/domain/ticketing.ts';
+import { ticketProgress, ticketView, type Ticket } from '../../packages/core/src/fulfillment/domain/ticket.ts';
+
+const origin = 'https://events.example.invalid';
+const paymentUrl = 'https://secure-sandbox.netopia-payments.com/ui/card?payment=fixture';
+const now = Date.parse('2027-01-01T10:00:00Z');
+const selection = { offerId: 'ga', offerVersion: 1, quantity: 1 };
+const reservation = {
+  ...selection, eventId: 'event-fixture', reservationId: 'reservation-fixture',
+  accessType: 'STANDARD', currency: 'RON', version: 1, unitPriceMinor: 15900, totalMinor: 15900,
+  expiresAt: new Date(now + 600_000).toISOString(),
+} as const;
+const order = {
+  orderId: 'sandbox-order', orderReference: 'EPS-SANDBOX-ORDER', eventId: reservation.eventId, eventTitle: 'Fixture',
+  accessType: reservation.accessType, currency: reservation.currency, totalMinor: 31800, quantity: 2,
+  createdAt: new Date(now).toISOString(),
+} as const;
+const ready = { ...order, status: 'PAYMENT_READY', paymentStatus: 'PENDING', nextAction: 'REDIRECT', paymentRedirectUrl: paymentUrl } as const;
+const authorized = { ...order, status: 'PAYMENT_VERIFYING', paymentStatus: 'AUTHORIZED', nextAction: 'WAIT', nextPollMs: 2500 } as const;
+const captured = { ...order, status: 'TICKETS_READY', paymentStatus: 'CAPTURED', nextAction: 'VIEW_TICKETS' } as const;
+const legacy = { ...captured, orderId: 'legacy-order', orderReference: 'EPS-LEGACY-ORDER' } as const;
+const ticket: Ticket = {
+  id: 'sandbox-ticket', orderId: order.orderId, index: 0, eventId: order.eventId, eventTitle: order.eventTitle,
+  accessType: order.accessType, policy: { assignmentRequired: false, onlineCheckInRequired: false }, version: 1,
+  holderVersion: 1, checkedInOnline: false, voided: false, credential: 'fixture-ticket-credential',
+};
+const legacyTicket = { ...ticket, id: 'legacy-ticket', orderId: legacy.orderId };
+
+test('public checkout redirects its buyer to NETOPIA and shows verified progress and private tickets', async () => {
+  const sessions = new Map<string, GuestSession>();
+  let owner: string | undefined;
+  let payment: typeof ready | typeof authorized | typeof captured;
+  let hold = { ...reservation, version: 1, quantity: 1, totalMinor: 15900 };
+  const buyer = { email: 'buyer@example.invalid', firstName: 'Ana', lastName: 'Verificare' };
+  const input = { buyer, reservationId: hold.reservationId, reservationVersion: 2 };
+  const checkOwner = (actual: string, id?: string, expected?: string) => {
+    if (owner !== actual || id !== expected) throw notFound();
+  };
+  const callback = netopiaCallback({
+    browserOrigin: origin,
+    verifyIpn(raw, token) {
+      assert.equal(token, 'fixture-token');
+      const { status } = JSON.parse(Buffer.from(raw).toString('utf8'));
+      assert.ok(status === 'AUTHORIZED' || status === 'CAPTURED');
+      return { externalOrderId: 'sandbox-attempt', providerId: 'sandbox-provider', observationId: status,
+        amountMinor: order.totalMinor, currency: order.currency, status };
+    },
+    async observe(observation) { payment = observation.status === 'AUTHORIZED' ? authorized : captured; },
+  });
+  const handler = prototypeHandler({
+    origin, clock: () => now, callback,
+    guestSessions: {
+      async read(hash, time) { const session = sessions.get(hash); return session && session.expiresAt > time ? session : undefined; },
+      async create(hash, session) { sessions.set(hash, session); },
+    },
+    catalog: { listEvents: () => ({ items: [] }), getEvent: () => undefined, recommend: () => [],
+      getFacets: () => ({ types: [], genres: [] }) },
+    admission: {
+      async joinQueue() { return { state: 'ADMITTED', saleId: 'fixture-sale', nextPollMs: 5000 }; },
+      async getQueue() { return { state: 'ADMITTED', saleId: 'fixture-sale', nextPollMs: 5000 }; },
+    },
+    reservations: {
+      async reserve(sessionId, received) {
+        assert.deepEqual(received, { eventId: hold.eventId, ...selection });
+        owner = sessionId;
+        return hold;
+      },
+      async getReservation(sessionId, id) { checkOwner(sessionId, id, hold.reservationId); return hold; },
+      async replaceReservation(sessionId, id, received) {
+        checkOwner(sessionId, id, hold.reservationId);
+        assert.deepEqual(received, { ...selection, quantity: 2, version: 1 });
+        hold = { ...hold, version: 2, quantity: 2, totalMinor: 31800 };
+        return hold;
+      },
+    },
+    orders: {
+      async startOrder() { assert.fail('A public sandbox checkout must never start a simulated payment'); },
+      async getOrder(actor, id) { checkOwner(actor.sessionId, id, legacy.orderId); return legacy; },
+      async getOrderTickets(actor, id) {
+        checkOwner(actor.sessionId, id, legacy.orderId);
+        return [{ ...ticketProgress(legacyTicket), orderId: legacy.orderId }];
+      },
+      async getTicket(actor, id) {
+        checkOwner(actor.sessionId, id, legacyTicket.id);
+        return { ...ticketView(legacyTicket), orderId: legacy.orderId };
+      },
+    },
+    sandbox: {
+      async startOrder(actor, received, key) {
+        checkOwner(actor.sessionId);
+        assert.deepEqual(received, input);
+        assert.equal(key, 'fixture-checkout');
+        payment = ready;
+        return payment;
+      },
+      async getOrder(actor, id) { checkOwner(actor.sessionId, id, order.orderId); return payment; },
+      async getOrderTickets(actor, id) {
+        checkOwner(actor.sessionId, id, order.orderId);
+        return payment === captured ? [{ ...ticketProgress(ticket), orderId: order.orderId }] : [];
+      },
+      async getTicket(actor: Actor, id) {
+        checkOwner(actor.sessionId, id, ticket.id);
+        if (payment !== captured) throw notFound();
+        return { ...ticketView(ticket), orderId: order.orderId };
+      },
+    },
+    expiry: { async expireDue() { return { examined: 0, released: 0 }; } },
+  });
+  const call = async (method: string, path: string, headers: Record<string, string> = {}, data?: unknown) => {
+    const result = await handler({ version: '2.0', routeKey: '$default', rawPath: path, requestContext: { http: { method } }, headers,
+      ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
+    assert.ok('statusCode' in result);
+    return result;
+  };
+  const session = await call('GET', '/v1/checkout/session');
+  assert.equal(session.statusCode, 200);
+  assert.ok('cookies' in session && session.cookies);
+  assert.match(session.cookies[0], /^__Host-eps_prototype=.+; Secure; HttpOnly; SameSite=Lax; Path=\//u);
+  const browser = { cookie: session.cookies[0].split(';')[0], origin, 'content-type': 'application/json',
+    'x-csrf-token': JSON.parse(session.body).csrfToken, 'idempotency-key': 'fixture-checkout' };
+  const other = await call('GET', '/v1/checkout/session');
+  assert.ok('cookies' in other && other.cookies);
+  const stranger = { cookie: other.cookies[0].split(';')[0] };
+  const mode = 'NETOPIA_SANDBOX';
+  const reservationPath = '/v1/reservations/' + hold.reservationId;
+  const orderPath = '/v1/orders/' + order.orderId;
+  const ticketPath = '/v1/tickets/' + ticket.id;
+  const reserved = await call('POST', '/v1/reservations', browser, { eventId: hold.eventId, ...selection });
+  assert.equal(reserved.statusCode, 201);
+  assert.deepEqual(JSON.parse(reserved.body), { ...hold, checkoutMode: mode });
+  assert.equal(JSON.parse((await call('GET', reservationPath, browser)).body).checkoutMode, mode);
+  const changed = await call('PATCH', reservationPath, browser, { ...selection, quantity: 2, version: 1 });
+  assert.equal(changed.statusCode, 200);
+  assert.deepEqual(JSON.parse(changed.body), { ...hold, checkoutMode: mode });
+  assert.equal((await call('POST', '/v1/orders', { ...browser, origin: 'https://wrong.example.invalid' }, input)).statusCode, 403);
+  assert.equal((await call('POST', '/v1/orders', { ...browser, 'x-csrf-token': 'wrong' }, input)).statusCode, 403);
+  const started = await call('POST', '/v1/orders', browser, input);
+  assert.equal(started.statusCode, 201);
+  assert.deepEqual(JSON.parse(started.body), { ...ready, checkoutMode: mode });
+  assert.equal((await call('GET', orderPath)).statusCode, 401);
+  assert.equal((await call('GET', orderPath, stranger)).statusCode, 404);
+  assert.deepEqual(JSON.parse((await call('GET', orderPath + '/tickets', browser)).body), []);
+  assert.equal((await call('GET', ticketPath, browser)).statusCode, 404);
+
+  const ipn = { version: '2.0', routeKey: 'POST /ipn', rawPath: '/ipn', requestContext: { http: { method: 'POST' } },
+    headers: { 'Content-Type': 'application/json', 'Verification-Token': 'fixture-token' } } as const satisfies SandboxCallbackEvent;
+  assert.equal((await call('POST', '/ipn', ipn.headers, {})).statusCode, 404);
+  const returned = await handler({ version: '2.0', routeKey: 'GET /return/{orderId}', rawPath: '/return/' + order.orderId,
+    requestContext: { http: { method: 'GET' } } });
+  assert.ok('statusCode' in returned);
+  assert.equal(returned.statusCode, 303);
+  assert.equal(new Headers(returned.headers).get('Location'), origin + '/payment-verification/?id=' + order.orderId + '&pspReturn=1');
+  const callbackStatus = async (status: 'AUTHORIZED' | 'CAPTURED') => {
+    const response = await handler({ ...ipn, body: JSON.stringify({ status }) });
+    assert.ok('statusCode' in response);
+    assert.equal(response.statusCode, 200);
+  };
+  await callbackStatus('AUTHORIZED');
+  assert.deepEqual(JSON.parse((await call('GET', orderPath, browser)).body), { ...authorized, checkoutMode: mode });
+  await callbackStatus('CAPTURED');
+  assert.deepEqual(JSON.parse((await call('GET', orderPath, browser)).body), { ...captured, checkoutMode: mode });
+  const tickets = JSON.parse((await call('GET', orderPath + '/tickets', browser)).body);
+  assert.equal(tickets[0].ticketId, ticket.id);
+  const details = JSON.parse((await call('GET', ticketPath, browser)).body);
+  assert.match(details.qrImage, /^data:image\/png;base64,/u);
+  assert.equal(details.qrCredential, undefined);
+  const pdf = await call('GET', ticketPath + '/document', browser);
+  assert.equal(pdf.statusCode, 200);
+  assert.equal(new Headers(pdf.headers).get('Content-Type'), 'application/pdf');
+  assert.equal(Buffer.from(pdf.body, 'base64').subarray(0, 4).toString(), '%PDF');
+  assert.equal((await call('GET', ticketPath + '/document', stranger)).statusCode, 404);
+
+  assert.deepEqual(JSON.parse((await call('GET', '/v1/orders/' + legacy.orderId, browser)).body), legacy);
+  assert.equal(JSON.parse((await call('GET', '/v1/orders/' + legacy.orderId + '/tickets', browser)).body)[0].ticketId, legacyTicket.id);
+  assert.equal((await call('GET', '/v1/tickets/' + legacyTicket.id, browser)).statusCode, 200);
+  assert.equal((await call('GET', '/v1/orders/' + legacy.orderId, stranger)).statusCode, 404);
+});

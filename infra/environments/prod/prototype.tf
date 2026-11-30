@@ -14,7 +14,7 @@ variable "checkout_prototype" {
 
 locals {
   prototype_name       = "eps-prod-prototype"
-  prototype_order_keys = ["ORDER#*", "ORDER_RECEIPT#*", "TICKET#*"]
+  prototype_order_keys = concat(["ORDER#*", "ORDER_RECEIPT#*", "TICKET#*"], var.checkout_prototype ? ["NETOPIA#*"] : [])
   prototype_writes = {
     ConditionCheckItem = ["HOLD#*"]
     PutItem            = concat(["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*"], local.prototype_order_keys)
@@ -141,15 +141,23 @@ resource "aws_lambda_function" "prototype" {
   publish                        = true
 
   environment {
-    variables = {
-      EPS_PROFILE      = "aws-prototype"
-      PROTOTYPE_ORIGIN = local.account_origin
-      CATALOG_TABLE    = module.prototype_persistence.catalog_table_name
-      COMMERCE_TABLE   = module.prototype_persistence.commerce_table_name
-      ACCOUNTS_TABLE   = module.prototype_persistence.accounts_table_name
-      WAITING_INDEX    = module.prototype_persistence.waiting_index_name
-      HOLD_DUE_INDEX   = module.prototype_persistence.hold_due_index_name
-    }
+    variables = merge(
+      {
+        EPS_PROFILE            = "aws-prototype"
+        PROTOTYPE_ORIGIN       = local.account_origin
+        PROTOTYPE_PAYMENT_MODE = var.checkout_prototype ? "NETOPIA_SANDBOX" : "SIMULATED"
+        CATALOG_TABLE          = module.prototype_persistence.catalog_table_name
+        COMMERCE_TABLE         = module.prototype_persistence.commerce_table_name
+        ACCOUNTS_TABLE         = module.prototype_persistence.accounts_table_name
+        WAITING_INDEX          = module.prototype_persistence.waiting_index_name
+        HOLD_DUE_INDEX         = module.prototype_persistence.hold_due_index_name
+      },
+      var.checkout_prototype ? {
+        NETOPIA_SANDBOX_SECRET_ARN        = data.aws_secretsmanager_secret.prototype_netopia_sandbox[0].arn
+        NETOPIA_SANDBOX_IPN_KEY_PARAMETER = local.prototype_netopia_ipn_key_parameter
+        NETOPIA_SANDBOX_CALLBACK_ORIGIN   = local.prototype_netopia_callback_origin
+      } : {},
+    )
   }
 
   logging_config {
@@ -157,7 +165,7 @@ resource "aws_lambda_function" "prototype" {
     log_group  = aws_cloudwatch_log_group.prototype.name
   }
 
-  depends_on = [aws_iam_role_policy.prototype]
+  depends_on = [aws_iam_role_policy.prototype, aws_iam_role_policy.prototype_netopia_sandbox]
 }
 
 resource "aws_lambda_alias" "prototype" {

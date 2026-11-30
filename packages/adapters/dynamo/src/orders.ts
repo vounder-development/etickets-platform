@@ -16,8 +16,8 @@ function receiptKey({ sessionId, idempotencyKey }: OrderRequestKey): Key {
   return { pk: `ORDER_RECEIPT#${sessionId}`, sk: `CREATE#${idempotencyKey}` };
 }
 
-export function createDynamoOrderStore({ commerceTableName: TableName, client = catalogClient(), retentionSeconds, prototypeTenantId }: {
-  commerceTableName: string; client?: DynamoDBDocumentClient; retentionSeconds?: number; prototypeTenantId?: string;
+export function createDynamoOrderStore({ commerceTableName: TableName, client = catalogClient(), retentionSeconds, prototypeTenantId, tenantId }: {
+  commerceTableName: string; client?: DynamoDBDocumentClient; retentionSeconds?: number; prototypeTenantId?: string; tenantId?: string;
 }): PersistentOrderStore {
   if (!TableName.trim()) throw new Error('A DynamoDB commerce table is required');
   if (prototypeTenantId !== undefined && !prototypeTenantId.trim()) throw new Error('A prototype tenant is required');
@@ -49,11 +49,11 @@ export function createDynamoOrderStore({ commerceTableName: TableName, client = 
     } } : {}),
     async readReservation(id) {
       const item = await read<{ kind: string; reservation?: Reservation }>(holdKey(id));
-      if (item?.kind === 'HOLD' && item.reservation?.id === id) return item.reservation;
+      if (item?.kind === 'HOLD' && item.reservation?.id === id && (!tenantId || item.reservation.tenantId === tenantId)) return item.reservation;
     },
     async readOrder(id) {
       const item = await read<{ kind: string; order?: PersistentOrder }>(orderKey(id));
-      if (item?.kind === 'ORDER' && item.order?.id === id) return item.order;
+      if (item?.kind === 'ORDER' && item.order?.id === id && (!tenantId || item.order.tenantId === tenantId)) return item.order;
     },
     async readReceipt(key) {
       const item = await read<{ kind: string } & OrderReceipt>(receiptKey(key));
@@ -63,6 +63,7 @@ export function createDynamoOrderStore({ commerceTableName: TableName, client = 
       return commitReservationWrite(client, [putReceipt(key, receipt, orderExpiresAt)]);
     },
     createOrder({ now, reservation, order, attempt, key, receipt, settlement }: CreateOrder) {
+      if (tenantId && (reservation.tenantId !== tenantId || order.tenantId !== tenantId)) throw new Error('Invalid order tenant');
       if (settlement) {
         const { stock, tickets } = settlement;
         const { offerId, offerVersion, quantity } = reservation.selection;

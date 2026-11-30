@@ -115,6 +115,12 @@ Pentru NETOPIA Sandbox, Terraform creează secretul `eps/staging/netopia-sandbox
 
 Sandbox păstrează rezervarea cel mult zece minute și emite bilete numai după captură verificată. O captură după expirare înregistrează o intenție de rambursare pentru verificare. O inițiere cu rezultat incert așteaptă reconcilierea fără retransmitere automată.
 
+## Plăți Sandbox în catalogul public
+
+`make deploy` activează NETOPIA Sandbox pentru checkoutul public. Formularul folosește tariful afișat și deschide pagina găzduită de NETOPIA pentru cardurile de test. Cumpărătorul revine în EPS, unde vede starea plății și poate deschide biletele cu QR și PDF în sesiunea în care a cumpărat.
+
+Terraform păstrează notificarea semnată și revenirea în browser pe un API Gateway dedicat. Funcția de prototip citește secretul Sandbox existent și scrie exclusiv în tabelele prototipului. Notificările validate apar în grupul CloudWatch `/aws/lambda/eps-prod-prototype` ca `netopia.sandbox.ipn.accepted`, cu identificatorul încercării și starea plății.
+
 ## Starea livrării
 
 | Componentă | Stadiu |
@@ -124,7 +130,7 @@ Sandbox păstrează rezervarea cel mult zece minute și emite bilete numai după
 | Catalog AWS | Publicare cu SSO, stoc persistent pe versiune de ofertă și citire publică prin CloudFront |
 | API Gateway regional | Așteaptă un domeniu pentru origine și certificat ACM regional |
 | Rezervări pe stoc | Admitere și checkout de vizitator în staging AWS. Worker de expirare în producție |
-| Comenzi de test | Salvare și reluare în staging AWS. Plata rămâne oprită |
+| Plăți de test | NETOPIA Sandbox cu revenire, notificări semnate și emitere în catalogul public și în staging |
 | Cont cumpărător | Autentificare cu Cognito, sesiune durabilă și pagină de cont |
 | Valkey, SES, SQS și workeri de plată și emitere | Integrarea în AWS rămâne deschisă |
 | Plăți live | Necesită adaptorul NETOPIA, POS aprobat și validarea IPN și refund în sandbox |

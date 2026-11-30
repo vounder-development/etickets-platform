@@ -14,11 +14,13 @@ const observationKey = (id: string, observation: string): Key => ({ ...paymentKe
 const refundKey = (id: string): Key => ({ ...paymentKey(id), sk: 'REFUND' });
 const ticketKey = (id: string): Key => ({ pk: `TICKET#${id}`, sk: 'CURRENT' });
 
-export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, client = catalogClient() }: {
-  commerceTableName: string; client?: DynamoDBDocumentClient;
+export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, client = catalogClient(), tenantId, retentionSeconds }: {
+  commerceTableName: string; client?: DynamoDBDocumentClient; tenantId?: string; retentionSeconds?: number;
 }): SandboxPaymentStore {
-  const orders = createDynamoOrderStore({ commerceTableName: TableName, client });
+  const orders = createDynamoOrderStore({ commerceTableName: TableName, client, tenantId, retentionSeconds });
   const commit = (writes: Write[]) => commitReservationWrite(client, writes);
+  const retention = (payment: SandboxPayment) => retentionSeconds === undefined ? {}
+    : { ttlAt: Math.ceil(payment.reservationCutoff / 1000) + retentionSeconds };
 
   async function read<T>(Key: Key): Promise<T | undefined> {
     const { Item } = await client.send(new GetCommand({ TableName, Key, ConsistentRead: true }));
@@ -27,7 +29,7 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
 
   function paymentWrite(payment: SandboxPayment, previous?: SandboxPayment): Write {
     return { Put: {
-      TableName, Item: { ...paymentKey(payment.attemptId), kind: 'NETOPIA_SANDBOX', payment },
+      TableName, Item: { ...paymentKey(payment.attemptId), kind: 'NETOPIA_SANDBOX', payment, ...retention(payment) },
       ...(previous ? {
         ConditionExpression: '#kind = :kind AND #payment = :previous',
         ExpressionAttributeNames: { '#kind': 'kind', '#payment': 'payment' },
@@ -48,7 +50,8 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
     };
   }
 
-  function captureWrites({ reservation, stock, tickets }: NonNullable<ObserveSandboxPayment['settlement']>, now: number): Write[] {
+  function captureWrites({ reservation, stock, tickets }: NonNullable<ObserveSandboxPayment['settlement']>, now: number,
+    expires: ReturnType<typeof retention>): Write[] {
     const guard = holdGuard(reservation, now);
     return [
       { Update: { ...guard, UpdateExpression: 'SET #hold = :sold REMOVE #due, #shard',
@@ -57,7 +60,7 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
           ':sold': { ...reservation, state: 'SOLD', version: reservation.version + 1 } },
       } },
       sellHeldStock(TableName, stock, reservation.selection.quantity),
-      ...tickets.map(ticket => ({ Put: { TableName, Item: { ...ticketKey(ticket.id), kind: 'SANDBOX_TICKET', ticket }, ...absent } })),
+      ...tickets.map(ticket => ({ Put: { TableName, Item: { ...ticketKey(ticket.id), kind: 'SANDBOX_TICKET', ticket, ...expires }, ...absent } })),
     ];
   }
 
@@ -86,11 +89,12 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
       return commit([paymentWrite(updated, current)]);
     },
     recordObservation({ current, updated, observation, now, settlement, refundReason }) {
+      const expires = retention(current);
       return commit([
         paymentWrite(updated, current),
         { Put: { TableName, Item: { ...observationKey(current.attemptId, observation.observationId),
-          kind: 'NETOPIA_SANDBOX_OBSERVATION', observation, recordedAt: now }, ...absent } },
-        ...(settlement ? captureWrites(settlement, now) : []),
+          kind: 'NETOPIA_SANDBOX_OBSERVATION', observation, recordedAt: now, ...expires }, ...absent } },
+        ...(settlement ? captureWrites(settlement, now, expires) : []),
         ...(refundReason ? [{ Put: { TableName, Item: { ...refundKey(current.attemptId), kind: 'NETOPIA_SANDBOX_REFUND_INTENT',
           reason: refundReason, attemptId: current.attemptId, orderId: current.orderId, providerId: observation.providerId,
           amountMinor: current.amountMinor, currency: current.currency, recordedAt: now }, ...absent } }] : []),
