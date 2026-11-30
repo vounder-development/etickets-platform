@@ -92,7 +92,9 @@ export function createPersistentOrders(store: PersistentOrderStore, {
     const order = await store.readOrder(orderId);
     if (!order || (prototype ? order.tenantId !== prototype.tenantId : order.status === 'TICKETS_READY') ||
       (order.paymentMode === 'NETOPIA_SANDBOX') !== sandbox) throw notFound();
-    if (order.sessionId !== actor.sessionId && (prototype || !actor.customerId || order.customerId !== actor.customerId)) throw notFound();
+    const emailOwner = prototype && actor.customerId && actor.verifiedEmail === order.buyer.email;
+    if (order.sessionId !== actor.sessionId && !emailOwner &&
+        (prototype || !actor.customerId || order.customerId !== actor.customerId)) throw notFound();
     return order;
   }
 

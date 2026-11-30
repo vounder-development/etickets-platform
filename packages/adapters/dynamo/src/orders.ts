@@ -1,4 +1,5 @@
-import { GetCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { createHash } from 'node:crypto';
+import { GetCommand, QueryCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { CreateOrder, OrderReceipt, OrderRequestKey, PersistentOrder, PersistentOrderStore } from '@eps/core/commerce/application/persistent-orders';
 import type { Reservation } from '@eps/core/commerce/domain/models';
 import type { Ticket } from '@eps/core/fulfillment/domain/ticket';
@@ -11,6 +12,28 @@ const absent = { ConditionExpression: 'attribute_not_exists(#pk)', ExpressionAtt
 export const orderKey = (id: string): Key => ({ pk: `ORDER#${id}`, sk: 'CURRENT' });
 export const paymentAttemptKey = (orderId: string, attemptId: string): Key => ({ pk: `ORDER#${orderId}`, sk: `ATTEMPT#${attemptId}` });
 export const prototypeTicketKey = (id: string): Key => ({ pk: `TICKET#${id}`, sk: 'CURRENT' });
+const buyerKey = (email: string) => `BUYER#${createHash('sha256').update(email).digest('hex')}`;
+
+export function prototypeBuyerOrder(order: PersistentOrder, retention: { ttlAt?: number }) {
+  return { pk: buyerKey(order.buyer.email), sk: `ORDER#${String(order.createdAt).padStart(13, '0')}#${order.id}`,
+    kind: 'BUYER_ORDER', orderId: order.id, ...retention };
+}
+
+export async function listPrototypeBuyerOrderIds(TableName: string, email: string, client = catalogClient()) {
+  const orderIds: string[] = [];
+  let cursor: Record<string, unknown> | undefined;
+  do {
+    const result = await client.send(new QueryCommand({
+      TableName, ConsistentRead: true, ScanIndexForward: false, ExclusiveStartKey: cursor,
+      KeyConditionExpression: 'pk = :buyer AND begins_with(sk, :order)',
+      ExpressionAttributeValues: { ':buyer': buyerKey(email), ':order': 'ORDER#' },
+      ProjectionExpression: 'orderId',
+    }));
+    for (const item of result.Items ?? []) if (typeof item.orderId === 'string') orderIds.push(item.orderId);
+    cursor = result.LastEvaluatedKey;
+  } while (cursor);
+  return orderIds;
+}
 
 function receiptKey({ sessionId, idempotencyKey }: OrderRequestKey): Key {
   return { pk: `ORDER_RECEIPT#${sessionId}`, sk: `CREATE#${idempotencyKey}` };
@@ -102,6 +125,7 @@ export function createDynamoOrderStore({ commerceTableName: TableName, client = 
         putReceipt(key, receipt, order.expiresAt),
         ...(settlement ? [
           sellHeldStock(TableName, settlement.stock, settlement.tickets.length),
+          { Put: { TableName, Item: prototypeBuyerOrder(order, expiry) } },
           ...settlement.tickets.map(ticket => ({ Put: { TableName, Item: {
             ...prototypeTicketKey(ticket.id), kind: 'PROTOTYPE_TICKET', tenantId: order.tenantId, ticket, ...expiry,
           }, ...absent } })),

@@ -4,7 +4,7 @@ import type { Reservation } from '@eps/core/commerce/domain/models';
 import type { Ticket } from '@eps/core/fulfillment/domain/ticket';
 import type { Key } from './catalog-items.ts';
 import { catalogClient } from './catalog-read.ts';
-import { createDynamoOrderStore } from './orders.ts';
+import { createDynamoOrderStore, prototypeBuyerOrder } from './orders.ts';
 import { commitReservationWrite, holdKey, readReservationStock, sellHeldStock } from './reservations.ts';
 
 type Write = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
@@ -50,7 +50,7 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
     };
   }
 
-  function captureWrites({ reservation, stock, tickets }: NonNullable<ObserveSandboxPayment['settlement']>, now: number,
+  function captureWrites({ order, reservation, stock, tickets }: NonNullable<ObserveSandboxPayment['settlement']>, now: number,
     expires: ReturnType<typeof retention>): Write[] {
     const guard = holdGuard(reservation, now);
     return [
@@ -60,6 +60,7 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
           ':sold': { ...reservation, state: 'SOLD', version: reservation.version + 1 } },
       } },
       sellHeldStock(TableName, stock, reservation.selection.quantity),
+      ...(tenantId ? [{ Put: { TableName, Item: prototypeBuyerOrder(order, expires) } }] : []),
       ...tickets.map(ticket => ({ Put: { TableName, Item: { ...ticketKey(ticket.id), kind: 'SANDBOX_TICKET', ticket, ...expires }, ...absent } })),
     ];
   }

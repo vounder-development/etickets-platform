@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { netopiaCallback, type SandboxCallbackEvent } from '../../apps/api/src/netopia-callback.ts';
 import { prototypeHandler } from '../../apps/api/src/prototype-lambda.ts';
+import { hash, randomProof } from '../../apps/api/src/session-proof.ts';
 import type { GuestSession } from '../../packages/adapters/dynamo/src/guest-sessions.ts';
 import { notFound, type Actor } from '../../packages/core/src/commerce/domain/ticketing.ts';
 import { ticketProgress, ticketView, type Ticket } from '../../packages/core/src/fulfillment/domain/ticket.ts';
@@ -37,9 +38,17 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   let payment: typeof ready | typeof authorized | typeof captured;
   let hold = { ...reservation, version: 1, quantity: 1, totalMinor: 15900 };
   const buyer = { email: 'buyer@example.invalid', firstName: 'Ana', lastName: 'Verificare', phone: '+40700000000' };
+  const buyerProof = randomProof();
+  const otherProof = randomProof();
+  const accountBrowser = { cookie: `__Host-eps_session=${buyerProof}` };
+  const otherAccount = { cookie: `__Host-eps_session=${otherProof}` };
   const input = { buyer, reservationId: hold.reservationId, reservationVersion: 2 };
   const checkOwner = (actual: string, id?: string, expected?: string) => {
     if (owner !== actual || id !== expected) throw notFound();
+  };
+  const checkPaidRead = (actor: Actor, id: string, expected: string, issued: boolean) => {
+    if (actor.sessionId === owner) return checkOwner(actor.sessionId, id, expected);
+    if (id !== expected || !issued || !actor.customerId || actor.verifiedEmail !== buyer.email) throw notFound();
   };
   const callback = netopiaCallback({
     browserOrigin: origin,
@@ -54,6 +63,16 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   });
   const handler = prototypeHandler({
     origin, clock: () => now, callback,
+    account: {
+      async readSession(proof) {
+        if (![hash(buyerProof), hash(otherProof)].includes(proof)) return undefined;
+        const buyerAccount = proof === hash(buyerProof);
+        return { sessionId: buyerAccount ? 'buyer-account-session' : 'other-account-session',
+          customerId: buyerAccount ? 'buyer-account' : 'other-account',
+          email: buyerAccount ? buyer.email : 'other@example.invalid', expiresAt: now + 60_000 };
+      },
+      async listOrderIds(email) { return email === buyer.email ? [order.orderId, legacy.orderId] : []; },
+    },
     guestSessions: {
       async read(hash, time) { const session = sessions.get(hash); return session && session.expiresAt > time ? session : undefined; },
       async create(hash, session) { sessions.set(hash, session); },
@@ -80,13 +99,13 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
     },
     orders: {
       async startOrder() { assert.fail('A public sandbox checkout must never start a simulated payment'); },
-      async getOrder(actor, id) { checkOwner(actor.sessionId, id, legacy.orderId); return legacy; },
+      async getOrder(actor, id) { checkPaidRead(actor, id, legacy.orderId, true); return legacy; },
       async getOrderTickets(actor, id) {
-        checkOwner(actor.sessionId, id, legacy.orderId);
+        checkPaidRead(actor, id, legacy.orderId, true);
         return [{ ...ticketProgress(legacyTicket), orderId: legacy.orderId }];
       },
       async getTicket(actor, id) {
-        checkOwner(actor.sessionId, id, legacyTicket.id);
+        checkPaidRead(actor, id, legacyTicket.id, true);
         return { ...ticketView(legacyTicket), orderId: legacy.orderId };
       },
     },
@@ -98,13 +117,13 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
         payment = ready;
         return payment;
       },
-      async getOrder(actor, id) { checkOwner(actor.sessionId, id, order.orderId); return payment; },
+      async getOrder(actor, id) { checkPaidRead(actor, id, order.orderId, payment === captured); return payment; },
       async getOrderTickets(actor, id) {
-        checkOwner(actor.sessionId, id, order.orderId);
+        checkPaidRead(actor, id, order.orderId, payment === captured);
         return payment === captured ? [{ ...ticketProgress(ticket), orderId: order.orderId }] : [];
       },
       async getTicket(actor: Actor, id) {
-        checkOwner(actor.sessionId, id, ticket.id);
+        checkPaidRead(actor, id, ticket.id, payment === captured);
         if (payment !== captured) throw notFound();
         return { ...ticketView(ticket), orderId: order.orderId };
       },
@@ -144,6 +163,8 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   assert.deepEqual(JSON.parse(started.body), { ...ready, checkoutMode: mode });
   assert.equal((await call('GET', orderPath)).statusCode, 401);
   assert.equal((await call('GET', orderPath, stranger)).statusCode, 404);
+  assert.equal((await call('GET', orderPath, accountBrowser)).statusCode, 404);
+  assert.equal((await call('GET', '/v1/me/tickets', browser)).statusCode, 401);
   assert.deepEqual(JSON.parse((await call('GET', orderPath + '/tickets', browser)).body), []);
   assert.equal((await call('GET', ticketPath, browser)).statusCode, 404);
 
@@ -174,6 +195,13 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   assert.equal(new Headers(pdf.headers).get('Content-Type'), 'application/pdf');
   assert.equal(Buffer.from(pdf.body, 'base64').subarray(0, 4).toString(), '%PDF');
   assert.equal((await call('GET', ticketPath + '/document', stranger)).statusCode, 404);
+  assert.equal((await call('GET', ticketPath + '/document', accountBrowser)).statusCode, 200);
+  assert.equal((await call('GET', ticketPath + '/document', otherAccount)).statusCode, 404);
+  assert.deepEqual(JSON.parse((await call('GET', '/v1/me/orders', accountBrowser)).body).map((value: typeof order) => value.orderId),
+    [order.orderId, legacy.orderId]);
+  assert.deepEqual(JSON.parse((await call('GET', '/v1/me/tickets', accountBrowser)).body).map((value: { ticketId: string }) => value.ticketId),
+    [ticket.id, legacyTicket.id]);
+  assert.deepEqual(JSON.parse((await call('GET', '/v1/me/tickets', otherAccount)).body), []);
 
   assert.deepEqual(JSON.parse((await call('GET', '/v1/orders/' + legacy.orderId, browser)).body), legacy);
   assert.equal(JSON.parse((await call('GET', '/v1/orders/' + legacy.orderId + '/tickets', browser)).body)[0].ticketId, legacyTicket.id);

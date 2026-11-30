@@ -93,7 +93,7 @@ Catalogul afișează disponibilitatea citită pentru versiunea publicată. Dacă
 
 ## Contul cumpărătorului
 
-În producție, `/cont/` deschide autentificarea, înregistrarea și recuperarea parolei în Amazon Cognito Managed Login. Cognito verifică adresa prin e-mail, iar EPS păstrează sesiunea și identificatorul contului în DynamoDB. Comenzile și biletele au liste separate și se vor popula prin fluxul de cumpărare și emitere.
+În producție, `/cont/` deschide autentificarea, înregistrarea și recuperarea parolei în Amazon Cognito Managed Login. Cognito verifică adresa prin e-mail, iar EPS păstrează sesiunea și identificatorul contului în DynamoDB. Comenzile emise și biletele din checkoutul public apar automat pentru adresa verificată care corespunde e-mailului comenzii. După primul deploy al acestei funcționalități, `make backfill-prototype-purchases` indexează comenzile de test deja emise care mai sunt păstrate.
 
 În profilul local, autentificarea și recuperarea comenzii folosesc în continuare simulatorul. E-mailurile de verificare Cognito din producție folosesc expeditorul implicit al serviciului.
 

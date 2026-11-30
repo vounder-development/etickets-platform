@@ -133,15 +133,22 @@ resource "aws_cloudfront_distribution" "site" {
   }
 
   dynamic "ordered_cache_behavior" {
-    for_each = ["/v1/auth/*", "/v1/session", "/v1/me", "/v1/me/*"]
+    for_each = concat(
+      [for path in var.checkout_prototype ? ["/v1/me/orders", "/v1/me/tickets"] : [] : {
+        path = path, origin = "prototype-api", policy = aws_cloudfront_origin_request_policy.prototype.id
+      }],
+      [for path in ["/v1/auth/*", "/v1/session", "/v1/me", "/v1/me/*"] : {
+        path = path, origin = "account-api", policy = aws_cloudfront_origin_request_policy.account.id
+      }],
+    )
     content {
-      path_pattern               = ordered_cache_behavior.value
-      target_origin_id           = "account-api"
+      path_pattern               = ordered_cache_behavior.value.path
+      target_origin_id           = ordered_cache_behavior.value.origin
       allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
       cached_methods             = ["GET", "HEAD"]
       viewer_protocol_policy     = "https-only"
       cache_policy_id            = data.aws_cloudfront_cache_policy.disabled.id
-      origin_request_policy_id   = aws_cloudfront_origin_request_policy.account.id
+      origin_request_policy_id   = ordered_cache_behavior.value.policy
       response_headers_policy_id = aws_cloudfront_response_headers_policy.site.id
       compress                   = true
     }

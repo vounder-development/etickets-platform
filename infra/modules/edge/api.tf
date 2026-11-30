@@ -82,7 +82,7 @@ resource "aws_cloudfront_origin_request_policy" "prototype" {
   cookies_config {
     cookie_behavior = "whitelist"
     cookies {
-      items = ["__Host-eps_prototype"]
+      items = ["__Host-eps_prototype", "__Host-eps_session"]
     }
   }
 

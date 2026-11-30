@@ -6,7 +6,7 @@ import { createDynamoCatalog } from '../../packages/adapters/dynamo/src/catalog.
 import { createDynamoAdmissionStore } from '../../packages/adapters/dynamo/src/admission.ts';
 import { createDynamoHoldExpiryStore } from '../../packages/adapters/dynamo/src/hold-expiry.ts';
 import { inventoryKey } from '../../packages/adapters/dynamo/src/inventory.ts';
-import { createDynamoOrderStore, orderKey, paymentAttemptKey, prototypeTicketKey } from '../../packages/adapters/dynamo/src/orders.ts';
+import { createDynamoOrderStore, listPrototypeBuyerOrderIds, orderKey, paymentAttemptKey, prototypeTicketKey } from '../../packages/adapters/dynamo/src/orders.ts';
 import { createDynamoReservationStore, holdKey, permitKey } from '../../packages/adapters/dynamo/src/reservations.ts';
 import { createDynamoSandboxPaymentStore } from '../../packages/adapters/dynamo/src/sandbox-payments.ts';
 import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
@@ -530,6 +530,9 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     await assertStock(event, 1, 1, 0);
     const orderRow = await read(orderKey(summary.orderId));
     assert.equal(orderRow.order.customerId, undefined);
+    const matchingAccount = { sessionId: 'verified-buyer-session', customerId: 'verified-buyer', verifiedEmail: input.buyer.email };
+    assert.ok((await listPrototypeBuyerOrderIds(commerceTableName, input.buyer.email, client)).includes(summary.orderId));
+    assert.deepEqual(await prototypeOrders().getOrder(matchingAccount, summary.orderId), summary);
     const { attempt } = await read(paymentAttemptKey(summary.orderId, orderRow.order.attemptId));
     assert.equal(attempt.status, 'CAPTURED');
     assert.equal(attempt.method, 'PROTOTYPE');
@@ -552,6 +555,7 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
       assert.equal(ticket.ticketId.includes(summary.orderId), false);
       const detail = await prototypeOrders().getTicket(actor, ticket.ticketId);
       assert.match(detail.qrCredential ?? '', /^EPS-PROTOTYPE-[A-Za-z0-9_-]{43}$/u);
+      assert.deepEqual(await prototypeOrders().getTicket(matchingAccount, ticket.ticketId), detail);
       assert.equal((await read(prototypeTicketKey(ticket.ticketId))).ttlAt, orderRow.ttlAt);
       await assert.rejects(prototypeOrders().getTicket(unauthorized, ticket.ticketId), { code: 'NOT_FOUND' });
     }
@@ -592,15 +596,16 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
   });
 
   const sandboxStore = createDynamoSandboxPaymentStore({ commerceTableName, client });
-  const sandbox = (gateway: SandboxGateway) => createSandboxPayments({
+  const sandbox = (gateway: SandboxGateway, tenantId?: string) => createSandboxPayments({
     orders: createPersistentOrders(createDynamoOrderStore({ commerceTableName, client }), { clock, id: randomUUID, sandbox: true }),
-    store: sandboxStore, gateway, clock, id: randomUUID, redirectUrl: id => `https://sandbox.example.test/payment-verification/?id=${id}`,
+    store: tenantId ? createDynamoSandboxPaymentStore({ commerceTableName, client, tenantId }) : sandboxStore,
+    gateway, clock, id: randomUUID, redirectUrl: id => `https://sandbox.example.test/payment-verification/?id=${id}`,
   });
   const fakeBuyer = { email: 'ana@example.test', firstName: 'Ana', lastName: 'Popescu', phone: '0700 000 000' };
   const fakePaymentUrl = 'https://secure-sandbox.netopia-payments.com/ui/card?fixture=abc';
 
   await t.test('sandbox persists one outbound attempt, reconciles once and issues one set of private tickets', async () => {
-    const event = { ...fixture('sandbox-capture', [3, 0]), saleState: 'OPEN' as const };
+    const event = { ...fixture('sandbox-capture', [3, 0]), tenantId: prototypeTenantId, saleState: 'OPEN' as const };
     await publish(event);
     const actor = { sessionId: 'sandbox-buyer' };
     await grant(event, actor.sessionId);
@@ -625,8 +630,9 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
         assert.deepEqual(input, { externalOrderId: attemptId, providerId: 'sandbox-id-a' });
         return { ...input, observationId: 'sandbox-authorized', status: 'AUTHORIZED', amountMinor: held.totalMinor, currency: 'RON' };
       },
-    });
+    }, prototypeTenantId);
     const input = { buyer: fakeBuyer, reservationId: held.reservationId, reservationVersion: held.version };
+    const matchingAccount = { sessionId: 'verified-sandbox-buyer-session', customerId: 'verified-sandbox-buyer', verifiedEmail: fakeBuyer.email };
     const { phone: _, ...buyerWithoutPhone } = fakeBuyer;
     await assert.rejects(service.startOrder(actor, { ...input, buyer: buyerWithoutPhone }, 'sandbox-no-phone'), { code: 'INVALID_INPUT' });
     await assert.rejects(service.startOrder(actor, { ...input, buyer: { ...fakeBuyer, phone: '555' } }, 'sandbox-bad-phone'), { code: 'INVALID_INPUT' });
@@ -637,6 +643,8 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal(ready.status, 'PAYMENT_READY');
     assert.equal(ready.nextAction, 'REDIRECT');
     assert.equal('paymentRedirectUrl' in ready && ready.paymentRedirectUrl, fakePaymentUrl);
+    await assert.rejects(service.getOrder(matchingAccount, ready.orderId), { code: 'NOT_FOUND' });
+    assert.ok(!(await listPrototypeBuyerOrderIds(commerceTableName, fakeBuyer.email, client)).includes(ready.orderId));
     await assert.rejects(orders().getOrder(actor, ready.orderId), { code: 'NOT_FOUND' });
     await assert.rejects(service.getOrder({ sessionId: 'different-sandbox-buyer' }, ready.orderId), { code: 'NOT_FOUND' });
     now += 15_000;
@@ -658,11 +666,14 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     const issued = await service.getOrder(actor, ready.orderId);
     assert.equal(issued.status, 'TICKETS_READY');
     assert.equal(issued.paymentStatus, 'CAPTURED');
+    assert.deepEqual(await service.getOrder(matchingAccount, issued.orderId), issued);
+    assert.ok((await listPrototypeBuyerOrderIds(commerceTableName, fakeBuyer.email, client)).includes(issued.orderId));
     const tickets = await service.getOrderTickets(actor, ready.orderId);
     assert.equal(tickets.length, 2);
     for (const ticket of tickets) {
       assert.equal('qrCredential' in ticket, false);
       assert.match((await service.getTicket(actor, ticket.ticketId)).qrCredential ?? '', /^EPS-SANDBOX-/u);
+      assert.equal((await service.getTicket(matchingAccount, ticket.ticketId)).ticketId, ticket.ticketId);
       await assert.rejects(service.getTicket({ sessionId: 'different-sandbox-buyer' }, ticket.ticketId), { code: 'NOT_FOUND' });
     }
     await assertStock(event, 0, 1, 0, 2);

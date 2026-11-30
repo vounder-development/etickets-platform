@@ -4,13 +4,14 @@ import { createPersistentAdmission } from '@eps/core/admission/application/persi
 import { createPersistentOrders } from '@eps/core/commerce/application/persistent-orders';
 import type { createSandboxPayments } from '@eps/core/commerce/application/sandbox-payments';
 import { createHoldExpiry, createPersistentReservations } from '@eps/core/commerce/application/persistent-reservations';
-import { TicketingError, invalid } from '@eps/core/commerce/domain/ticketing';
+import { TicketingError, invalid, type Actor } from '@eps/core/commerce/domain/ticketing';
+import { createDynamoAccountStore, type AccountStore } from '@eps/dynamo/accounts';
 import { createDynamoAdmissionStore } from '@eps/dynamo/admission';
 import { createDynamoCatalogReader } from '@eps/dynamo/catalog-reader';
 import { createDynamoGuestSessions, type GuestSessions } from '@eps/dynamo/guest-sessions';
 import { createDynamoHoldExpiryStore } from '@eps/dynamo/hold-expiry';
 import { createDynamoInventoryReader } from '@eps/dynamo/inventory';
-import { createDynamoOrderStore } from '@eps/dynamo/orders';
+import { createDynamoOrderStore, listPrototypeBuyerOrderIds } from '@eps/dynamo/orders';
 import { createDynamoReservationStore } from '@eps/dynamo/reservations';
 import { createProductionCatalog } from '../../../packages/bootstrap/src/aws-catalog.ts';
 import { purchaseDemoTenantId } from '../../../packages/bootstrap/src/purchase-demo-catalog.ts';
@@ -31,6 +32,7 @@ type FunctionEvent = Readonly<{
 }>;
 type Invocation = FunctionEvent | SandboxCallbackEvent | Readonly<{ operation: 'tick'; scheduledAt?: string }>;
 const sessionCookie = '__Host-eps_prototype';
+const accountCookie = '__Host-eps_session';
 const sessionSeconds = 7 * 86_400;
 const queuePath = /^\/v1\/events\/([A-Za-z0-9_-]{1,128})\/queue$/u;
 const reservationPath = /^\/v1\/reservations\/([A-Za-z0-9_-]{1,128})$/u;
@@ -48,7 +50,7 @@ async function parseBody(request: Request) {
   catch { throw invalid('Cererea trebuie să conțină JSON valid.'); }
 }
 
-export function prototypeHandler({ origin, guestSessions, catalog, admission, reservations, orders, sandbox, callback, expiry, clock = Date.now }: {
+export function prototypeHandler({ origin, guestSessions, catalog, admission, reservations, orders, sandbox, callback, account, expiry, clock = Date.now }: {
   origin: string;
   guestSessions: GuestSessions;
   catalog: PublicCatalog;
@@ -57,6 +59,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
   orders: ReturnType<typeof createPersistentOrders>;
   sandbox?: Pick<ReturnType<typeof createSandboxPayments>, 'startOrder' | 'getOrder' | 'getOrderTickets' | 'getTicket'>;
   callback?: ReturnType<typeof netopiaCallback>;
+  account?: Pick<AccountStore, 'readSession'> & { listOrderIds(email: string): Promise<string[]> };
   expiry: Pick<ReturnType<typeof createHoldExpiry>, 'expireDue'>;
   clock?: () => number;
 }) {
@@ -74,6 +77,12 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       if (!(error instanceof TicketingError) || error.code !== 'NOT_FOUND') throw error;
     }
     return readLegacy();
+  }
+
+  function getPurchase(actor: Actor, orderId: string, tickets: boolean) {
+    if (tickets) return readPurchase(() => sandbox?.getOrderTickets(actor, orderId), () => orders.getOrderTickets(actor, orderId));
+    return readPurchase(() => sandbox?.getOrder(actor, orderId).then(value => ({ ...value, ...sandboxMode })),
+      () => orders.getOrder(actor, orderId));
   }
 
   async function http(event: FunctionEvent): Promise<Response> {
@@ -102,9 +111,10 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       const reservationId = get || method === 'PATCH' ? reservationPath.exec(path)?.[1] : undefined;
       const order = get ? orderPath.exec(path) : null;
       const ticket = get ? ticketPath.exec(path) : null;
+      const accountList = account && get && (path === '/v1/me/orders' || path === '/v1/me/tickets');
       const reserve = post && path === '/v1/reservations';
       const startOrder = post && path === '/v1/orders';
-      if (!sessionPath && !eventId && !reservationId && !order && !ticket && !reserve && !startOrder) return missingResource(correlationId);
+      if (!sessionPath && !eventId && !reservationId && !order && !ticket && !reserve && !startOrder && !accountList) return missingResource(correlationId);
       if (requestHeaders.get('Sec-Fetch-Site') === 'cross-site') throw new TicketingError(403, 'FORBIDDEN', 'Acțiunea nu este permisă.');
       const suppliedCookies = event.cookies?.join('; ') ?? requestHeaders.get('Cookie') ?? '';
       let credential = cookieProof(suppliedCookies, sessionCookie);
@@ -118,19 +128,29 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
         }
         return json({ csrfToken: csrf(credential) });
       }
-      if (!session || !credential) throw new TicketingError(401, 'SESSION_REQUIRED', 'Reîncarcă pagina pentru a continua.');
-      const actor = { sessionId: session.sessionId };
+      const accountProof = account && (accountList || order || ticket) ? cookieProof(suppliedCookies, accountCookie) : undefined;
+      const accountSession = accountProof ? await account?.readSession(hash(accountProof), clock()) : undefined;
+      const accountActor = accountSession && {
+        sessionId: accountSession.sessionId, customerId: accountSession.customerId, verifiedEmail: accountSession.email,
+      };
+      if (account && accountList) {
+        if (!accountActor) throw new TicketingError(401, 'SESSION_REQUIRED', 'Conectează-te pentru a continua.');
+        const orderIds = await account.listOrderIds(accountActor.verifiedEmail);
+        const purchases = await Promise.all(orderIds.map(async orderId => {
+          try { return await getPurchase(accountActor, orderId, path === '/v1/me/tickets'); }
+          catch (error) {
+            if (!(error instanceof TicketingError) || error.code !== 'NOT_FOUND') throw error;
+            return [];
+          }
+        }));
+        return json(purchases.flat());
+      }
+      const actor = session ? { ...accountActor, sessionId: session.sessionId } : accountActor;
+      if (!actor) throw new TicketingError(401, 'SESSION_REQUIRED', 'Reîncarcă pagina pentru a continua.');
       if (get) {
-        if (eventId) return json(await admission.getQueue(actor.sessionId, eventId));
-        if (reservationId) return json({ ...await reservations.getReservation(actor.sessionId, reservationId), ...reservationMode });
-        if (order) {
-          const orderId = order[1];
-          if (order[2]) return json(await readPurchase(() => sandbox?.getOrderTickets(actor, orderId), () => orders.getOrderTickets(actor, orderId)));
-          return json(await readPurchase(
-            () => sandbox?.getOrder(actor, orderId).then(value => ({ ...value, ...sandboxMode })),
-            () => orders.getOrder(actor, orderId),
-          ));
-        }
+        if (eventId && session) return json(await admission.getQueue(session.sessionId, eventId));
+        if (reservationId && session) return json({ ...await reservations.getReservation(session.sessionId, reservationId), ...reservationMode });
+        if (order) return json(await getPurchase(actor, order[1], Boolean(order[2])));
         if (ticket) {
           const ticketId = ticket[1];
           const { qrCredential, ...details } = await readPurchase(() => sandbox?.getTicket(actor, ticketId), () => orders.getTicket(actor, ticketId));
@@ -145,7 +165,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
         return missingResource(correlationId);
       }
 
-      if (requestHeaders.get('Origin') !== origin || !sameProof(requestHeaders.get('X-CSRF-Token'), csrf(credential))) {
+      if (!session || !credential || requestHeaders.get('Origin') !== origin || !sameProof(requestHeaders.get('X-CSRF-Token'), csrf(credential))) {
         throw new TicketingError(403, 'FORBIDDEN', 'Acțiunea nu este permisă.');
       }
       const key = requestHeaders.get('Idempotency-Key') ?? '';
@@ -204,10 +224,12 @@ let deployed: ReturnType<typeof prototypeHandler> | undefined;
 export function handler(event: Invocation) {
   if (!deployed) {
     const { EPS_PROFILE, PROTOTYPE_ORIGIN, CATALOG_TABLE, COMMERCE_TABLE, ACCOUNTS_TABLE, WAITING_INDEX, HOLD_DUE_INDEX,
-      PROTOTYPE_PAYMENT_MODE, NETOPIA_SANDBOX_SECRET_ARN, NETOPIA_SANDBOX_IPN_KEY_PARAMETER, NETOPIA_SANDBOX_CALLBACK_ORIGIN } = process.env;
+      CUSTOMER_ACCOUNTS_TABLE, PROTOTYPE_PAYMENT_MODE, NETOPIA_SANDBOX_SECRET_ARN, NETOPIA_SANDBOX_IPN_KEY_PARAMETER, NETOPIA_SANDBOX_CALLBACK_ORIGIN } = process.env;
     if (EPS_PROFILE !== 'aws-prototype' || !PROTOTYPE_ORIGIN || CATALOG_TABLE !== 'eps-prototype-catalog' ||
       COMMERCE_TABLE !== 'eps-prototype-commerce' || ACCOUNTS_TABLE !== 'eps-prototype-accounts' ||
-      WAITING_INDEX !== 'waiting' || HOLD_DUE_INDEX !== 'hold-due') throw new Error('The isolated prototype AWS tables are required');
+      CUSTOMER_ACCOUNTS_TABLE !== 'eps-prod-accounts' || WAITING_INDEX !== 'waiting' || HOLD_DUE_INDEX !== 'hold-due') {
+      throw new Error('The isolated prototype AWS tables and customer account table are required');
+    }
     const tables = { catalogTableName: CATALOG_TABLE, commerceTableName: COMMERCE_TABLE };
     const clock = Date.now;
     const id = randomUUID;
@@ -217,9 +239,11 @@ export function handler(event: Invocation) {
       secretArn: NETOPIA_SANDBOX_SECRET_ARN, signingKeyParameter: NETOPIA_SANDBOX_IPN_KEY_PARAMETER,
       commerceTableName: COMMERCE_TABLE, tenantId: prototypeTenantId, retentionSeconds: sessionSeconds,
     }) : {};
+    const accountStore = createDynamoAccountStore({ tableName: CUSTOMER_ACCOUNTS_TABLE });
     deployed = prototypeHandler({
       origin: PROTOTYPE_ORIGIN,
       ...payments,
+      account: { readSession: accountStore.readSession, listOrderIds: email => listPrototypeBuyerOrderIds(COMMERCE_TABLE, email) },
       guestSessions: createDynamoGuestSessions({ tableName: ACCOUNTS_TABLE }),
       catalog: createProductionCatalog(createDynamoCatalogReader({ tableName: CATALOG_TABLE }), clock,
         createDynamoInventoryReader({ tableName: COMMERCE_TABLE }), { salesEnabled: true }),
