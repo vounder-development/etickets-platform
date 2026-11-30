@@ -1,8 +1,9 @@
 locals {
   name = "eps-staging-api"
   writes = {
-    PutItem    = ["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*"]
-    UpdateItem = ["PERMIT#*", "HOLD#*", "INVENTORY#*"]
+    ConditionCheckItem = ["HOLD#*"]
+    PutItem            = ["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*"]
+    UpdateItem         = ["PERMIT#*", "HOLD#*", "INVENTORY#*"]
   }
   queries = {
     (module.persistence.waiting_index_name)  = ["WAIT#*"]

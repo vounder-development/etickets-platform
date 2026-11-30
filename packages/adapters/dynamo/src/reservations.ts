@@ -121,20 +121,21 @@ export function createDynamoReservationStore({
     } };
   }
 
-  function consumePermit(permit: ReservationPermit, now: number): Write {
+  function consumePermit(permit: ReservationPermit, reservationId: string, now: number): Write {
     const { eventId, saleId, sessionId, permitId, expiresAt } = permit;
     return { Update: {
       TableName: commerceTableName, Key: permitKey(eventId, saleId, sessionId),
-      UpdateExpression: 'SET #consumedAt = :now',
+      UpdateExpression: 'SET #consumedAt = :now, #reservationId = :reservationId',
       ConditionExpression: '#kind = :kind AND #permitId = :permitId AND #eventId = :eventId AND #saleId = :saleId'
-        + ' AND #sessionId = :sessionId AND #expiresAt = :expiresAt AND #expiresAt > :now AND attribute_not_exists(#consumedAt)',
+        + ' AND #sessionId = :sessionId AND #expiresAt = :expiresAt AND #expiresAt > :now'
+        + ' AND attribute_not_exists(#consumedAt) AND attribute_not_exists(#reservationId)',
       ExpressionAttributeNames: {
         '#kind': 'kind', '#permitId': 'permitId', '#eventId': 'eventId', '#saleId': 'saleId',
-        '#sessionId': 'sessionId', '#expiresAt': 'expiresAt', '#consumedAt': 'consumedAt',
+        '#sessionId': 'sessionId', '#expiresAt': 'expiresAt', '#consumedAt': 'consumedAt', '#reservationId': 'reservationId',
       },
       ExpressionAttributeValues: {
         ':kind': 'PERMIT', ':permitId': permitId, ':eventId': eventId, ':saleId': saleId,
-        ':sessionId': sessionId, ':expiresAt': expiresAt, ':now': now,
+        ':sessionId': sessionId, ':expiresAt': expiresAt, ':now': now, ':reservationId': reservationId,
       },
     } };
   }
@@ -151,8 +152,9 @@ export function createDynamoReservationStore({
     async readPermit(eventId, saleId, sessionId) {
       const item = await readItem<PermitItem>(client, commerceTableName, permitKey(eventId, saleId, sessionId));
       if (item?.kind !== 'PERMIT' || item.eventId !== eventId || item.saleId !== saleId || item.sessionId !== sessionId) return;
-      const { permitId, expiresAt, consumedAt } = item;
-      return { permitId, eventId, saleId, sessionId, expiresAt, ...(consumedAt === undefined ? {} : { consumedAt }) };
+      const { permitId, expiresAt, consumedAt, reservationId } = item;
+      return { permitId, eventId, saleId, sessionId, expiresAt, ...(consumedAt === undefined ? {} : { consumedAt }),
+        ...(reservationId === undefined ? {} : { reservationId }) };
     },
     readStock: key => readReservationStock(client, commerceTableName, key),
     async readReservation(id) {
@@ -167,7 +169,7 @@ export function createDynamoReservationStore({
     },
     createHold({ now, revision, permit, reservation, stock, key, receipt }: CreateHold) {
       return commitReservationWrite(client, [
-        saleCheck(reservation, revision), consumePermit(permit, now), stockUpdate(commerceTableName, stock, reservation.selection.quantity),
+        saleCheck(reservation, revision), consumePermit(permit, reservation.id, now), stockUpdate(commerceTableName, stock, reservation.selection.quantity),
         putNew(commerceTableName, holdItem(reservation)), writeReceipt(key, receipt),
       ]);
     },

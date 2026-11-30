@@ -8,6 +8,7 @@ export type OfferStockKey = Readonly<{ eventId: string; offerId: string; offerVe
 export type ReservationStock = OfferStockKey & Stock & Readonly<{ tenantId: string; available: number }>;
 export type ReservationPermit = Readonly<{
   permitId: string; eventId: string; saleId: string; sessionId: string; expiresAt: number; consumedAt?: number;
+  reservationId?: string;
 }>;
 export type ReservationRequestKey = Readonly<{ sessionId: string; operation: 'CREATE' | 'REPLACE'; idempotencyKey: string }>;
 export type ReservationReceipt = Readonly<{ fingerprint: string; result: Reservation }>;
@@ -72,7 +73,8 @@ function checkPermit(sale: Sale, permit: ReservationPermit | undefined, sessionI
   if (sale.state === 'PAUSED') throw conflict('WAITING_ROOM_REQUIRED', 'Vânzarea este în pauză.', true);
   if (sale.state === 'CLOSED') throw conflict('SALE_CLOSED', 'Vânzarea este închisă.');
   if (sale.state === 'SOLD_OUT') throw conflict('OUT_OF_STOCK', 'Stocul pentru acest eveniment s-a epuizat.');
-  if (!permit || permit.consumedAt !== undefined || permit.sessionId !== sessionId || permit.saleId !== sale.saleId || permit.eventId !== sale.eventId) {
+  if (!permit || permit.consumedAt !== undefined || permit.reservationId !== undefined || permit.sessionId !== sessionId
+    || permit.saleId !== sale.saleId || permit.eventId !== sale.eventId) {
     throw conflict('WAITING_ROOM_REQUIRED', 'Ai nevoie de acces la vânzare.', true);
   }
   if (permit.expiresAt <= now) throw conflict('PERMIT_EXPIRED', 'Timpul pentru rezervare a expirat.');

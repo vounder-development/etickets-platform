@@ -2,7 +2,7 @@ import { GetCommand, QueryCommand, type DynamoDBDocumentClient, type PutCommandI
 import type { AdmissionEntry, AdmissionStore, AdmissionWrite, WaitingCandidate, WaitingEntry } from '@eps/core/admission/application/persistent-admission';
 import { publishedKey } from './catalog-items.ts';
 import { catalogClient } from './catalog-read.ts';
-import { commitReservationWrite, createDynamoReservationStore, permitKey } from './reservations.ts';
+import { commitReservationWrite, createDynamoReservationStore, holdKey, permitKey } from './reservations.ts';
 
 const absent = { ConditionExpression: 'attribute_not_exists(#pk)', ExpressionAttributeNames: { '#pk': 'pk' } };
 const padded = (time: number) => String(time).padStart(16, '0');
@@ -17,9 +17,18 @@ function previousGuard(previous: AdmissionEntry | undefined, now: number): Pick<
     ExpressionAttributeNames: { '#kind': 'kind', '#entry': 'entryId', '#joinedAt': 'joinedAt' },
     ExpressionAttributeValues: { ':kind': previous.kind, ':entry': previous.entryId, ':joinedAt': previous.joinedAt },
   };
+  if (previous.consumedAt !== undefined && previous.reservationId) return {
+    ConditionExpression: '#kind = :kind AND #permit = :permit AND #expires = :expires AND #consumed = :consumed AND #hold = :hold',
+    ExpressionAttributeNames: { '#kind': 'kind', '#permit': 'permitId', '#expires': 'expiresAt', '#consumed': 'consumedAt', '#hold': 'reservationId' },
+    ExpressionAttributeValues: {
+      ':kind': previous.kind, ':permit': previous.permitId, ':expires': previous.expiresAt,
+      ':consumed': previous.consumedAt, ':hold': previous.reservationId,
+    },
+  };
   return {
-    ConditionExpression: '#kind = :kind AND #permit = :permit AND #expires = :expires AND #expires <= :now AND attribute_not_exists(#consumed)',
-    ExpressionAttributeNames: { '#kind': 'kind', '#permit': 'permitId', '#expires': 'expiresAt', '#consumed': 'consumedAt' },
+    ConditionExpression: '#kind = :kind AND #permit = :permit AND #expires = :expires AND #expires <= :now'
+      + ' AND attribute_not_exists(#consumed) AND attribute_not_exists(#hold)',
+    ExpressionAttributeNames: { '#kind': 'kind', '#permit': 'permitId', '#expires': 'expiresAt', '#consumed': 'consumedAt', '#hold': 'reservationId' },
     ExpressionAttributeValues: { ':kind': previous.kind, ':permit': previous.permitId, ':expires': previous.expiresAt, ':now': now },
   };
 }
@@ -28,10 +37,10 @@ export function createDynamoAdmissionStore({ catalogTableName, commerceTableName
   catalogTableName: string; commerceTableName: string; waitingIndexName: string; client?: DynamoDBDocumentClient;
 }): AdmissionStore {
   if (!waitingIndexName.trim()) throw new Error('A DynamoDB waiting index is required');
-  const { readSale, readStock } = createDynamoReservationStore({ catalogTableName, commerceTableName, client });
+  const { readSale, readStock, readReservation } = createDynamoReservationStore({ catalogTableName, commerceTableName, client });
 
   return {
-    readSale, readStock,
+    readSale, readStock, readReservation,
     async readEntry({ eventId, saleId, sessionId }) {
       const { Item } = await client.send(new GetCommand({
         TableName: commerceTableName, Key: permitKey(eventId, saleId, sessionId), ConsistentRead: true,
@@ -42,8 +51,9 @@ export function createDynamoAdmissionStore({ catalogTableName, commerceTableName
         return { ...scope, kind: Item.kind, joinedAt: Item.joinedAt, entryId: Item.entryId };
       }
       if (Item.kind === 'PERMIT' && Number.isSafeInteger(Item.expiresAt) && typeof Item.permitId === 'string') {
-        const { permitId, expiresAt, consumedAt } = Item;
-        return { ...scope, kind: Item.kind, permitId, expiresAt, ...(consumedAt === undefined ? {} : { consumedAt }) };
+        const { permitId, expiresAt, consumedAt, reservationId } = Item;
+        return { ...scope, kind: Item.kind, permitId, expiresAt, ...(consumedAt === undefined ? {} : { consumedAt }),
+          ...(reservationId === undefined ? {} : { reservationId }) };
       }
     },
     async findWaiting(eventId, saleId) {
@@ -65,6 +75,7 @@ export function createDynamoAdmissionStore({ catalogTableName, commerceTableName
       const Item = { ...permitKey(eventId, saleId, sessionId), ...entry, ...(entry.kind === 'QUEUE_ENTRY' ? {
         waitingShard: waitingShard(eventId, saleId), waitingSort: waitingSort(entry),
       } : {}) };
+      const released = previous?.kind === 'PERMIT' && previous.consumedAt !== undefined ? previous.reservationId : undefined;
       return commitReservationWrite(client, [
         { ConditionCheck: {
           TableName: catalogTableName, Key: publishedKey(eventId),
@@ -73,6 +84,19 @@ export function createDynamoAdmissionStore({ catalogTableName, commerceTableName
           ExpressionAttributeValues: { ':published': 'PUBLISHED', ':revision': revision, ':tenant': tenantId, ':sale': saleId },
         } },
         { Put: { TableName: commerceTableName, Item, ...previousGuard(previous, now) } },
+        ...(released ? [{ ConditionCheck: {
+          TableName: commerceTableName, Key: holdKey(released),
+          ConditionExpression: '#kind = :kind AND #hold.#state = :released AND #hold.#id = :id AND #hold.#tenant = :tenant'
+            + ' AND #hold.#event = :event AND #hold.#sale = :sale AND #hold.#session = :session',
+          ExpressionAttributeNames: {
+            '#kind': 'kind', '#hold': 'reservation', '#state': 'state', '#id': 'id', '#tenant': 'tenantId',
+            '#event': 'eventId', '#sale': 'saleId', '#session': 'sessionId',
+          },
+          ExpressionAttributeValues: {
+            ':kind': 'HOLD', ':released': 'RELEASED', ':id': released, ':tenant': tenantId,
+            ':event': eventId, ':sale': saleId, ':session': sessionId,
+          },
+        } }] : []),
         ...(tickWindow === undefined ? [] : [{ Put: {
           TableName: commerceTableName,
           Item: { pk: `TICK#${eventId}#${saleId}`, sk: `WINDOW#${padded(tickWindow)}`, kind: 'ADMISSION_TICK', ttlAt: tickWindow / 1000 + 86_400 },

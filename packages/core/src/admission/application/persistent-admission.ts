@@ -16,7 +16,7 @@ export type AdmissionWrite = Readonly<{
   tickWindow?: number;
 }>;
 
-export interface AdmissionStore extends Pick<ReservationStore, 'readSale' | 'readStock'> {
+export interface AdmissionStore extends Pick<ReservationStore, 'readSale' | 'readStock' | 'readReservation'> {
   readEntry(scope: Scope): Promise<AdmissionEntry | undefined>;
   findWaiting(eventId: string, saleId: string): Promise<WaitingCandidate[]>;
   writeEntry(input: AdmissionWrite): Promise<boolean>;
@@ -75,6 +75,14 @@ export function createPersistentAdmission(store: AdmissionStore, {
     return { ...scope, kind: 'PERMIT', permitId: id(), expiresAt: now + permitMs };
   }
 
+  async function canRejoin(permit: IssuedPermit, tenantId: string) {
+    if (permit.consumedAt === undefined) return permit.reservationId === undefined && permit.expiresAt <= clock();
+    if (!permit.reservationId || !idPattern.test(permit.reservationId)) return false;
+    const hold = await store.readReservation(permit.reservationId);
+    return hold?.state === 'RELEASED' && hold.id === permit.reservationId && hold.tenantId === tenantId
+      && hold.sessionId === permit.sessionId && hold.eventId === permit.eventId && hold.saleId === permit.saleId;
+  }
+
   return {
     async joinQueue(sessionId: string, eventId: string) {
       for (let attempt = 0; attempt < joinAttempts; attempt++) {
@@ -83,9 +91,8 @@ export function createPersistentAdmission(store: AdmissionStore, {
         if (closed) return closed;
         const scope = scopeFor(sale, sessionId);
         const previous = await store.readEntry(scope);
-        if (previous?.kind === 'PERMIT') {
-          const status = permitStatus(previous, clock());
-          if (status.state !== 'EXPIRED') return status;
+        if (previous?.kind === 'PERMIT' && !await canRejoin(previous, sale.tenantId)) {
+          return permitStatus(previous, clock());
         }
         if ((await inventory(sale)).soldOut) return queueStatus(sale.saleId, 'SOLD_OUT');
         const now = clock();

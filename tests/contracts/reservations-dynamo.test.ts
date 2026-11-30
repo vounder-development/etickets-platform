@@ -173,6 +173,7 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal(failure.reason.code, 'OUT_OF_STOCK');
     assert.equal((await permit(event, buyers[winner])).consumedAt, now);
     assert.equal((await permit(event, buyers[loser])).consumedAt, undefined);
+    assert.equal((await permit(event, buyers[loser])).reservationId, undefined);
     await assertStock(event, 0, 0, 1);
 
     const alternative = await ledger().reserve(buyers[loser], { eventId: event.eventId, ...selection(event, 1, 1) }, 'other-offer');
@@ -261,7 +262,7 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     await assertStock(event, 1, 0, 1);
   });
 
-  await t.test('open admission issues one durable permit and only renews an explicitly rejoined unused expired permit', async () => {
+  await t.test('open admission renews unused expired and released-hold permits after an explicit join', async () => {
     const event = { ...fixture('open-admission', [1, 0]), saleState: 'OPEN' as const };
     await publish(event);
     const buyer = 'open-buyer';
@@ -280,7 +281,34 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     now = renewed.expiresAt;
     assert.equal((await admission().joinQueue(buyer, event.eventId)).state, 'ADMITTED');
     assert.equal((await permit(event, buyer)).permitId, renewed.permitId);
-    assert.ok((await permit(event, buyer)).consumedAt);
+    assert.equal((await permit(event, buyer)).reservationId, hold.reservationId);
+
+    now = Date.parse(hold.expiresAt);
+    assert.equal((await admission().joinQueue(buyer, event.eventId)).state, 'ADMITTED');
+    assert.equal((await permit(event, buyer)).permitId, renewed.permitId);
+    const store = makeAdmissionStore();
+    const stale = admission({ ...store, async readReservation(id) {
+      const reservation = await store.readReservation(id);
+      return reservation && { ...reservation, state: 'RELEASED' };
+    } });
+    await assert.rejects(stale.joinQueue(buyer, event.eventId), { code: 'ADMISSION_BUSY' });
+    assert.equal((await permit(event, buyer)).permitId, renewed.permitId);
+
+    assert.equal(await worker().releaseExpired(hold.reservationId), true);
+    await admission().getQueue(buyer, event.eventId);
+    assert.equal((await permit(event, buyer)).permitId, renewed.permitId);
+    const rejoined = await Promise.all(Array.from({ length: 4 }, () => admission().joinQueue(buyer, event.eventId)));
+    assert.ok(rejoined.every(result => result.state === 'ADMITTED' && result.permitExpiresAt === rejoined[0].permitExpiresAt));
+    const recycled = await permit(event, buyer);
+    assert.notEqual(recycled.permitId, renewed.permitId);
+    assert.equal(recycled.reservationId, undefined);
+    const input = { eventId: event.eventId, ...selection(event, 0, 1) };
+    assert.deepEqual(await ledger().reserve(buyer, input, 'admission-hold'), hold);
+    assert.equal((await permit(event, buyer)).consumedAt, undefined);
+    const fresh = await ledger().reserve(buyer, input, 'fresh-admission-hold');
+    assert.notEqual(fresh.reservationId, hold.reservationId);
+    assert.equal((await permit(event, buyer)).reservationId, fresh.reservationId);
+    assert.deepEqual(await ledger().reserve(buyer, input, 'admission-hold'), hold);
   });
 
   await t.test('queued admission polls inertly and ticks one durable FIFO permit per minute across workers', async () => {
@@ -331,5 +359,47 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal((await admission().joinQueue(other, event.eventId)).state, 'WAITING');
     assert.equal(await admission().tick(event.eventId), 0);
     assert.equal((await admission().getQueue(other, event.eventId)).state, 'WAITING');
+  });
+
+  await t.test('once the hold is released, a queued buyer rejoins behind waiting sessions', async () => {
+    const event = fixture('queue-after-release', [2, 0]);
+    await publish(event);
+    now = startTime;
+    const first = 'first-buyer';
+    const second = 'next-buyer';
+    await admission().joinQueue(first, event.eventId);
+    now++;
+    await admission().joinQueue(second, event.eventId);
+    assert.equal(await admission().tick(event.eventId), 1);
+    const hold = await ledger().reserve(first, { eventId: event.eventId, ...selection(event, 0, 1) }, 'queued-first-hold');
+    now = Date.parse(hold.expiresAt);
+    assert.equal((await admission().joinQueue(first, event.eventId)).state, 'ADMITTED');
+    assert.equal(await worker().releaseExpired(hold.reservationId), true);
+    assert.equal((await admission().joinQueue(first, event.eventId)).state, 'WAITING');
+    assert.equal(await makeStore().readPermit(event.eventId, event.saleId, first), undefined);
+    now = startTime + 60_000;
+    assert.equal(await admission().tick(event.eventId), 1);
+    assert.equal((await admission().getQueue(second, event.eventId)).state, 'ADMITTED');
+    assert.equal((await admission().getQueue(first, event.eventId)).state, 'WAITING');
+  });
+
+  await t.test('other hold states, foreign hold links and legacy consumed permits cannot be recycled', async () => {
+    const event = { ...fixture('unavailable-permit-links', [2, 0]), saleState: 'OPEN' as const };
+    await publish(event);
+    const buyer = 'non-recyclable-buyer';
+    await admission().joinQueue(buyer, event.eventId);
+    const hold = await ledger().reserve(buyer, { eventId: event.eventId, ...selection(event, 0, 1) }, 'protected-hold');
+    const linked = await permit(event, buyer);
+    const original = await read(holdKey(hold.reservationId));
+    now = Date.parse(hold.expiresAt);
+    for (const change of [{ state: 'PAYMENT_PENDING' }, { state: 'SOLD' }, { state: 'RELEASED', sessionId: 'not-the-owner' }]) {
+      await client.send(new PutCommand({ TableName: commerceTableName, Item: { ...original, reservation: { ...original.reservation, ...change } } }));
+      assert.equal((await admission().joinQueue(buyer, event.eventId)).state, 'ADMITTED');
+      assert.deepEqual(await permit(event, buyer), linked);
+    }
+    await client.send(new PutCommand({ TableName: commerceTableName, Item: { ...linked, reservationId: undefined } }));
+    assert.equal((await admission().joinQueue(buyer, event.eventId)).state, 'ADMITTED');
+    assert.equal((await permit(event, buyer)).permitId, linked.permitId);
+    assert.equal((await permit(event, buyer)).reservationId, undefined);
   });
 });

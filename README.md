@@ -85,7 +85,7 @@ make staging-seed
 make staging-serve
 ```
 
-În [catalogul local de staging](http://localhost:3001/evenimente/) apar două evenimente sintetice. Unul admite imediat. Celălalt admite în ordinea înscrierii, în limita unui permis pe minut. Checkoutul de vizitator afișează un sumar, permite schimbarea selecției și eliberează stocul la expirarea rezervării de două minute. Plata și comenzile fac parte din incrementul următor.
+În [catalogul local de staging](http://localhost:3001/evenimente/) apar două evenimente sintetice. Unul admite imediat. Celălalt admite în ordinea înscrierii, în limita unui permis pe minut. Checkoutul de vizitator afișează un sumar și permite schimbarea selecției. După ce rezervarea de două minute expiră și workerul a restituit stocul, aceeași sesiune poate reveni în coadă sau rezerva din nou. Plata și comenzile fac parte din incrementul următor.
 
 ## Starea livrării
 
