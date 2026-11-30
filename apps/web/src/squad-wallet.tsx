@@ -16,6 +16,8 @@ export function SquadWallet({ demo, expenses, pending, move, split, money }: {
   const [amount, setAmount] = useState("");
   const [message, setMessage] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const [posting, setPosting] = useState(false);
+  const busy = posting || pending;
   const contribution = action === "contribute";
   const amountMinor = Math.round(Number(amount) * 100);
   const cap = contribution ? Math.min(balanceMinor, 100000) : 100000;
@@ -50,17 +52,19 @@ export function SquadWallet({ demo, expenses, pending, move, split, money }: {
         <h2 id="eps-wallet-operation">Mută bani</h2>
         <form onSubmit={async event => {
           event.preventDefault();
-          if (!valid || pending) return;
-          const accepted = await move(action, amountMinor);
-          if (accepted) {
-            setAmount("");
-            setMessage(contribution ? `${money(amountMinor)} au intrat în fondul Squad.` : `Brățara a fost alimentată cu ${money(amountMinor)}.`);
-          }
+          if (!valid || busy) return;
+          setPosting(true);
+          try {
+            if (await move(action, amountMinor)) {
+              setAmount("");
+              setMessage(contribution ? `${money(amountMinor)} au intrat în fondul Squad.` : `Brățara a fost alimentată cu ${money(amountMinor)}.`);
+            } else setMessage("Operațiunea nu a putut fi confirmată. Poți reîncerca.");
+          } finally { setPosting(false); }
         }}>
           <div className="eps-squad-mode" aria-label="Operațiune">
-            <button type="button" className="eps-squad-pill" aria-pressed={!contribution} disabled={pending}
+            <button type="button" className="eps-squad-pill" aria-pressed={!contribution} disabled={busy}
               onClick={() => { setAction("topUp"); setAmount(""); setMessage(""); }}>Alimentează</button>
-            <button type="button" className="eps-squad-pill" aria-pressed={contribution} disabled={pending}
+            <button type="button" className="eps-squad-pill" aria-pressed={contribution} disabled={busy}
               onClick={() => { setAction("contribute"); setAmount(""); setMessage(""); }}>Mută în fond</button>
           </div>
           <div className="eps-wallet-flow" aria-label="De unde pleacă și unde ajunge suma">
@@ -69,13 +73,13 @@ export function SquadWallet({ demo, expenses, pending, move, split, money }: {
             <strong>{contribution ? "Fondul Squad" : "Brățara mea"}</strong>
           </div>
           <div className="eps-squad-actions" aria-label="Sume rapide">{[25, 50, 100].filter(value => value * 100 <= cap).map(value =>
-            <button key={value} type="button" className="eps-squad-pill" disabled={pending} aria-pressed={Number(amount) === value}
+            <button key={value} type="button" className="eps-squad-pill" disabled={busy} aria-pressed={Number(amount) === value}
               onClick={() => { setAmount(String(value)); setMessage(""); }}>{value} lei</button>)}</div>
           <label>Sumă în lei<input name="amount" type="number" step="0.01" min="0.01" max={cap / 100} required inputMode="decimal"
-            disabled={pending} value={amount} onChange={event => { setAmount(event.target.value); setMessage(""); }} /></label>
+            disabled={busy} value={amount} onChange={event => { setAmount(event.target.value); setMessage(""); }} /></label>
           {contribution && cap === 0 && <p className="eps-squad-muted">Alimentează brățara ca să poți transfera în fond.</p>}
-          <button className="eps-squad-button" disabled={pending || !valid}>
-            {pending ? "Se salvează…" : contribution ? "Transferă în fond" : "Alimentează brățara"}
+          <button className="eps-squad-button" disabled={busy || !valid}>
+            {busy ? "Se salvează…" : contribution ? "Transferă în fond" : "Alimentează brățara"}
           </button>
           {message && <p role="status">{message}</p>}
         </form>

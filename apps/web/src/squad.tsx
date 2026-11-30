@@ -555,7 +555,8 @@ function GroupWorkspace({ group, run, refresh, pending }: { group: Group; run: R
     {tab === "wristband" && group.demo && <SquadWallet demo={group.demo} expenses={group.expenses} pending={pending} money={money}
       split={() => select("expenses")} move={async (action, amountMinor) => {
         if (!await run("/squads/demo", { action, amountMinor }, "PATCH")) return false;
-        return refresh();
+        await refresh();
+        return true;
       }} />}
     </div>
     {archive && <footer className="eps-squad-credits">
