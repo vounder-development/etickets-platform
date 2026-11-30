@@ -14,7 +14,7 @@ const config = {
 };
 const input = {
   externalOrderId: 'attempt-1', amountMinor: 7929, currency: 'RON' as const,
-  buyer: { firstName: 'Ana', lastName: 'Popescu', email: 'buyer@example.invalid' },
+  buyer: { firstName: 'Ana', lastName: 'Popescu', email: 'buyer@example.invalid', phone: '+40700000000' },
   description: 'Bilet EPS', redirectUrl: 'http://localhost:3001/payment-verification/?id=order-1',
 };
 const identity = { externalOrderId: input.externalOrderId, providerId: '2502464' };

@@ -70,7 +70,7 @@ const reservation = z.object({ reservationId: id, expiresAt: instant, unitPriceM
   totalMinor: money, currency: z.literal('RON'), version, eventId: id, offerId: id, offerVersion: version, quantity, accessType: z.string(),
   checkoutMode: stagingCheckoutMode.or(z.literal('NETOPIA_SANDBOX')).optional(), orderId: id.optional(),
 });
-const buyer = z.strictObject({ email, firstName: text, lastName: text });
+const buyer = z.strictObject({ email, firstName: text, lastName: text, phone: z.string().trim().min(1).max(32).optional() });
 const order = z.object({
   orderId: id, status: z.enum(['PAYMENT_STARTING', 'PAYMENT_READY', 'PAYMENT_VERIFYING', 'PAYMENT_FAILED',
     'TICKETS_ISSUING', 'TICKETS_READY', 'EXPIRED', 'REFUND_PENDING', 'REFUNDED', 'SUPPORT_REVIEW']),

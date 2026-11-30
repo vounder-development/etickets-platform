@@ -596,7 +596,7 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     orders: createPersistentOrders(createDynamoOrderStore({ commerceTableName, client }), { clock, id: randomUUID, sandbox: true }),
     store: sandboxStore, gateway, clock, id: randomUUID, redirectUrl: id => `https://sandbox.example.test/payment-verification/?id=${id}`,
   });
-  const fakeBuyer = { email: 'ana@example.test', firstName: 'Ana', lastName: 'Popescu' };
+  const fakeBuyer = { email: 'ana@example.test', firstName: 'Ana', lastName: 'Popescu', phone: '0700 000 000' };
   const fakePaymentUrl = 'https://secure-sandbox.netopia-payments.com/ui/card?fixture=abc';
 
   await t.test('sandbox persists one outbound attempt, reconciles once and issues one set of private tickets', async () => {
@@ -616,6 +616,7 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
         assert.equal((await sandboxStore.readPayment(attemptId))?.state, 'SENT');
         assert.equal(input.amountMinor, held.totalMinor);
         assert.equal(input.currency, 'RON');
+        assert.equal(input.buyer.phone, '+40700000000');
         assert.match(input.redirectUrl, /^https:\/\/sandbox\.example\.test\/payment-verification\/\?id=/u);
         return { providerId: 'sandbox-id-a', paymentUrl: fakePaymentUrl };
       },
@@ -626,6 +627,9 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
       },
     });
     const input = { buyer: fakeBuyer, reservationId: held.reservationId, reservationVersion: held.version };
+    const { phone: _, ...buyerWithoutPhone } = fakeBuyer;
+    await assert.rejects(service.startOrder(actor, { ...input, buyer: buyerWithoutPhone }, 'sandbox-no-phone'), { code: 'INVALID_INPUT' });
+    await assert.rejects(service.startOrder(actor, { ...input, buyer: { ...fakeBuyer, phone: '555' } }, 'sandbox-bad-phone'), { code: 'INVALID_INPUT' });
     const [first, second] = await Promise.all(['sandbox-start', 'sandbox-concurrent'].map(key => service.startOrder(actor, input, key)));
     assert.equal(sends, 1);
     assert.equal(first.orderId, second.orderId);
@@ -639,6 +643,9 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     await Promise.all([service.getOrder(actor, ready.orderId), service.getOrder(actor, ready.orderId)]);
     assert.equal(statusRequests, 1);
     assert.equal((await service.getOrder(actor, ready.orderId)).paymentStatus, 'AUTHORIZED');
+    now += 3000;
+    await Promise.all([service.getOrder(actor, ready.orderId), service.getOrder(actor, ready.orderId)]);
+    assert.equal(statusRequests, 2);
     await assertStock(event, 0, 1, 2);
 
     const capture = { externalOrderId: attemptId, providerId: 'sandbox-id-a', observationId: 'sandbox-captured',
@@ -660,7 +667,7 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     }
     await assertStock(event, 0, 1, 0, 2);
     assert.equal((await read(holdKey(held.reservationId))).reservation.state, 'SOLD');
-    assert.deepEqual(await service.startOrder(actor, input, 'sandbox-start'), issued);
+    assert.deepEqual(await service.startOrder(actor, { ...input, buyer: { ...fakeBuyer, phone: '+40700000000' } }, 'sandbox-start'), issued);
     assert.equal(sends, 1);
   });
 

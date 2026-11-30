@@ -23,7 +23,7 @@ export function netopiaCallback({ browserOrigin, verifyIpn, observe }: {
     const method = event.requestContext.http.method;
     const orderId = returnPath.exec(event.rawPath)?.[1];
     if (method === 'GET' && event.routeKey === 'GET /return/{orderId}' && orderId) {
-      const url = new URL('/payment-verification/', browserOrigin);
+      const url = new URL('/payment-confirmed/', browserOrigin);
       url.searchParams.set('id', orderId);
       url.searchParams.set('pspReturn', '1');
       return { statusCode: 303, headers: { ...headers, Location: url.href }, body: '' };

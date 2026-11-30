@@ -28,6 +28,8 @@ const ticketQuantity = (quantity) => `${quantity} ${quantity === 1 ? "bilet" : "
 const resourceId = /^[A-Za-z0-9_-]{1,128}$/u;
 const expiredMessage = "Rezervarea a expirat. Alege din nou biletele.";
 const paymentStatusHref = (id) => resourceLink("/payment-verification/", { id });
+const receiptHref = (id) => resourceLink("/payment-confirmed/", { id });
+const confirmingPayment = "Se confirmă plata…";
 const isOrderPreview = (resource) => resource?.checkoutMode === "ORDER_PREVIEW";
 const isSandboxCheckout = (resource) => resource?.checkoutMode === "NETOPIA_SANDBOX";
 const resumesAttachedOrder = (resource) => isOrderPreview(resource) || isSandboxCheckout(resource);
@@ -176,7 +178,8 @@ function trackExpiry(board) {
 
 function resumeAttachedOrder(reservation) {
   if (!resumesAttachedOrder(reservation) || !resourceId.test(reservation.orderId ?? "")) return false;
-  window.location.replace(paymentStatusHref(reservation.orderId));
+  const destination = isSandboxCheckout(reservation) ? receiptHref : paymentStatusHref;
+  window.location.replace(destination(reservation.orderId));
   return true;
 }
 
@@ -271,7 +274,8 @@ function payOrder(order) {
       return;
     }
   }
-  window.location.assign(paymentStatusHref(order.orderId));
+  const destination = isSandboxCheckout(order) ? receiptHref : paymentStatusHref;
+  window.location.assign(destination(order.orderId));
 }
 
 async function submitCheckout(board) {
@@ -283,6 +287,7 @@ async function submitCheckout(board) {
     firstName: value(board, "fn"),
     lastName: value(board, "ln"),
     email: value(board, "em"),
+    ...(isSandboxCheckout(reservation) ? { phone: value(board, "ph") } : {}),
   };
   if (!buyer.firstName || !buyer.lastName || !buyer.email) return;
   const payload = { reservationId: reservation.reservationId, reservationVersion: reservation.version, buyer };
@@ -315,26 +320,31 @@ async function submitCheckout(board) {
 }
 
 async function pollOrder(board, id) {
+  const receiptPage = board.props.route === "payment-confirmed";
   try {
     const order = await commerceApi.order(id, board.abort.signal);
-    if (board.props.route === "payment-confirmed" && !["TICKETS_ISSUING", "TICKETS_READY"].includes(order.status)) {
+    const sandbox = isSandboxCheckout(order);
+    const confirmed = ["TICKETS_ISSUING", "TICKETS_READY"].includes(order.status);
+    if (receiptPage && !sandbox && !confirmed) {
       window.location.replace(paymentStatusHref(id));
       return;
     }
     board.updateResources({ order, block: false, error: undefined });
     if (isOrderPreview(order)) return;
-    const sandbox = isSandboxCheckout(order);
     const failed = sandbox ? Boolean(sandboxTerminal[order.status]) : order.status === "PAYMENT_FAILED";
-    const st = failed ? "fail" : ["TICKETS_ISSUING", "TICKETS_READY"].includes(order.status) ? "success" : "pending";
+    const st = failed ? "fail" : confirmed ? "success" : "pending";
     if (board.state.st && board.state.st !== st) {
       if (st === "pending") board.setState({ st });
       else board.resolve(st);
     }
     const returnedFromSandbox = sandbox && order.nextAction === "REDIRECT" && board.resources.pspReturn;
-    if (order.nextAction === "WAIT" || returnedFromSandbox) schedule(board, () => pollOrder(board, id), order.nextPollMs);
+    if (order.nextAction === "WAIT" || returnedFromSandbox) {
+      schedule(board, () => pollOrder(board, id), sandbox && receiptPage ? 1500 : order.nextPollMs);
+    }
   } catch (error) {
+    if (board.abort.signal.aborted) return;
     const transient = !(error instanceof ApiError) || error.retryable || error.status === 429;
-    report(board, error, !board.resources.order);
+    if (!transient || !receiptPage) report(board, error, !board.resources.order || receiptPage);
     if (transient) schedule(board, () => pollOrder(board, id), 4000);
   }
 }
@@ -380,11 +390,21 @@ export function checkoutStatus(board) {
     if (route === "checkout" && !reservation) return { block: true, message: "Încărcăm rezervarea…", ...back };
   }
   if (route.startsWith("payment-")) {
-    if (error && block && (isSandboxCheckout(order) || board.resources.pspReturn)) {
+    const sandbox = isSandboxCheckout(order);
+    if (error && block && (sandbox || board.resources.pspReturn)) {
       return { block: true, error, message: error, href: "/evenimente/", action: "Înapoi la evenimente" };
     }
     if ((error && block) || (order && !resumesAttachedOrder(order) && orderTerminal[order.status] && order.status !== "REFUND_PENDING")) {
       return { block: true, error, message: error ?? orderTerminal[order.status], href: "/find-order/", action: "Găsește comanda" };
+    }
+    if (route === "payment-confirmed" && (!order || sandbox && !["TICKETS_ISSUING", "TICKETS_READY"].includes(order.status))) {
+      const terminal = sandboxTerminal[order?.status];
+      if (terminal) return { block: true, heading: terminal[0], message: terminal[1],
+        href: eventHref(order.eventId), action: "Înapoi la eveniment" };
+      if (order?.nextAction === "REDIRECT" && !board.resources.pspReturn) {
+        return { block: true, message: "Plata este disponibilă.", href: paymentStatusHref(order.orderId), action: "Continuă plata" };
+      }
+      return { block: true, message: confirmingPayment };
     }
     if (!order) return { block: true, message: "Încărcăm comanda…" };
   }
@@ -528,6 +548,11 @@ export function checkoutElement(board, tag, props, _scope, children) {
       props.defaultValue = "";
       props.required = true;
     }
+    if (sandbox && tag === "label" && props.htmlFor === "ph") return { props, children: ["Telefon"] };
+    if (sandbox && tag === "input" && props.id === "ph") {
+      props.required = true;
+      props.maxLength = 32;
+    }
     if (tag === "input" && props.type === "checkbox") {
       props.defaultChecked = false;
       props.required = true;
@@ -568,6 +593,7 @@ export function checkoutElement(board, tag, props, _scope, children) {
   if (route.startsWith("payment-") && order) {
     const preview = isOrderPreview(order);
     const sandbox = isSandboxCheckout(order);
+    if (sandbox && route === "payment-confirmed" && tag === "main") props["data-eps-sandbox-receipt"] = "";
     if (["demoOk", "demoNo", "replay"].includes(click)) return null;
     if (click === "retry" && (preview || order.nextAction !== "RETRY_PAYMENT")) return null;
     if (preview) {
@@ -591,7 +617,7 @@ export function checkoutElement(board, tag, props, _scope, children) {
         return { props: { ...props, href: orderHref(order.orderId) }, children: ["Vezi biletele", icon] };
       }
     }
-    if (props.href === "/payment-confirmed/") props.href = resourceLink("/payment-confirmed/", { id: order.orderId });
+    if (props.href === "/payment-confirmed/") props.href = receiptHref(order.orderId);
     if (props.href === "/order/") props.href = orderHref(order.orderId);
     if (props.href === "/checkout/") {
       const href = eventHref(order.eventId ?? "tideline");

@@ -3,7 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { ticketProgress, ticketView, type Ticket } from '../../fulfillment/domain/ticket.ts';
 import type { OfferStockKey, ReservationStock } from './persistent-reservations.ts';
 import { totalMinor, type Buyer, type Reservation, type Selection } from '../domain/models.ts';
-import { TicketingError, conflict, invalid, normalizedEmail, normalizedName, notFound, type Actor } from '../domain/ticketing.ts';
+import { TicketingError, conflict, invalid, normalizedEmail, normalizedName, normalizedPhone, notFound, type Actor } from '../domain/ticketing.ts';
 
 export type StartOrderInput = Readonly<{ reservationId: string; reservationVersion: number; buyer: Buyer }>;
 export type OrderRequestKey = Readonly<{ sessionId: string; idempotencyKey: string }>;
@@ -126,12 +126,14 @@ export function createPersistentOrders(store: PersistentOrderStore, {
       || !Number.isSafeInteger(input.reservationVersion) || input.reservationVersion <= 0) {
       throw invalid('Rezervarea sau cheia de idempotență este invalidă.');
     }
+    const phone = sandbox && input.buyer?.phone !== undefined ? normalizedPhone(input.buyer.phone) : undefined;
     const buyer: Buyer = {
       email: normalizedEmail(input.buyer?.email), firstName: normalizedName(input.buyer?.firstName), lastName: normalizedName(input.buyer?.lastName),
+      ...(phone ? { phone } : {}),
     };
     const key = { sessionId, idempotencyKey };
     const fingerprint = createHash('sha256').update(JSON.stringify([
-      input.reservationId, input.reservationVersion, buyer.email, buyer.firstName, buyer.lastName,
+      input.reservationId, input.reservationVersion, buyer.email, buyer.firstName, buyer.lastName, ...(phone ? [phone] : []),
     ])).digest('hex');
 
     async function replay() {
@@ -155,7 +157,8 @@ export function createPersistentOrders(store: PersistentOrderStore, {
           }
           if ((existing.paymentMode === 'NETOPIA_SANDBOX') !== sandbox) throw conflict('ORDER_EXISTS', 'Există deja o comandă pentru această rezervare.');
           if (input.reservationVersion !== existing.reservationVersion) throw changed();
-          if (buyer.email !== existing.buyer.email || buyer.firstName !== existing.buyer.firstName || buyer.lastName !== existing.buyer.lastName) {
+          if (buyer.email !== existing.buyer.email || buyer.firstName !== existing.buyer.firstName ||
+              buyer.lastName !== existing.buyer.lastName || buyer.phone !== existing.buyer.phone) {
             throw conflict('ORDER_EXISTS', 'Există deja o comandă pentru această rezervare.');
           }
           if (await store.saveReceipt(key, { fingerprint, orderId: existing.id }, existing.expiresAt)) return orderView(existing, clock());
@@ -163,6 +166,7 @@ export function createPersistentOrders(store: PersistentOrderStore, {
           const now = clock();
           if (reservation.state !== 'ACTIVE' || reservation.expiresAt <= now || reservation.cutoffAt <= now) throw expired();
           if (reservation.version !== input.reservationVersion) throw changed();
+          if (sandbox && !phone) throw invalid('Numărul de telefon este obligatoriu pentru plată.');
           const amountMinor = totalMinor(reservation);
           if (!Number.isSafeInteger(amountMinor) || amountMinor < (sandbox ? 1 : 0) || amountMinor > 10_000_000) {
             throw invalid('Suma comenzii nu este validă pentru plată.');

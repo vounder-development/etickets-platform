@@ -167,7 +167,7 @@ case "$command" in
       return_result=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code} %{redirect_url}' \
         "$callback_origin/return/eps-deploy-smoke")
       callback_commerce_status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$callback_origin/v1/orders")
-      expected_location="$site_url/payment-verification/?id=eps-deploy-smoke&pspReturn=1"
+      expected_location="$site_url/payment-confirmed/?id=eps-deploy-smoke&pspReturn=1"
       if [ "$ipn_status" != 401 ] || [ "$return_result" != "303 $expected_location" ] || [ "$callback_commerce_status" != 404 ]; then
         printf 'Unexpected response from the public NETOPIA Sandbox callbacks.\n' >&2
         exit 1

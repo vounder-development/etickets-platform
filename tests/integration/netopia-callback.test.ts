@@ -42,5 +42,5 @@ test('NETOPIA browser return can only navigate to the matching order page on the
   const response = await callback({ version: '2.0', routeKey: 'GET /return/{orderId}', rawPath: '/return/test-order',
     requestContext: { http: { method: 'GET' } } });
   assert.equal(response.statusCode, 303);
-  assert.equal(new Headers(response.headers).get('Location'), 'http://localhost:3001/payment-verification/?id=test-order&pspReturn=1');
+  assert.equal(new Headers(response.headers).get('Location'), 'http://localhost:3001/payment-confirmed/?id=test-order&pspReturn=1');
 });

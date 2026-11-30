@@ -81,3 +81,11 @@ export function normalizedName(value: string): string {
   if (name.length === 0 || name.length > 100) throw invalid('Completează numele și prenumele.');
   return name;
 }
+
+export function normalizedPhone(value: string): string {
+  const phone = value.replace(/[\s().-]/gu, '')
+    .replace(/^00/u, '+')
+    .replace(/^0([1-9]\d{8})$/u, '+40$1');
+  if (value.length > 32 || !/^\+[1-9]\d{7,14}$/u.test(phone)) throw invalid('Introdu un număr de telefon valid.');
+  return phone;
+}

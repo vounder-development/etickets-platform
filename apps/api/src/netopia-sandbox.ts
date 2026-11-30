@@ -164,7 +164,8 @@ export function createNetopiaSandbox({ apiKey, posSignature, notifyUrl, publicKe
       }
       const redirect = urlWithPolicy(redirectUrl,
         url => url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === 'localhost'), invalidStart);
-      const address = { email: buyer.email, firstName: buyer.firstName, lastName: buyer.lastName, country: 642 };
+      const address = { email: buyer.email, firstName: buyer.firstName, lastName: buyer.lastName, country: 642,
+        ...(buyer.phone ? { phone: buyer.phone } : {}) };
       const result = await post('/payment/card/start', {
         config: { notifyUrl: notify, redirectUrl: redirect, cancelUrl: redirect, language: 'ro' },
         order: { orderID, posSignature, dateTime: new Date(clock()).toISOString(), description, amount, currency,

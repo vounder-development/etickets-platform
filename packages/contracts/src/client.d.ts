@@ -1219,6 +1219,7 @@ export interface operations {
                         email: string;
                         firstName: string;
                         lastName: string;
+                        phone?: string;
                     };
                 };
             };

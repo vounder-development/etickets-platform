@@ -57,6 +57,7 @@ export interface SandboxPaymentStore {
 
 const idPattern = /^[A-Za-z0-9_-]{1,128}$/u;
 const pollInterval = 15_000;
+const authorizedPollInterval = 3_000;
 const maxWrites = 5;
 const observedTerminal = new Set(['DECLINED', 'CAPTURED', 'REFUNDED']);
 
@@ -152,7 +153,10 @@ export function createSandboxPayments({ orders, store, gateway, clock, id, redir
 
       const now = clock();
       if (settlement && current.reservationCutoff <= now) continue;
-      const updated: SandboxPayment = { ...current, providerId, state, nextStatusAt: now + pollInterval,
+      const nextStatusAt = state === 'AUTHORIZED'
+        ? (current.state === 'AUTHORIZED' ? current.nextStatusAt : now + authorizedPollInterval)
+        : now + pollInterval;
+      const updated: SandboxPayment = { ...current, providerId, state, nextStatusAt,
         ...(settlement ? { ticketIds: settlement.tickets.map(ticket => ticket.id) } : {}) };
       if (await store.recordObservation({ current, updated, observation, now, settlement, refundReason })) return;
     }
@@ -164,7 +168,7 @@ export function createSandboxPayments({ orders, store, gateway, clock, id, redir
     let payment = await store.readPayment(order.attemptId);
     const now = clock();
     if (gateway.status && payment?.providerId && !observedTerminal.has(payment.state) && payment.nextStatusAt <= now) {
-      const leased = { ...payment, nextStatusAt: now + pollInterval };
+      const leased = { ...payment, nextStatusAt: now + (payment.state === 'AUTHORIZED' ? authorizedPollInterval : pollInterval) };
       if (await store.updatePayment(payment, leased)) {
         let observation: SandboxObservation | undefined;
         try { observation = await gateway.status({ externalOrderId: order.attemptId, providerId: payment.providerId }); }

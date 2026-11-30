@@ -3,7 +3,7 @@ import type { TicketPolicy } from './ticketing.ts';
 export type Selection = Readonly<{ offerId: string; offerVersion: number; quantity: number }>;
 export type ReserveInput = Selection & Readonly<{ eventId: string }>;
 export type ReplaceInput = Selection & Readonly<{ version: number }>;
-export type Buyer = Readonly<{ email: string; firstName: string; lastName: string }>;
+export type Buyer = Readonly<{ email: string; firstName: string; lastName: string; phone?: string }>;
 
 export type Reservation = Readonly<{
   id: string;

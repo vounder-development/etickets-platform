@@ -53,6 +53,18 @@ body {
   cursor: pointer;
 }
 
+[data-eps-sandbox-receipt] :is(.paper, .printer, .stamp, .apw, .apw .rg, .apw .mk) {
+  animation: none;
+}
+
+[data-eps-sandbox-receipt] .apw > .sp {
+  display: none;
+}
+
+[data-eps-sandbox-receipt] .apw :is(.rg, .mk) {
+  stroke-dashoffset: 0;
+}
+
 .eps-feedback {
   position: fixed;
   right: 16px;

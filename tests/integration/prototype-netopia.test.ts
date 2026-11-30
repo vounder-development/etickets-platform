@@ -36,7 +36,7 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   let owner: string | undefined;
   let payment: typeof ready | typeof authorized | typeof captured;
   let hold = { ...reservation, version: 1, quantity: 1, totalMinor: 15900 };
-  const buyer = { email: 'buyer@example.invalid', firstName: 'Ana', lastName: 'Verificare' };
+  const buyer = { email: 'buyer@example.invalid', firstName: 'Ana', lastName: 'Verificare', phone: '+40700000000' };
   const input = { buyer, reservationId: hold.reservationId, reservationVersion: 2 };
   const checkOwner = (actual: string, id?: string, expected?: string) => {
     if (owner !== actual || id !== expected) throw notFound();
@@ -154,7 +154,7 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
     requestContext: { http: { method: 'GET' } } });
   assert.ok('statusCode' in returned);
   assert.equal(returned.statusCode, 303);
-  assert.equal(new Headers(returned.headers).get('Location'), origin + '/payment-verification/?id=' + order.orderId + '&pspReturn=1');
+  assert.equal(new Headers(returned.headers).get('Location'), origin + '/payment-confirmed/?id=' + order.orderId + '&pspReturn=1');
   const callbackStatus = async (status: 'AUTHORIZED' | 'CAPTURED') => {
     const response = await handler({ ...ipn, body: JSON.stringify({ status }) });
     assert.ok('statusCode' in response);
