@@ -28,6 +28,9 @@ export const gateApi = {
     return mutate<ApiResult<"scan">>(`/admin/events/${encodeURIComponent(eventId)}/scans`, payload,
       { signal, key: payload.scanId });
   },
+  reportWait(eventId: string, payload: ApiBody<"reportGateWait">) {
+    return mutate<ApiResult<"reportGateWait">>(`/admin/events/${encodeURIComponent(eventId)}/gate-wait`, payload, { method: "PATCH" });
+  },
 };
 
 export const commerceApi = {

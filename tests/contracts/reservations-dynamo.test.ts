@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { createDynamoCatalog } from '../../packages/adapters/dynamo/src/catalog.ts';
 import { createDynamoAdmissionStore } from '../../packages/adapters/dynamo/src/admission.ts';
 import { createDynamoGateStore } from '../../packages/adapters/dynamo/src/gate.ts';
+import { createDynamoSquadStore } from '../../packages/adapters/dynamo/src/squads.ts';
 import { createDynamoHoldExpiryStore } from '../../packages/adapters/dynamo/src/hold-expiry.ts';
 import { createDynamoGuestSessions } from '../../packages/adapters/dynamo/src/guest-sessions.ts';
 import { inventoryKey } from '../../packages/adapters/dynamo/src/inventory.ts';
@@ -14,6 +15,7 @@ import { createDynamoSandboxPaymentStore } from '../../packages/adapters/dynamo/
 import { createDynamoPurchaseAccess } from '../../packages/adapters/dynamo/src/purchase-access.ts';
 import { createDynamoTicketMutationStore } from '../../packages/adapters/dynamo/src/tickets.ts';
 import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
+import { publicEvent } from '../../packages/core/src/catalog/application/catalog.ts';
 import type { EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
 import { createHoldExpiry, createPersistentReservations } from '../../packages/core/src/commerce/application/persistent-reservations.ts';
 import { createPersistentOrders } from '../../packages/core/src/commerce/application/persistent-orders.ts';
@@ -22,6 +24,7 @@ import { createSandboxPayments, type SandboxGateway } from '../../packages/core/
 import { createPersistentAdmission } from '../../packages/core/src/admission/application/persistent-admission.ts';
 import { createPersistentTicketActions } from '../../packages/core/src/fulfillment/application/persistent-tickets.ts';
 import { createGateScanner } from '../../packages/core/src/fulfillment/application/gate.ts';
+import { createSquads } from '../../packages/core/src/squads/application/squad.ts';
 import { createAccessMailWorker } from '../../apps/api/src/access-mail-lambda.ts';
 
 const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
@@ -1009,6 +1012,77 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal((await service.getOrder(other, last.orderId)).nextAction, 'NONE');
     await assert.rejects(service.retryPayment(other, last.orderId, last.attemptId, 'after-cutoff'), { code: 'RESERVATION_EXPIRED' });
     assert.equal(sends.length, 3);
+  });
+
+  await t.test('Squad scopes membership, optimizes compatible voted sets and splits exact cents', async () => {
+    const owner = { customerId: 'squad-owner', verifiedEmail: 'owner@example.test' };
+    const guest = { customerId: 'squad-member', verifiedEmail: 'guest@example.test' };
+    const stranger = { customerId: 'squad-stranger', verifiedEmail: 'stranger@example.test' };
+    const eventId = 'squad-festival';
+    const lineup = [
+      { artist: 'Act Alpha', stage: 'Nord', startsAt: '2027-07-09T15:00:00Z' },
+      { artist: 'Act Beta', stage: 'Sud', startsAt: '2027-07-09T15:45:00Z' },
+      { artist: 'Act Gamma', stage: 'Nord', startsAt: '2027-07-09T15:55:00Z' },
+      { artist: 'Act Delta', stage: 'Sud', startsAt: '2027-07-09T16:50:00Z' },
+    ];
+    const officialEvent = publicEvent({ ...fixture(eventId, [2, 0]), lineup: lineup.map(item => item.artist), schedule: lineup }, () => 1, now);
+    let event = officialEvent;
+    const store = createDynamoSquadStore({ commerceTableName, client });
+    const service = createSquads(store, async id => id === eventId ? event : undefined, clock);
+    const ownerInput = { name: 'Festival Squad', firstName: 'Ana', lastName: 'Pop' };
+    const [group, replay] = await Promise.all(['create-squad', 'create-squad'].map(key => service.create(owner, ownerInput, key)));
+    assert.deepEqual(group, replay);
+    const { id } = group;
+    await assert.rejects(service.create(owner, { ...ownerInput, name: 'Alt grup' }, 'create-squad'), { code: 'IDEMPOTENCY_CONFLICT' });
+    assert.deepEqual((await service.list(owner)).map(item => item.id), [id]);
+    await assert.rejects(service.detail(stranger, id), { code: 'NOT_FOUND' });
+    const old = await service.invite(owner, id, 'old-squad-link');
+    const fresh = await service.invite(owner, id, 'new-squad-link');
+    assert.deepEqual(await service.invite(owner, id, 'new-squad-link'), fresh);
+    await assert.rejects(service.join(stranger, { token: old.token, firstName: 'Nina', lastName: 'Pop' }), { code: 'NOT_FOUND' });
+    const input = { token: fresh.token, firstName: 'Paul', lastName: 'Test' };
+    assert.deepEqual(await Promise.all([service.join(guest, input), service.join(guest, input)]), [group, group]);
+    assert.deepEqual((await service.list(guest)).map(item => item.id), [id]);
+    await assert.rejects(service.chooseEvent(guest, id, eventId), { code: 'FORBIDDEN' });
+    await service.chooseEvent(owner, id, eventId);
+    const initial = await service.detail(guest, id);
+    assert.equal(initial.members.length, 2);
+    assert.equal(initial.event?.eventId, eventId);
+    assert.ok(!JSON.stringify(initial).includes('guest@example.test'));
+    const pick = (name: string) => initial.artists.find(artist => artist.name === name)!.id;
+    await Promise.all([
+      service.vote(owner, id, [pick('Act Alpha'), pick('Act Gamma'), pick('Act Delta')]),
+      service.vote(guest, id, [pick('Act Alpha'), pick('Act Beta'), pick('Act Gamma')]),
+    ]);
+    assert.deepEqual((await service.detail(owner, id)).timeline.map(set => set.artist), ['Act Alpha', 'Act Gamma', 'Act Delta']);
+    await assert.rejects(service.vote(guest, id, ['fake-artist']), { code: 'INVALID_INPUT' });
+    const privateSet = { stage: 'Scenă provizorie', startsAt: lineup[0].startsAt };
+    await assert.rejects(service.setTime(owner, id, pick('Act Alpha'), privateSet), { code: 'SCHEDULE_PUBLISHED' });
+    event = { ...officialEvent, schedule: [] };
+    await assert.rejects(service.setTime(guest, id, pick('Act Alpha'), privateSet), { code: 'FORBIDDEN' });
+    await service.setTime(owner, id, pick('Act Alpha'), privateSet);
+    assert.equal((await service.detail(guest, id)).timeline[0].stage, privateSet.stage);
+    event = officialEvent;
+    assert.equal((await service.detail(guest, id)).scheduleSource, 'OFFICIAL');
+    const meeting = { place: 'Intrarea Nord', at: new Date(now + 600_000).toISOString(), latitude: 44.12, longitude: 28.63 };
+    await service.meet(guest, id, meeting);
+    const expense = { description: 'Apă', amountMinor: 101, participants: [owner.customerId, guest.customerId] };
+    await service.expense(owner, id, expense, 'squad-expense');
+    await service.expense(owner, id, expense, 'squad-expense');
+    await assert.rejects(service.expense(owner, id, { ...expense, amountMinor: 102 }, 'squad-expense'), { code: 'IDEMPOTENCY_CONFLICT' });
+    const operator = 'squad-gate-operator';
+    assert.equal(await store.reportGate(eventId, operator, eventId, { gate: 'Nord', minutes: 1, reportedAt: now }), false);
+    await client.send(new PutCommand({ TableName: commerceTableName,
+      Item: { pk: 'GATE_OPERATOR#' + operator, sk: 'EVENT#' + eventId, kind: 'GATE_OPERATOR' } }));
+    await store.reportGate(eventId, operator, eventId, { gate: 'Nord', minutes: 4, reportedAt: now });
+    await store.reportGate(eventId, operator, eventId, { gate: 'Est', minutes: 12, reportedAt: now });
+    await store.reportGate(eventId, operator, eventId, { gate: 'Vest', minutes: 1, reportedAt: now - 600_001 });
+    const detail = await service.detail(guest, id);
+    assert.deepEqual(detail.meeting, meeting);
+    assert.equal(detail.expenses.length, 1);
+    assert.equal(detail.expenses[0].shares.reduce((sum, item) => sum + item.amountMinor, 0), 101);
+    assert.equal(detail.members.reduce((sum, item) => sum + item.netMinor, 0), 0);
+    assert.deepEqual(detail.gateWaits.map(wait => wait.gate), ['Nord', 'Est']);
   });
 
   await t.test('ambiguous start is never resent and a verified late capture records one refund intent', async () => {

@@ -1,0 +1,111 @@
+.eps-squad {
+  box-sizing: border-box;
+  width: min(100% - 32px, 840px);
+  margin: clamp(24px, 5vw, 60px) auto 64px;
+  color: #dfe5eb;
+  font: 16px/1.5 Geist, system-ui, sans-serif;
+  display: grid;
+  gap: 18px;
+}
+.eps-squad :is(h1, h2, h3, p, ul, ol) { margin: 0; }
+.eps-squad h1 { font-size: clamp(34px, 8vw, 64px); letter-spacing: -.05em; line-height: 1.08; overflow-wrap: anywhere; }
+.eps-squad h2 { font-size: clamp(21px, 4vw, 28px); letter-spacing: -.02em; line-height: 1.2; }
+.eps-squad h3 { font-size: 15px; color: #c5ccd5; }
+.eps-squad :is(a, button, input, select):focus-visible { outline: 2px solid #ff6577; outline-offset: 3px; }
+.eps-squad a { color: inherit; }
+.eps-squad-heading p { color: #c5ccd5; margin-top: 5px; }
+.eps-squad-back { display: inline-block; margin-bottom: 8px; min-height: 32px; text-underline-offset: 3px; }
+.eps-squad-panel {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+  border-radius: 22px;
+  border: 1px solid #373b46;
+  background: #1a1c23;
+  padding: clamp(14px, 4vw, 24px);
+}
+.eps-squad-panel form { min-width: 0; display: grid; gap: 13px; }
+.eps-squad-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; align-items: end; }
+.eps-squad label { display: grid; gap: 5px; min-width: 0; font-size: 14px; font-weight: 650; }
+.eps-squad :is(input:not([type="checkbox"]), select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 8px 12px;
+  color: inherit;
+  background: #111217;
+  border: 1px solid #414653;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 16px;
+  color-scheme: dark;
+}
+.eps-squad :is(.eps-squad-button, .eps-squad-link, .eps-squad-pill) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 7px 14px;
+  border: 1px solid #4b505d;
+  border-radius: 999px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  text-decoration: none;
+  font: 700 14px/1.25 Geist, system-ui, sans-serif;
+}
+.eps-squad .eps-squad-button { justify-self: start; border-color: #dfe5eb; background: #dfe5eb; color: #111217; }
+.eps-squad button:disabled { opacity: .48; cursor: default; }
+.eps-squad-pill[aria-pressed="true"] { border-color: #ff6577; color: #ffced5; background: #36222b; }
+.eps-squad-pill span { min-width: 1ch; font-variant-numeric: tabular-nums; color: #c5ccd5; }
+.eps-squad-tabs, .eps-squad-pills, .eps-squad-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.eps-squad-tabs { padding-bottom: 12px; border-bottom: 1px solid #373b46; }
+.eps-squad :is(.eps-squad-options, .eps-squad-timeline, .eps-squad-list) { list-style: none; padding: 0; display: grid; gap: 8px; }
+.eps-squad-options { max-height: 340px; overflow: auto; }
+.eps-squad-choice {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid #373b46;
+  border-radius: 12px;
+  background: #111217;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.eps-squad :is(.eps-squad-choice, .eps-squad-set, .eps-squad-list) span, .eps-squad-muted {
+  display: block;
+  color: #b9c1cb;
+  font-size: 14px;
+}
+.eps-squad-list li, .eps-squad-set {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid #363a46;
+  background: #15161c;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.eps-squad-list li form { width: 100%; }
+.eps-squad-set { justify-content: start; }
+.eps-squad-set time { color: #ff9aab; min-width: 55px; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 800; }
+.eps-squad-timeline h3 { margin: 6px 0; text-transform: capitalize; }
+.eps-squad-meeting { display: grid; gap: 8px; }
+.eps-squad fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 10px; border: 1px solid #373b46; border-radius: 12px; }
+.eps-squad .eps-squad-check { display: flex; align-items: center; min-height: 32px; gap: 8px; }
+.eps-squad-check input { accent-color: #ff6577; width: 1.1em; height: 1.1em; }
+.eps-squad-feedback { border: 1px solid #9a5260; background: #39212a; border-radius: 12px; padding: 11px 14px; }
+.eps-squad-split { flex-basis: 100%; color: #b9c1cb; font-size: 14px; }
+.eps-squad-split summary { cursor: pointer; min-height: 32px; }
+.eps-squad-split dl { display: grid; gap: 6px; margin: 0 0 4px; }
+.eps-squad-split dl div { display: flex; justify-content: space-between; gap: 10px; }
+.eps-squad-split dd { margin: 0; white-space: nowrap; }

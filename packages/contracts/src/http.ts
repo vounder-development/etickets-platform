@@ -121,6 +121,26 @@ interface Route {
   session?: boolean;
 }
 
+const squadPerson = z.strictObject({ firstName: profileName, lastName: profileName });
+const squadHeader = z.object({ id, name: profileName, eventId: id.optional(), memberCount: z.number().int() });
+const squadToken = z.string().regex(/^[a-f0-9]{32}\.[A-Za-z0-9_-]{43}$/u);
+const squadMeeting = z.strictObject({ place: text, at: instant,
+  latitude: z.number().min(-90).max(90).optional(), longitude: z.number().min(-180).max(180).optional(),
+}).refine(value => (value.latitude === undefined) === (value.longitude === undefined));
+const squadDetail = squadHeader.extend({
+  ownerId: id, viewerId: id, event: event.pick({ eventId: true, slug: true, name: true, venue: true, timeZone: true }).optional(),
+  members: z.array(squadPerson.extend({ id, netMinor: z.number().int() })),
+  artists: z.array(z.object({ id, name: text, votes: z.number().int() })),
+  myPicks: z.array(id),
+  timeline: z.array(z.object({ id, artist: text, stage: text, startsAt: instant, endsAt: instant, votes: z.number().int() })),
+  estimatedSetMinutes: z.number().int(), stageTransferMinutes: z.number().int(),
+  scheduleSource: z.enum(['OFFICIAL', 'SQUAD', 'PENDING']),
+  customSchedule: z.array(z.object({ artistId: id, stage: text, startsAt: instant })),
+  meeting: squadMeeting.optional(),
+  expenses: z.array(z.object({ id, memberId: id, description: text, amountMinor: money,
+    shares: z.array(z.object({ memberId: id, amountMinor: money })) })),
+  gateWaits: z.array(z.object({ gate: text, minutes: z.number().int(), reportedAt: z.number().int() })),
+});
 export const routes = {
   events: { method: 'GET', path: '/events', query: eventQuery, response: eventList },
   event: { method: 'GET', path: '/events/{eventId}', response: publicEventDetail },
@@ -144,6 +164,7 @@ export const routes = {
     response: ok.extend({ redirectUrl: z.url({ protocol: /^https$/ }).max(2048).optional() }) },
   me: { method: 'GET', path: '/me', session: true, response: z.object({
     customerId: id.optional(), email: z.string().optional(), orderRecoveryAvailable: z.literal(true).optional(), profile: profile.optional(),
+    demoWristband: z.object({ reference: id, balanceMinor: z.number().int().nonnegative() }).optional(),
   }) },
   saveProfile: { method: 'POST', path: '/me/profile', action: true,
     body: z.strictObject({ firstName: profileName.nullable(), lastName: profileName.nullable(), phone: profilePhone.nullable() }),
@@ -187,6 +208,27 @@ export const routes = {
     body: z.strictObject({ reason: text }), response: publicEvent },
   sale: { method: 'PATCH', path: '/admin/sales/{eventId}', action: true,
     body: z.strictObject({ state: z.enum(['OPEN', 'PAUSED']), reason: text }), response: publicEvent },
+  squads: { method: 'GET', path: '/squads', session: true, response: z.array(squadHeader) },
+  createSquad: { method: 'POST', path: '/squads', action: true, status: 201,
+    body: squadPerson.extend({ name: profileName }), response: z.object({ id }) },
+  joinSquad: { method: 'POST', path: '/squads/join', action: true,
+    body: squadPerson.extend({ token: squadToken }), response: z.object({ id }) },
+  squad: { method: 'GET', path: '/squads/{squadId}', session: true, response: squadDetail },
+  inviteSquad: { method: 'POST', path: '/squads/{squadId}/invitations', action: true, body: empty,
+    response: z.object({ token: squadToken, expiresAt: instant }) },
+  squadEvent: { method: 'PATCH', path: '/squads/{squadId}/event', action: true,
+    body: z.strictObject({ eventId: id }), response: ok },
+  squadVotes: { method: 'PATCH', path: '/squads/{squadId}/votes', action: true,
+    body: z.strictObject({ picks: z.array(id).max(60) }), response: ok },
+  squadSchedule: { method: 'PATCH', path: '/squads/{squadId}/schedule', action: true,
+    body: z.strictObject({ artistId: id, slot: z.strictObject({ stage: text, startsAt: instant }).optional() }), response: ok },
+  squadMeeting: { method: 'PATCH', path: '/squads/{squadId}/meeting', action: true, body: squadMeeting, response: ok },
+  squadExpense: { method: 'POST', path: '/squads/{squadId}/expenses', action: true,
+    body: z.strictObject({ description: text, amountMinor: money.min(1), participants: z.array(id).min(1).max(24) }), response: ok },
+  squadTicket: { method: 'POST', path: '/squads/{squadId}/tickets/{ticketId}/invitations', action: true, status: 201,
+    body: z.strictObject({ memberId: id, version }), response: z.object({ invitationId: id }) },
+  reportGateWait: { method: 'PATCH', path: '/admin/events/{eventId}/gate-wait', action: true,
+    body: z.strictObject({ gate: z.string().trim().min(1).max(60), minutes: z.number().int().min(0).max(180) }), response: ok },
   gateEvents: { method: 'GET', path: '/admin/gate/events', session: true,
     response: z.array(event.pick({ eventId: true, name: true, venue: true, startAt: true, timeZone: true, datePrecision: true })) },
   scan: { method: 'POST', path: '/admin/events/{eventId}/scans', action: true,

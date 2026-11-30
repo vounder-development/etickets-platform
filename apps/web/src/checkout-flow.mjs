@@ -423,6 +423,10 @@ export function mountCheckout(board, query) {
     case "payment-verification":
     case "payment-confirmed": {
       const id = query.get("id");
+      try {
+        const squad = JSON.parse(sessionStorage.getItem("epsSquadCheckout") ?? "null");
+        if (resourceId.test(squad?.squadId ?? "") && resourceId.test(squad?.eventId ?? "")) board.updateResources({ squadCheckout: squad });
+      } catch { /* The browser may restrict storage. */ }
       if (query.get("pspReturn") === "1") board.updateResources({ pspReturn: true });
       if (id) void pollOrder(board, id);
       else board.updateResources({ block: true, error: "Deschide comanda din cont sau din e-mailul EPS." });
@@ -679,6 +683,15 @@ export function checkoutElement(board, tag, props, _scope, children) {
       if (text === "verifică și plătește.") return { props, children: ["sumar comandă."] };
       if (text === "· plata comenzii TDL-3814") return { props, children: [` · comanda de test ${order.orderReference}`] };
       if (props.href === "/checkout/") return { props: { ...props, href: eventHref(order.eventId) }, children: ["Înapoi la eveniment"] };
+    }
+    if (route === "payment-confirmed" && props.href === "/order/" && text === "Asignează biletele") {
+      const squad = board.resources.squadCheckout;
+      if (order.status === "TICKETS_READY" && squad?.eventId === order.eventId) {
+        return { tag: "div", props: { style: { display: "grid", gap: 10 } }, children: [
+          h("a", { ...props, key: "tickets", href: orderHref(order.orderId) }, "Vezi biletele"),
+          h("a", { ...props, key: "squad", href: resourceLink("/squad/", { id: squad.squadId, tab: "tickets" }) }, "Distribuie în Squad"),
+        ] };
+      }
     }
     if (sandbox) {
       if (text === "NETOPIA Payments") return { props, children: ["NETOPIA Sandbox"] };

@@ -5,7 +5,7 @@ import type { StaffMembership } from '../../core/src/organizers/domain/staff.ts'
 
 const sessionLifetime = 8 * 60 * 60 * 1000;
 const signInLifetime = 10 * 60 * 1000;
-const continuationPaths = new Set(['/', '/cont/', '/checkout/', '/order/', '/ticket/', '/order-access/', '/ticket-invitation/', '/ticket-access/', '/operator/']);
+const continuationPaths = new Set(['/', '/cont/', '/checkout/', '/order/', '/ticket/', '/order-access/', '/ticket-invitation/', '/ticket-access/', '/operator/', '/squad/']);
 export const secret = () => randomBytes(32).toString('base64url');
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -25,12 +25,12 @@ interface SignIn {
   email?: string;
 }
 
-export function createLocalSessions(clock: () => number, { operatorEmail, purchaseDemo, queueDemo }: {
-  operatorEmail?: string; purchaseDemo: boolean; queueDemo?: boolean;
+export function createLocalSessions(clock: () => number, { operatorEmail, purchaseDemo, queueDemo, squadDemo }: {
+  operatorEmail?: string; purchaseDemo: boolean; queueDemo?: boolean; squadDemo?: boolean;
 }) {
   // The demos run on separate HTTP loopback ports and keep separate sessions in Safari.
-  const cookieName = purchaseDemo ? 'eps_purchase_demo_session' : queueDemo ? 'eps_queue_demo_session' : '__Host-eps_session';
-  const cookiePolicy = purchaseDemo || queueDemo ? 'HttpOnly; SameSite=Strict; Path=/' : 'Secure; HttpOnly; SameSite=Lax; Path=/';
+  const cookieName = purchaseDemo ? 'eps_purchase_demo_session' : queueDemo ? 'eps_queue_demo_session' : squadDemo ? 'eps_squad_demo_session' : '__Host-eps_session';
+  const cookiePolicy = purchaseDemo || queueDemo || squadDemo ? 'HttpOnly; SameSite=Strict; Path=/' : 'Secure; HttpOnly; SameSite=Lax; Path=/';
   const sessionCookie = new RegExp(`(?:^|;\\s*)${cookieName}=([A-Za-z0-9_-]{43})(?:;|$)`);
   const sessions = new Map<string, LocalSession>();
   const sessionCookies = new Map<string, string>();

@@ -5,7 +5,7 @@ INFRA_BUILD := $(abspath .build/infra)
 export CATALOG_FILE CATALOG_KIND STAGING_ORIGIN STAGING_PAYMENT_MODE NETOPIA_SANDBOX_SECRET_ARN
 export EPS_PROTOTYPE_CHECKOUT
 
-.PHONY: help check-aws check-release bootstrap install-deps export-web build-web build-api infra-check plan deploy catalog-plan publish-catalog ticket-stock-plan publish-ticket-stock prototype-catalog-plan publish-prototype-catalog backfill-prototype-purchases backfill-ticket-credentials staging-plan deploy-staging staging-seed build-staging-web staging-serve purchase-demo queue-demo netopia-sandbox-secret
+.PHONY: help check-aws check-release bootstrap install-deps export-web build-web build-api infra-check plan deploy catalog-plan publish-catalog ticket-stock-plan publish-ticket-stock prototype-catalog-plan publish-prototype-catalog backfill-prototype-purchases backfill-ticket-credentials staging-plan deploy-staging staging-seed build-staging-web staging-serve purchase-demo queue-demo squad-demo netopia-sandbox-secret
 help:
 	@printf '%s\n' 'make infra-check   Check Terraform formatting and modules locally' \
 	  'make bootstrap     Create or update the protected Terraform state backend' \
@@ -20,6 +20,7 @@ help:
 	  'make staging-serve  Serve the staging browser experience on loopback' \
 	  'make purchase-demo  Try simulated ticket purchases on localhost:3002' \
 	  'make queue-demo     Try the waiting room with synthetic visitors on localhost:3003' \
+	  'make squad-demo     Try Pulse în Parc with seeded squads and wristbands on localhost:3004' \
 	  'make catalog-plan CATALOG_FILE=path.json      Validate and preview catalog publication' \
 	  'make publish-catalog CATALOG_FILE=path.json   Publish validated catalog events' \
 	  'make ticket-stock-plan                      Preview production ticket category capacity' \
@@ -122,3 +123,6 @@ purchase-demo: export-web
 
 queue-demo: export-web
 	EPS_PROFILE=local PORT=3003 EPS_LOCAL_QUEUE_DEMO=1 pnpm start:local
+
+squad-demo: export-web
+	EPS_PROFILE=local PORT=3004 EPS_LOCAL_SQUAD_DEMO=1 pnpm start:local

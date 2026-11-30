@@ -156,6 +156,32 @@ function CameraScanner({ event, onChange }: { event: Event; onChange?: () => voi
   );
 }
 
+function GateWaitForm({ event }: { event: Event }) {
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
+  return <details className="eps-gate-panel eps-gate-wait">
+    <summary>Actualizează coada la intrare</summary>
+    <form onSubmit={async submit => {
+      submit.preventDefault();
+      if (pending) return;
+      const fields = new FormData(submit.currentTarget);
+      setPending(true);
+      setMessage("");
+      try {
+        await gateApi.reportWait(event.eventId, { gate: String(fields.get("gate")), minutes: Number(fields.get("minutes")) });
+        setMessage("Estimarea este vizibilă în Squad timp de zece minute.");
+      } catch (error) {
+        setMessage(error instanceof ApiError ? error.message : "Estimarea nu a putut fi publicată.");
+      } finally { setPending(false); }
+    }}>
+      <label>Numele porții<input name="gate" maxLength={60} required /></label>
+      <label>Minute de așteptare<input name="minutes" type="number" min={0} max={180} step={1} required /></label>
+      <button className="eps-gate-button" disabled={pending}>Publică estimarea</button>
+    </form>
+    {message && <p role="status">{message}</p>}
+  </details>;
+}
+
 export function GateOperator() {
   const [access, setAccess] = useState<Access>({ state: "loading" });
   const [selected, setSelected] = useState<string>();
@@ -210,6 +236,7 @@ export function GateOperator() {
         {matches.length === 0 && <p role="status">Nu există evenimente pentru această căutare.</p>}
       </section>}
       {current && <CameraScanner key={current.eventId} event={current} onChange={events.length > 1 ? () => setSelected(undefined) : undefined} />}
+      {current && <GateWaitForm key={"wait-" + current.eventId} event={current} />}
     </main>
   );
 }

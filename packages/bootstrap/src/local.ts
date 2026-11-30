@@ -6,15 +6,16 @@ import type { Preferences } from '../../core/src/discovery/application/recommend
 import { createLocalTicketing } from '../../adapters/local/src/ticketing.ts';
 import { createLocalSessions } from './local-sessions.ts';
 import { purchaseDemoEvents } from './purchase-demo-catalog.ts';
+import { squadDemoEvent } from './squad-demo-event.ts';
 
-export function createLocalPlatform(options: { clock?: () => number; operatorEmail?: string; purchaseDemo?: boolean; queueDemo?: boolean } = {}) {
+export function createLocalPlatform(options: { clock?: () => number; operatorEmail?: string; purchaseDemo?: boolean; queueDemo?: boolean; squadDemo?: boolean } = {}) {
   const clock = options.clock ?? Date.now;
   const purchaseDemo = options.purchaseDemo ?? false;
-  const events = options.queueDemo
+  const events = options.squadDemo ? [squadDemoEvent] : options.queueDemo
     ? demoEvents.filter(event => event.eventId === 'tideline').map(event => ({ ...event, saleState: 'QUEUED' as const }))
     : purchaseDemo ? purchaseDemoEvents() : demoEvents;
   const catalog = createLocalCatalog(events);
-  const sessions = createLocalSessions(clock, { operatorEmail: options.operatorEmail?.trim().toLowerCase(), purchaseDemo, queueDemo: options.queueDemo });
+  const sessions = createLocalSessions(clock, { operatorEmail: options.operatorEmail?.trim().toLowerCase(), purchaseDemo, queueDemo: options.queueDemo, squadDemo: options.squadDemo });
   const ticketing = createLocalTicketing({
     getSale(eventId) {
       const event = catalog.findPublished(eventId);
@@ -27,7 +28,7 @@ export function createLocalPlatform(options: { clock?: () => number; operatorEma
     },
     clock,
     paymentUrl: token => `/__local/pay/${token}`,
-    captureOnStart: purchaseDemo,
+    captureOnStart: purchaseDemo || options.squadDemo,
   });
   const publishable = (event: typeof demoEvents[number]) => publicEvent(event, ticketing.getAvailability, clock());
   const audit: AuditEntry[] = [];

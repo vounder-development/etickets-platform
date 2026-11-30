@@ -4,6 +4,7 @@ import { createLocalPlatform } from '../../../packages/bootstrap/src/local.ts';
 import { browserServer } from './browser-server.ts';
 import { createApi } from './http.ts';
 import { createLocalTools } from './local-tools.ts';
+import { createSquadDemo } from './squad-demo.ts';
 
 const profile = process.env.EPS_PROFILE ?? 'local';
 if (profile !== 'local') throw new Error('The local simulator can only start with EPS_PROFILE=local.');
@@ -12,10 +13,12 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invali
 const origin = `http://localhost:${port}`;
 const purchaseDemo = process.env.EPS_LOCAL_PURCHASE_DEMO === '1';
 const queueDemo = process.env.EPS_LOCAL_QUEUE_DEMO === '1';
-if (queueDemo && purchaseDemo) throw new Error('Start the queue and checkout demos in separate processes.');
-const options = { operatorEmail: process.env.EPS_LOCAL_OPERATOR_EMAIL, purchaseDemo, queueDemo };
+const squadDemo = process.env.EPS_LOCAL_SQUAD_DEMO === '1';
+if ([queueDemo, purchaseDemo, squadDemo].filter(Boolean).length > 1) throw new Error('Start demos in separate processes.');
+const options = { operatorEmail: process.env.EPS_LOCAL_OPERATOR_EMAIL, purchaseDemo, queueDemo, squadDemo };
 let platform = createLocalPlatform(options);
-let api = createApi(platform, origin);
+const demo = squadDemo ? createSquadDemo(platform, origin) : undefined;
+let api = createApi(platform, origin, demo);
 let tools = createLocalTools(platform, origin, queueDemo ? startQueue : undefined);
 let admissionTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -41,10 +44,11 @@ const server = browserServer({
   origin,
   staticRoot: fileURLToPath(new URL('../../web/out/', import.meta.url)),
   api: request => api(request),
-  localTools: request => tools(request),
+  localTools: async request => await demo?.handle(request) ?? tools(request),
 });
 server.listen(port, '127.0.0.1', () => {
-  if (queueDemo) console.log(`EPS · Simulare coadă: ${origin}/__local/queue/`);
+  if (squadDemo) console.log(`EPS · Demo Squad: ${origin}/__local/squad-demo/`);
+  else if (queueDemo) console.log(`EPS · Simulare coadă: ${origin}/__local/queue/`);
   else if (purchaseDemo) console.log(`EPS · Cumpărare simulată: ${origin}/evenimente/`);
   else console.log(`EPS local: ${origin}/ · inbox: ${origin}/__local/inbox/`);
 });

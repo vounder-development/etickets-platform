@@ -125,3 +125,16 @@
 .eps-gate-chooser li button { cursor: pointer; }
 .eps-gate-chooser button span { font-size: 14px; }
 .eps-gate-search input { border-radius: 999px; }
+.eps-gate-wait summary { cursor: pointer; min-height: 36px; font-weight: 700; }
+.eps-gate-wait form, .eps-gate-wait label { display: grid; gap: 8px; }
+.eps-gate-wait form { margin-bottom: 10px; }
+.eps-gate-wait input {
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px 10px;
+  border: 1px solid #373b46;
+  border-radius: 12px;
+  background: #111217;
+  color: inherit;
+  font: inherit;
+}

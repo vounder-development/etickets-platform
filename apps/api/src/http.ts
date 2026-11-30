@@ -10,6 +10,9 @@ import { eventFacets, type EventQuery } from '@eps/core/catalog/application/cata
 import { apiHeaders, respondWithCatalog } from './public-catalog.ts';
 import { buyerProfile } from './buyer-profile.ts';
 import { gateEventSummary } from './gate-events.ts';
+import { createSquads } from '@eps/core/squads/application/squad';
+import { createLocalSquadStore } from '../../../packages/adapters/local/src/squads.ts';
+import { createSquadHandler, matchSquad } from './squads.ts';
 
 const paths = routeEntries.map(([id, route]) => ({
   id, route, match: new RegExp(`^/v1${route.path.replace(/\{(\w+)\}/g, '(?<$1>[a-zA-Z0-9_-]{1,128})')}$`)
@@ -18,7 +21,10 @@ const forbidden = () => new TicketingError(403, 'FORBIDDEN', 'Acțiunea nu este 
 const unauthorized = () => new TicketingError(401, 'SESSION_REQUIRED', 'Reîncarcă pagina pentru a continua.');
 const accepted = { accepted: true };
 
-export function createApi(platform: LocalPlatform, origin: string) {
+export function createApi(platform: LocalPlatform, origin: string, demo?: {
+  store: ReturnType<typeof createLocalSquadStore>;
+  myWristband(customerId: string): { reference: string; balanceMinor: number } | undefined;
+}) {
   const { catalog, sessions, ticketing } = platform;
   const publicCatalog = {
     listEvents: platform.listEvents,
@@ -29,6 +35,15 @@ export function createApi(platform: LocalPlatform, origin: string) {
       return event ? platform.publishable(event) : undefined;
     }
   };
+  const squadStore = demo?.store ?? createLocalSquadStore();
+  const squadHandler = createSquadHandler(createSquads(squadStore, async id => publicCatalog.getEvent(id), platform.clock),
+    async (actor, ticketId, eventId, member, version, key) => {
+      const ticket = ticketing.getTicket(actor, ticketId);
+      if (ticket.eventId !== eventId || !ticket.orderId) throw notFound();
+      const { email, firstName, lastName } = member;
+      return ticketing.invite(actor, ticketId, { email, version,
+        ...(!ticket.requiredAttendeeFields?.length ? { attendee: { firstName, lastName } } : {}) }, key);
+    });
   const checkoutRoutes = new Set<RouteId>(['reserve', 'replace', 'startOrder', 'retryPayment']);
   const recent = new Map<string, { start: number; count: number }>();
   const catalogMutations = new Map<string, { payload: string; result: unknown }>();
@@ -122,6 +137,12 @@ export function createApi(platform: LocalPlatform, origin: string) {
         if (intent?.sessionId !== session().sessionId || intent.expiresAt <= platform.clock() || intent.purpose !== purpose) throw notFound();
         return intent.token;
       };
+      const squadRoute = matchSquad(request.method, url.pathname);
+      if (squadRoute) {
+        const { customerId, verifiedEmail, sessionId } = actor();
+        if (!customerId || !verifiedEmail) throw unauthorized();
+        return json(await squadHandler(squadRoute, { customerId, verifiedEmail, sessionId }, body?.data, idempotency), route.status);
+      }
       let result: unknown;
       switch (id) {
         case 'session':
@@ -153,7 +174,8 @@ export function createApi(platform: LocalPlatform, origin: string) {
         }
         case 'me': {
           const { customerId, verifiedEmail } = session();
-          result = { customerId, email: verifiedEmail, orderRecoveryAvailable: true, profile: customerId ? profiles.get(customerId) : undefined };
+          result = { customerId, email: verifiedEmail, orderRecoveryAvailable: true, profile: customerId ? profiles.get(customerId) : undefined,
+            demoWristband: customerId ? demo?.myWristband(customerId) : undefined };
           break;
         }
         case 'saveProfile': {
@@ -265,6 +287,13 @@ export function createApi(platform: LocalPlatform, origin: string) {
             audit(tenantId, event.eventId, state === 'OPEN' ? 'RESUME' : 'PAUSE', reason);
             return platform.publishable(event);
           });
+          break;
+        }
+        case 'reportGateWait': {
+          const event = eventById();
+          requireRole('GATE', event.tenantId);
+          squadStore.reportGate(event.eventId, { ...input<'reportGateWait'>(), reportedAt: platform.clock() });
+          result = accepted;
           break;
         }
         case 'gateEvents': {

@@ -4,6 +4,7 @@ const links = [
   { route: "", href: "/", label: "Acasă" },
   { route: "evenimente", href: "/evenimente/", label: "Evenimente" },
   { route: "sheii", href: "/sheii/", label: "Sheii" },
+  { route: "squad", href: "/squad/", label: "Squad" },
 ] as const;
 
 const eventRoutes = new Set(["event", "queue", "checkout", "payment-verification", "payment-confirmed"]);

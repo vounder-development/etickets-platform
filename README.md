@@ -121,6 +121,18 @@ Integrarea scannerului apelează `POST /v1/admin/events/{eventId}/scans` same-or
 
 După primul deploy al funcției, `make backfill-ticket-credentials` înregistrează codurile deja emise. Codurile emise sau regenerate după deploy sunt indexate în tranzacția biletului.
 
+## Squad
+
+`/squad/` folosește contul EPS. Organizatorul creează un grup, alege un eveniment pentru el și partajează un link de invitație valabil șapte zile. Din fila „Bilete” deschide vânzarea evenimentului sau trimite membrilor bilete cumpărate și eligibile din cont. Revendicarea folosește invitațiile EPS existente.
+
+Voturile generează un timeline care maximizează suma voturilor fără suprapuneri. Până la publicarea programului, organizatorul grupului poate introduce ore provizorii pentru lineup. EPS estimează durata la cel mult 45 de minute, o reduce dacă începe mai devreme următorul set pe aceeași scenă și folosește un interval de zece minute între scene.
+
+Fila „Grup” afișează punctul de întâlnire și permite descărcarea alarmei pentru calendar. Afișează și estimările de coadă publicate din pagina operatorului, ordonate după numărul de minute. Estimările dispar după zece minute. Membrii care aleg să partajeze un reper pe hartă îl salvează odată cu întâlnirea.
+
+Fila „Cheltuieli” calculează în lei decontul pentru sumele introduse manual. Soldul brățării, alimentarea și transferurile se conectează odată cu integrarea furnizorului cashless.
+
+`make squad-demo` pornește [Pulse în Parc](http://localhost:3004/__local/squad-demo/), un festival fictiv cu șase seturi, două scene, trei categorii de bilete, un grup cu trei membri și cozi preîncărcate. Alege un participant de test ca să intri în Squad. Din cont poți deschide brățara demo, simula o alimentare, muta lei din fondul comun și înregistra o plată care apare în split. Datele se păstrează în procesul de pe portul 3004 până îl repornești.
+
 ## Rezervări și comenzi de test în staging
 
 Mediul AWS de integrare are stare Terraform și tabele separate. Funcția de staging se invocă prin IAM. Proxy-ul de pe `localhost` servește același frontend și folosește sesiunea SSO `vounder-prod`, fără credențiale AWS în browser.

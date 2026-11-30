@@ -582,6 +582,8 @@ export function ticketElement(board, tag, props, _scope, children) {
       return { props, children: [...children, h("div", { key: "actions", className: "eps-account-actions" },
         h(BuyerProfile, { profile: profile.profile, onSave: (details) => board.updateResources({ profile: { ...profile, profile: details } }) }),
         board.resources.canScanTickets && h("a", { className: "eps-account-signout eps-account-gate", href: "/operator/" }, "Scanează bilete"),
+        profile.demoWristband && h("a", { className: "eps-account-signout eps-account-gate", href: "/__local/squad-wallet/" },
+          `Brățara ${profile.demoWristband.reference} · ${money(profile.demoWristband.balanceMinor)} (demo)`),
         h("button", {
           type: "button", className: "eps-account-signout", disabled: signingOut, onClick: () => void signOut(board),
         }, h("svg", { width: 18, height: 18, viewBox: "0 0 24 24", "aria-hidden": true, fill: "none",

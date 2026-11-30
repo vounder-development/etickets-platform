@@ -10,6 +10,7 @@
     "./sandbox-payments": "./src/sandbox-payments.ts",
     "./tickets": "./src/tickets.ts",
     "./gate": "./src/gate.ts",
+    "./squads": "./src/squads.ts",
     "./ticket-credentials": "./src/ticket-credentials.ts",
     "./purchase-access": "./src/purchase-access.ts",
     "./reservations": "./src/reservations.ts",
