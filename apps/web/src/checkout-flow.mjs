@@ -17,6 +17,8 @@ const orderTerminal = {
 };
 const resourceId = /^[A-Za-z0-9_-]{1,128}$/u;
 const expiredMessage = "Rezervarea a expirat. Alege din nou biletele.";
+const paymentStatusHref = (id) => resourceLink("/payment-verification/", { id });
+const isOrderPreview = (resource) => resource?.checkoutMode === "ORDER_PREVIEW";
 
 export function stopTimer(board) {
   window.clearTimeout(board.pollTimer);
@@ -137,6 +139,23 @@ function trackExpiry(board) {
   schedule(board, () => trackExpiry(board), 1000);
 }
 
+function resumeAttachedOrder(reservation) {
+  if (!isOrderPreview(reservation) || !resourceId.test(reservation.orderId ?? "")) return false;
+  window.location.replace(paymentStatusHref(reservation.orderId));
+  return true;
+}
+
+async function readCheckout(board, id) {
+  const signal = board.abort.signal;
+  const reservation = await commerceApi.reservation(id, signal);
+  if (signal.aborted || resumeAttachedOrder(reservation)) return false;
+  const event = await request(eventPath(reservation.eventId), signal);
+  if (signal.aborted) return false;
+  board.updateResources({ reservation, event, eventSlug: event.slug, error: undefined, block: false });
+  trackExpiry(board);
+  return true;
+}
+
 async function loadCheckout(board, query) {
   const id = query.get("id") ?? "";
   const slug = query.get("slug") ?? "";
@@ -146,11 +165,7 @@ async function loadCheckout(board, query) {
     return;
   }
   try {
-    const reservation = await commerceApi.reservation(id, board.abort.signal);
-    const event = await request(eventPath(reservation.eventId), board.abort.signal);
-    if (board.abort.signal.aborted) return;
-    board.updateResources({ reservation, event, eventSlug: event.slug, error: undefined });
-    trackExpiry(board);
+    await readCheckout(board, id);
   } catch (error) {
     report(board, error, true);
   }
@@ -179,6 +194,7 @@ async function replaceReservation(board, offerId, requestedQuantity) {
   const signal = board.abort.signal;
   board.updateResources({ pending: true, error: undefined });
   const refresh = async (current) => {
+    if (signal.aborted || resumeAttachedOrder(current)) return;
     const latest = await request(eventPath(current.eventId), signal).catch(() => event);
     if (!signal.aborted) board.updateResources({ reservation: current, event: latest });
   };
@@ -208,14 +224,14 @@ async function replaceReservation(board, offerId, requestedQuantity) {
 }
 
 function payOrder(order) {
-  if (order.nextAction === "REDIRECT" && order.paymentRedirectUrl) {
+  if (!isOrderPreview(order) && order.nextAction === "REDIRECT" && order.paymentRedirectUrl) {
     const target = new URL(order.paymentRedirectUrl, window.location.origin);
     if (target.origin === window.location.origin || target.protocol === "https:") {
       window.location.assign(target);
       return;
     }
   }
-  window.location.assign(resourceLink("/payment-verification/", { id: order.orderId }));
+  window.location.assign(paymentStatusHref(order.orderId));
 }
 
 async function submitCheckout(board) {
@@ -229,16 +245,32 @@ async function submitCheckout(board) {
     email: value(board, "em"),
   };
   if (!buyer.firstName || !buyer.lastName || !buyer.email) return;
-  const payload = { reservationId: reservation.reservationId, buyer };
+  const payload = { reservationId: reservation.reservationId, reservationVersion: reservation.version, buyer };
   const signature = JSON.stringify(payload);
   if (board.paymentRequest?.signature !== signature) board.paymentRequest = { signature, key: idempotencyKey() };
   board.updateResources({ pending: true, error: undefined });
+  const signal = board.abort.signal;
   try {
-    const order = await commerceApi.startOrder(payload, { signal: board.abort.signal, key: board.paymentRequest.key });
-    payOrder(order);
+    const order = await commerceApi.startOrder(payload, { signal, key: board.paymentRequest.key });
+    if (signal.aborted) return;
+    if (isOrderPreview(reservation)) window.location.assign(paymentStatusHref(order.orderId));
+    else payOrder(order);
   } catch (error) {
+    if (signal.aborted) return;
+    const code = error instanceof ApiError ? error.code : undefined;
+    const changed = code === "RESERVATION_CHANGED" || code === "ORDER_EXISTS";
+    if (isOrderPreview(reservation) && (changed || !(error instanceof ApiError) || error.status >= 500)) {
+      try {
+        if (!await readCheckout(board, reservation.reservationId)) return;
+      } catch (readError) {
+        if (changed) {
+          report(board, readError, true);
+          return;
+        }
+      }
+    }
     board.updateResources({ pending: false });
-    report(board, error);
+    if (!board.resources.block) report(board, error, code === "RESERVATION_EXPIRED");
   }
 }
 
@@ -246,10 +278,11 @@ async function pollOrder(board, id) {
   try {
     const order = await commerceApi.order(id, board.abort.signal);
     if (board.props.route === "payment-confirmed" && !["TICKETS_ISSUING", "TICKETS_READY"].includes(order.status)) {
-      window.location.replace(resourceLink("/payment-verification/", { id }));
+      window.location.replace(paymentStatusHref(id));
       return;
     }
     board.updateResources({ order, block: false, error: undefined });
+    if (isOrderPreview(order)) return;
     const st = order.status === "PAYMENT_FAILED" ? "fail" : ["TICKETS_ISSUING", "TICKETS_READY"].includes(order.status) ? "success" : "pending";
     if (board.state.st && board.state.st !== st) {
       if (st === "pending") board.setState({ st });
@@ -265,7 +298,7 @@ async function pollOrder(board, id) {
 
 async function retryPayment(board) {
   const { order, pending } = board.resources;
-  if (pending || order?.nextAction !== "RETRY_PAYMENT") return;
+  if (pending || isOrderPreview(order) || order?.nextAction !== "RETRY_PAYMENT") return;
   const attemptKey = board.retryKey ?? idempotencyKey();
   board.retryKey = attemptKey;
   board.updateResources({ pending: true, error: undefined });
@@ -302,7 +335,7 @@ export function checkoutStatus(board) {
     if (route === "checkout" && !reservation) return { block: true, message: "Încărcăm rezervarea…" };
   }
   if (route.startsWith("payment-")) {
-    if ((error && block) || (order && orderTerminal[order.status] && order.status !== "REFUND_PENDING")) {
+    if ((error && block) || (order && !isOrderPreview(order) && orderTerminal[order.status] && order.status !== "REFUND_PENDING")) {
       return { block: true, error, message: error ?? orderTerminal[order.status], href: "/find-order/", action: "Găsește comanda" };
     }
     if (!order) return { block: true, message: "Încărcăm comanda…" };
@@ -332,6 +365,16 @@ export function checkoutValues(board, values) {
     canPay: reservation.checkoutMode !== "HOLD_ONLY", showChange: false,
   };
   if (!order) return values;
+  if (isOrderPreview(order)) {
+    const expired = order.status === "EXPIRED";
+    const label = expired ? "Comandă de test expirată" : "Comandă de test înregistrată";
+    return {
+      ...values, pending: true, success: false, fail: false, iconLabel: label, label,
+      apClass: expired ? "apw no" : "apw ok", apKey: `preview-${order.status}`,
+      apStroke: `stroke: ${expired ? "#EF233C" : "#30D158"}`, apOk: !expired, apFail: expired,
+      sub: "Plata este indisponibilă în mediul de test.",
+    };
+  }
   if (board.props.route === "payment-confirmed") {
     const issued = order.status === "TICKETS_READY";
     return {
@@ -383,19 +426,26 @@ export function checkoutElement(board, tag, props, _scope, children) {
     const alternatives = event.offers.some((offer) => !isHeldOffer(reservation, offer) && quantityLimit(reservation, offer) >= reservation.quantity);
     const canChange = saleIsActive(event) && !pending && remainingSeconds > 0;
     const holdOnly = reservation.checkoutMode === "HOLD_ONLY";
+    const preview = isOrderPreview(reservation);
     if (holdOnly && tag === "main") props["data-eps-hold-only"] = "";
     if (props.role === "timer") {
       const time = [Math.floor(remainingSeconds / 60), remainingSeconds % 60].map((period) => String(period).padStart(2, "0")).join(":");
       const icon = Children.toArray(children).find((child) => child.type === "svg");
       return { props: { ...props, "aria-label": `Rezervarea expiră în ${Math.floor(remainingSeconds / 60)} minute și ${remainingSeconds % 60} secunde` }, children: [icon, time] };
     }
-    if (holdOnly && tag === "h1") {
+    if ((holdOnly || preview) && tag === "h1") {
       const accent = Children.toArray(children).find((child) => child.type === "span");
-      return { props, children: ["Rezervare confirmată", accent] };
+      return { props, children: [holdOnly ? "Rezervare confirmată" : "Verifică rezervarea", accent] };
     }
     if (holdOnly && tag === "form") return null;
-    if (holdOnly && text.startsWith("Datele cardului le introduci")) {
-      return { props: { ...props, role: "status" }, children: ["Biletele rămân rezervate până expiră timpul afișat."] };
+    if ((holdOnly || preview) && text.startsWith("Datele cardului le introduci")) {
+      return { props: { ...props, role: "status" }, children: [holdOnly ? "Biletele rămân rezervate până expiră timpul afișat." : "Plata este indisponibilă în mediul de test."] };
+    }
+    if (preview && text.startsWith("Pe acest e-mail trimitem comanda")) {
+      return { props, children: ["Completează datele cumpărătorului pentru comanda de test."] };
+    }
+    if (preview && tag === "span" && text.startsWith("Accept termenii EPS")) {
+      return { props, children: ["Confirm înregistrarea comenzii de test."] };
     }
     if (tag === "form") props.onSubmit = (e) => { e.preventDefault(); void submitCheckout(board); };
     if (tag === "input" && ["fn", "ln", "em"].includes(props.id)) {
@@ -409,7 +459,7 @@ export function checkoutElement(board, tag, props, _scope, children) {
     if (props.href === "/payment-verification/") {
       return { tag: "button", props: { ...props, href: undefined, type: "button", disabled: pending || !remainingSeconds,
         style: { ...props.style, border: 0, fontFamily: "inherit", cursor: "pointer" },
-        onClick: () => submitCheckout(board) }, children };
+        onClick: () => submitCheckout(board) }, children: preview ? ["Creează comanda de test"] : children };
     }
     if (props.href === "/event/") props.href = eventHref(event.slug);
     if (tag === "select" && props.id === "cat") {
@@ -441,17 +491,24 @@ export function checkoutElement(board, tag, props, _scope, children) {
     if (text === "din care taxă de emitere" || text === "4 × 9 lei") return null;
   }
   if (route.startsWith("payment-") && order) {
+    const preview = isOrderPreview(order);
     if (["demoOk", "demoNo", "replay"].includes(click)) return null;
-    if (click === "retry" && order.nextAction !== "RETRY_PAYMENT") return null;
+    if (click === "retry" && (preview || order.nextAction !== "RETRY_PAYMENT")) return null;
+    if (preview) {
+      if (tag === "img" || ["09:42", "PROCESATOR", "NETOPIA Payments", "PLATĂ SECURIZATĂ PRIN NETOPIA"].includes(text)) return null;
+      if (text === "verifică și plătește.") return { props, children: ["sumar comandă."] };
+      if (text === "· plata comenzii TDL-3814") return { props, children: [` · comanda de test ${order.orderReference}`] };
+      if (props.href === "/checkout/") return { props: { ...props, href: eventHref(order.eventId) }, children: ["Înapoi la eveniment"] };
+    }
     if (props.href === "/payment-confirmed/") props.href = resourceLink("/payment-confirmed/", { id: order.orderId });
     if (props.href === "/order/") props.href = orderHref(order.orderId);
     if (props.href === "/checkout/") props.href = eventHref(order.eventId ?? "tideline");
     if (tag === "span" && props["aria-label"] === "TDL-3814") props["aria-label"] = order.orderReference ?? order.orderId;
     if (text === "Tideline 2027 · 09—12.07") return { props, children: [order.eventTitle ?? "Eveniment"] };
     if (text === "TDL-3814") return { props, children: [order.orderReference ?? order.orderId] };
-    if (text === "4 × Golden Circle") return { props, children: [`${order.quantity ?? 1} × ${order.accessType ?? "bilet"}`] };
+    if (text === "4 × Golden Circle") return { props, children: [`${order.quantity ?? 1} × ${(preview ? accessLabels[order.accessType] : undefined) ?? order.accessType ?? "bilet"}`] };
     if (text === "1.796 lei" || text === "1.796 LEI") return { props, children: [money(order.totalMinor)] };
-    if (order.nextAction === "REDIRECT" && props.role === "status") {
+    if (!preview && order.nextAction === "REDIRECT" && props.role === "status") {
       children.push(h("button", { type: "button", className: "eps-resume-payment", onClick: () => payOrder(order) }, "Continuă plata"));
     }
     if (text === "TIDELINE 2027") return { props, children: [order.eventTitle?.toUpperCase() ?? "EVENIMENT"] };

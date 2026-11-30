@@ -77,7 +77,7 @@ Catalogul afișează disponibilitatea citită pentru versiunea publicată. Dacă
 
 În profilul local, autentificarea și recuperarea comenzii folosesc în continuare simulatorul. E-mailurile de verificare Cognito din producție folosesc expeditorul implicit al serviciului.
 
-## Rezervări în staging
+## Rezervări și comenzi de test în staging
 
 Mediul AWS de integrare are stare Terraform și tabele separate. Funcția de staging se invocă prin IAM. Proxy-ul de pe `localhost` servește același frontend și folosește sesiunea SSO `vounder-prod`, fără credențiale AWS în browser.
 
@@ -87,7 +87,9 @@ make staging-seed
 make staging-serve
 ```
 
-În [catalogul local de staging](http://localhost:3001/evenimente/) apar două evenimente sintetice. Unul admite imediat. Celălalt admite în ordinea înscrierii, în limita unui permis pe minut. Checkoutul de vizitator afișează un sumar și permite schimbarea selecției. După ce rezervarea de două minute expiră și workerul a restituit stocul, aceeași sesiune poate reveni în coadă sau rezerva din nou. Plata și comenzile fac parte din incrementul următor.
+În [catalogul local de staging](http://localhost:3001/evenimente/) apar două evenimente sintetice. Unul admite imediat. Celălalt admite în ordinea înscrierii, în limita unui permis pe minut. Checkoutul de vizitator permite schimbarea selecției și salvarea unei comenzi de test. AWS salvează comanda, încercarea de plată și legătura cu rezervarea în aceeași tranzacție. Folosește nume și adrese de e-mail de test. Sesiunea care a creat comanda poate redeschide confirmarea. După cele două minute ale rezervării, comanda expiră, iar workerul eliberează stocul.
+
+`ORDER_PREVIEW` este modul implicit. Afișează confirmarea comenzii cu prețul de test și referința, fără plată sau emitere. Pentru staging limitat la rezervări, folosește `make deploy-staging STAGING_PAYMENT_MODE=HOLD_ONLY`. Referința opțională `NETOPIA_SANDBOX_SECRET_ARN` rămâne neconfigurată. Integrarea de plată va folosi un secret de sandbox separat, fără valori de autentificare în Git sau Terraform.
 
 ## Starea livrării
 
@@ -98,6 +100,7 @@ make staging-serve
 | Catalog AWS | Publicare cu SSO, stoc persistent pe versiune de ofertă și citire publică prin CloudFront |
 | API Gateway regional | Așteaptă un domeniu pentru origine și certificat ACM regional |
 | Rezervări pe stoc | Admitere și checkout de vizitator în staging AWS. Worker de expirare în producție |
+| Comenzi de test | Salvare și reluare în staging AWS. Plata rămâne oprită |
 | Cont cumpărător | Autentificare cu Cognito, sesiune durabilă și pagină de cont |
 | Valkey, SES, SQS și workeri de plată și emitere | Integrarea în AWS rămâne deschisă |
 | Plăți live | Necesită adaptorul NETOPIA, POS aprobat și validarea IPN și refund în sandbox |

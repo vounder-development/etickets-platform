@@ -6,10 +6,12 @@ import { createDynamoCatalog } from '../../packages/adapters/dynamo/src/catalog.
 import { createDynamoAdmissionStore } from '../../packages/adapters/dynamo/src/admission.ts';
 import { createDynamoHoldExpiryStore } from '../../packages/adapters/dynamo/src/hold-expiry.ts';
 import { inventoryKey } from '../../packages/adapters/dynamo/src/inventory.ts';
+import { createDynamoOrderStore, orderKey, paymentAttemptKey } from '../../packages/adapters/dynamo/src/orders.ts';
 import { createDynamoReservationStore, holdKey, permitKey } from '../../packages/adapters/dynamo/src/reservations.ts';
 import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
 import type { EventDetails } from '../../packages/core/src/catalog/domain/event.ts';
 import { createHoldExpiry, createPersistentReservations } from '../../packages/core/src/commerce/application/persistent-reservations.ts';
+import { createPersistentOrders } from '../../packages/core/src/commerce/application/persistent-orders.ts';
 import { createPersistentAdmission } from '../../packages/core/src/admission/application/persistent-admission.ts';
 
 const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
@@ -94,6 +96,8 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
   const worker = () => createHoldExpiry(createDynamoHoldExpiryStore({ tableName: commerceTableName, indexName, client }), { clock });
   const makeAdmissionStore = () => createDynamoAdmissionStore({ catalogTableName, commerceTableName, waitingIndexName, client });
   const admission = (store = makeAdmissionStore()) => createPersistentAdmission(store, { clock, id: randomUUID, permitMs: 3_000 });
+  const makeOrderStore = () => createDynamoOrderStore({ commerceTableName, client, retentionSeconds: 86_400 });
+  const orders = (store = makeOrderStore()) => createPersistentOrders(store, { clock, id: randomUUID });
 
   async function publish(event: EventDetails) {
     await catalog.saveDraft(event, operation(`draft-${event.eventId}`));
@@ -401,5 +405,96 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal((await admission().joinQueue(buyer, event.eventId)).state, 'ADMITTED');
     assert.equal((await permit(event, buyer)).permitId, linked.permitId);
     assert.equal((await permit(event, buyer)).reservationId, undefined);
+  });
+
+  await t.test('order attaches once, preserves allocated stock and projects a private pending payment without starting it', async () => {
+    const event = fixture('pending-cash-safe-order', [3, 0]);
+    await publish(event);
+    const actor = { sessionId: 'order-session', customerId: 'order-customer' };
+    await grant(event, actor.sessionId);
+    const selected = await ledger().reserve(actor.sessionId, { eventId: event.eventId, ...selection(event, 0, 2) }, 'order-selection');
+    const input = { reservationId: selected.reservationId, reservationVersion: selected.version,
+      buyer: { email: ' ANA@EXAMPLE.TEST ', firstName: ' Ana ', lastName: ' Popescu ' } };
+    await assert.rejects(orders().startOrder({ sessionId: 'unknown-session' }, input, 'unowned-order'), { code: 'NOT_FOUND' });
+    const replies = await Promise.all(['first-order', 'first-order', 'parallel-order'].map(key => orders().startOrder(actor, input, key)));
+    const [summary] = replies;
+    assert.ok(replies.every(result => result.orderId === summary.orderId));
+    assert.equal(summary.status, 'PAYMENT_STARTING');
+    assert.equal(summary.paymentStatus, 'NOT_STARTED');
+    assert.equal(summary.nextAction, 'NONE');
+    assert.equal(summary.totalMinor, selected.totalMinor);
+    assert.equal('paymentRedirectUrl' in summary, false);
+    assert.equal('buyer' in summary, false);
+    const storedOrder = await read(orderKey(summary.orderId));
+    const { order } = storedOrder;
+    assert.deepEqual(order.buyer, { email: 'ana@example.test', firstName: 'Ana', lastName: 'Popescu' });
+    const storedAttempt = await read(paymentAttemptKey(summary.orderId, order.attemptId));
+    const { attempt } = storedAttempt;
+    assert.deepEqual(attempt, { id: order.attemptId, orderId: order.id, amountMinor: order.amountMinor, currency: 'RON',
+      status: 'PAYMENT_STARTING', createdAt: order.createdAt });
+    const ttlAt = Math.ceil(Date.parse(selected.expiresAt) / 1000) + 86_400;
+    assert.equal(storedOrder.ttlAt, ttlAt);
+    assert.equal(storedAttempt.ttlAt, ttlAt);
+    assert.equal((await read({ pk: `ORDER_RECEIPT#${actor.sessionId}`, sk: 'CREATE#first-order' })).ttlAt, ttlAt);
+    assert.equal((await read({ pk: `ORDER_RECEIPT#${actor.sessionId}`, sk: 'CREATE#parallel-order' })).ttlAt, ttlAt);
+    const attached = await read(holdKey(selected.reservationId));
+    assert.equal(attached.reservation.orderId, summary.orderId);
+    assert.equal(attached.reservation.state, 'ACTIVE');
+    assert.equal(attached.reservation.version, selected.version + 1);
+    assert.equal(attached.holdDueAt, Date.parse(selected.expiresAt));
+    await assertStock(event, 0, 1, 2);
+    const changed = { ...input, buyer: { ...input.buyer, email: 'new-buyer@example.test' } };
+    await assert.rejects(orders().startOrder(actor, changed, 'parallel-order'), { code: 'IDEMPOTENCY_CONFLICT' });
+    await assert.rejects(orders().startOrder(actor, changed, 'different-buyer'), { code: 'ORDER_EXISTS' });
+    await assert.rejects(orders().getOrder({ sessionId: 'other-session', verifiedEmail: 'ana@example.test' }, summary.orderId), { code: 'NOT_FOUND' });
+    assert.deepEqual(await orders().getOrder({ sessionId: 'new-cookie', customerId: actor.customerId }, summary.orderId), summary);
+    await assert.rejects(ledger().replaceReservation(actor.sessionId, selected.reservationId, {
+      ...selection(event, 0, 1), version: attached.reservation.version,
+    }, 'order-replace-blocked'), { code: 'RESERVATION_CHANGED' });
+
+    now = Date.parse(selected.expiresAt);
+    const ended = await orders().getOrder(actor, summary.orderId);
+    assert.equal(ended.status, 'EXPIRED');
+    assert.equal(ended.nextAction, 'NONE');
+    assert.equal(await worker().releaseExpired(selected.reservationId), true);
+    await assertStock(event, 0, 3, 0);
+    assert.deepEqual(await orders().startOrder(actor, input, 'first-order'), ended);
+  });
+
+  await t.test('a concurrent replacement or expiration wins before order attachment without leaving payment attempts', async () => {
+    const event = fixture('order-hold-races', [5, 0]);
+    await publish(event);
+    for (const winner of ['replace', 'expire']) {
+      const actor = { sessionId: `order-race-${winner}` };
+      await grant(event, actor.sessionId);
+      const hold = await ledger().reserve(actor.sessionId, { eventId: event.eventId, ...selection(event, 0, 1) }, `hold-${winner}`);
+      const store = makeOrderStore();
+      let failedOrderId: string | undefined;
+      let failedAttemptId: string | undefined;
+      const racing = orders({ ...store, async createOrder(write) {
+        failedOrderId = write.order.id;
+        failedAttemptId = write.attempt.id;
+        if (winner === 'replace') {
+          await ledger().replaceReservation(actor.sessionId, hold.reservationId, { ...selection(event, 0, 2), version: hold.version }, 'racing-edit');
+        } else {
+          now = Date.parse(hold.expiresAt);
+          assert.equal(await worker().releaseExpired(hold.reservationId), true);
+        }
+        assert.equal(await store.createOrder(write), false);
+        return false;
+      } });
+      const key = `order-${winner}`;
+      await assert.rejects(racing.startOrder(actor, {
+        reservationId: hold.reservationId, reservationVersion: hold.version,
+        buyer: { email: 'ana@example.test', firstName: 'Ana', lastName: 'Popescu' },
+      }, key), { code: winner === 'replace' ? 'RESERVATION_CHANGED' : 'RESERVATION_EXPIRED' });
+      assert.ok(failedOrderId && failedAttemptId);
+      assert.equal(await store.readOrder(failedOrderId), undefined);
+      assert.equal(await store.readReceipt({ sessionId: actor.sessionId, idempotencyKey: key }), undefined);
+      assert.equal((await client.send(new GetCommand({
+        TableName: commerceTableName, Key: paymentAttemptKey(failedOrderId, failedAttemptId), ConsistentRead: true,
+      }))).Item, undefined);
+      assert.equal((await store.readReservation(hold.reservationId))?.orderId, undefined);
+    }
   });
 });

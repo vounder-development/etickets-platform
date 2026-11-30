@@ -155,7 +155,7 @@ export function createOrders(runtime: TicketingRuntime, expireReservations: (eve
       return Array.from(runtime.store.orders.values()).filter(order => canReadOrder(runtime, actor, order))
         .sort((first, second) => second.createdAt - first.createdAt).map(order => getOrder(actor, order.id));
     },
-    startOrder(actor: Actor, input: { reservationId: string; buyer: Buyer }, key: string) {
+    startOrder(actor: Actor, input: { reservationId: string; reservationVersion?: number; buyer: Buyer }, key: string) {
       const reservation = ownedReservation(runtime, actor.sessionId, input.reservationId);
       const buyer: Buyer = {
         firstName: normalizedName(input.buyer?.firstName),
@@ -164,7 +164,7 @@ export function createOrders(runtime: TicketingRuntime, expireReservations: (eve
       };
       expireReservations(reservation.eventId);
       const orderId = idempotent(runtime, actor.sessionId, 'start-order', key,
-        { reservationId: input.reservationId, buyer }, () => {
+        { reservationId: input.reservationId, buyer, ...(input.reservationVersion === undefined ? {} : { reservationVersion: input.reservationVersion }) }, () => {
           const current = ownedReservation(runtime, actor.sessionId, input.reservationId);
           if (current.orderId) {
             const existing = ownedOrder(runtime, actor, current.orderId);
@@ -176,6 +176,9 @@ export function createOrders(runtime: TicketingRuntime, expireReservations: (eve
           }
           if (current.state !== 'ACTIVE' || current.expiresAt <= runtime.now()) {
             throw conflict('RESERVATION_EXPIRED', 'Rezervarea a expirat.');
+          }
+          if (input.reservationVersion !== undefined && input.reservationVersion !== current.version) {
+            throw conflict('RESERVATION_CHANGED', 'Rezervarea a fost modificată. Verifică din nou sumarul.');
           }
           const id = runtime.id();
           const reference = `EPS-${id.replaceAll('-', '').toUpperCase()}`;

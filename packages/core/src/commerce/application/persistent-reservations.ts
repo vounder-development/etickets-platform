@@ -175,7 +175,7 @@ export function createPersistentReservations(store: ReservationStore, {
         ]);
         const now = clock();
         if (current.cutoffAt <= now || current.state === 'RELEASED') throw expired();
-        if (current.state !== 'ACTIVE' || input.version !== current.version) {
+        if (current.state !== 'ACTIVE' || current.orderId !== undefined || input.version !== current.version) {
           throw conflict('RESERVATION_CHANGED', 'Rezervarea a fost deja modificată.');
         }
         if (!published || published.event.saleId !== current.saleId || published.event.tenantId !== current.tenantId) {

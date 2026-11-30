@@ -2,7 +2,7 @@ locals {
   name = "eps-staging-api"
   writes = {
     ConditionCheckItem = ["HOLD#*"]
-    PutItem            = ["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*"]
+    PutItem            = ["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*", "ORDER#*", "ORDER_RECEIPT#*"]
     UpdateItem         = ["PERMIT#*", "HOLD#*", "INVENTORY#*"]
   }
   queries = {
@@ -54,7 +54,7 @@ resource "aws_iam_role_policy" "staging" {
       Action   = "dynamodb:GetItem"
       Resource = module.persistence.commerce_table_arn
       Condition = {
-        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["INVENTORY#*", "HOLD#*", "HOLD_RECEIPT#*", "PERMIT#*"] }
+        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["INVENTORY#*", "HOLD#*", "HOLD_RECEIPT#*", "PERMIT#*", "ORDER#*", "ORDER_RECEIPT#*"] }
         Null                      = { "dynamodb:LeadingKeys" = "false" }
       }
       }, {
@@ -116,16 +116,22 @@ resource "aws_lambda_function" "staging" {
   publish                        = true
 
   environment {
-    variables = {
-      EPS_PROFILE     = "aws-staging"
-      CATALOG_TABLE   = module.persistence.catalog_table_name
-      COMMERCE_TABLE  = module.persistence.commerce_table_name
-      ACCOUNTS_TABLE  = module.persistence.accounts_table_name
-      WAITING_INDEX   = module.persistence.waiting_index_name
-      HOLD_DUE_INDEX  = module.persistence.hold_due_index_name
-      QUEUE_EVENT_IDS = "eps-staging-queued"
-      STAGING_ORIGIN  = var.staging_origin
-    }
+    variables = merge(
+      {
+        EPS_PROFILE          = "aws-staging"
+        CATALOG_TABLE        = module.persistence.catalog_table_name
+        COMMERCE_TABLE       = module.persistence.commerce_table_name
+        ACCOUNTS_TABLE       = module.persistence.accounts_table_name
+        WAITING_INDEX        = module.persistence.waiting_index_name
+        HOLD_DUE_INDEX       = module.persistence.hold_due_index_name
+        QUEUE_EVENT_IDS      = "eps-staging-queued"
+        STAGING_ORIGIN       = var.staging_origin
+        STAGING_PAYMENT_MODE = var.staging_payment_mode
+      },
+      var.netopia_sandbox_secret_arn == null ? {} : {
+        NETOPIA_SANDBOX_SECRET_ARN = var.netopia_sandbox_secret_arn
+      },
+    )
   }
 
   logging_config {

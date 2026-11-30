@@ -49,10 +49,11 @@ const recommendationEvent = z.object({
   eventId: id, eventSlug: id, name: text, image: z.string(), venue: text, city: text, startAt: instant, endAt: instant,
   reason: z.string()
 });
+const stagingCheckoutMode = z.enum(['HOLD_ONLY', 'ORDER_PREVIEW']);
 const recommendations = z.array(z.union([
   recommendationEvent.extend({
     offerId: id, offerVersion: version, offerName: text, accessType, quantity, unitPriceMinor: money,
-    totalMinor: money, currency: z.literal('RON'), checkoutMode: z.literal('HOLD_ONLY').optional(),
+    totalMinor: money, currency: z.literal('RON'), checkoutMode: stagingCheckoutMode.optional(),
   }),
   recommendationEvent.extend({
     kind: z.literal('PROGRAMME'), timeZone: text, datePrecision: z.literal('DAY').optional(),
@@ -67,7 +68,7 @@ const offerSelection = z.strictObject({ offerId: id, offerVersion: version, quan
 const reserve = offerSelection.extend({ eventId: id });
 const reservation = z.object({ reservationId: id, expiresAt: instant, unitPriceMinor: money,
   totalMinor: money, currency: z.literal('RON'), version, eventId: id, offerId: id, offerVersion: version, quantity, accessType: z.string(),
-  checkoutMode: z.literal('HOLD_ONLY').optional(),
+  checkoutMode: stagingCheckoutMode.optional(), orderId: id.optional(),
 });
 const buyer = z.strictObject({ email, firstName: text, lastName: text });
 const order = z.object({
@@ -76,7 +77,8 @@ const order = z.object({
   paymentStatus: z.string(), nextAction: z.enum(['WAIT', 'REDIRECT', 'RETRY_PAYMENT', 'VIEW_TICKETS', 'CONTACT_SUPPORT', 'NONE']),
   totalMinor: money, currency: z.literal('RON'), eventId: id, quantity,
   orderReference: id, eventTitle: z.string(), accessType: z.string(), createdAt: instant,
-  paymentRedirectUrl: z.string().optional(), nextPollMs: z.number().optional()
+  paymentRedirectUrl: z.string().optional(), nextPollMs: z.number().optional(),
+  checkoutMode: z.literal('ORDER_PREVIEW').optional(),
 });
 const ticket = z.object({
   ticketId: id, ticketReference: id, orderId: id.optional(), accessType: z.string(), eventTitle: z.string(), eventId: id, version, assignmentStatus: z.enum(['PENDING', 'INVITED', 'ASSIGNED']),
@@ -119,7 +121,7 @@ export const routes = {
   replace: { method: 'PATCH', path: '/reservations/{reservationId}', action: true,
     body: offerSelection.extend({ version }), response: reservation },
   startOrder: { method: 'POST', path: '/orders', status: 201, action: true,
-    body: z.strictObject({ reservationId: id, buyer }), response: order },
+    body: z.strictObject({ reservationId: id, reservationVersion: version.optional(), buyer }), response: order },
   order: { method: 'GET', path: '/orders/{orderId}', session: true, response: order },
   retryPayment: { method: 'POST', path: '/orders/{orderId}/payment-attempts', action: true, body: empty, response: order },
   login: { method: 'GET', path: '/auth/login', query: z.object({ returnTo: z.string().max(250).optional(), mode: z.literal('signup').optional() }), status: 303 },

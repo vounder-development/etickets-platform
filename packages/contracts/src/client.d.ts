@@ -792,7 +792,7 @@ export interface operations {
                         /** @enum {string} */
                         currency: "RON";
                         /** @enum {string} */
-                        checkoutMode?: "HOLD_ONLY";
+                        checkoutMode?: "HOLD_ONLY" | "ORDER_PREVIEW";
                     } | {
                         eventId: string;
                         eventSlug: string;
@@ -1011,7 +1011,8 @@ export interface operations {
                         quantity: number;
                         accessType: string;
                         /** @enum {string} */
-                        checkoutMode?: "HOLD_ONLY";
+                        checkoutMode?: "HOLD_ONLY" | "ORDER_PREVIEW";
+                        orderId?: string;
                     };
                 };
             };
@@ -1063,7 +1064,8 @@ export interface operations {
                         quantity: number;
                         accessType: string;
                         /** @enum {string} */
-                        checkoutMode?: "HOLD_ONLY";
+                        checkoutMode?: "HOLD_ONLY" | "ORDER_PREVIEW";
+                        orderId?: string;
                     };
                 };
             };
@@ -1127,7 +1129,8 @@ export interface operations {
                         quantity: number;
                         accessType: string;
                         /** @enum {string} */
-                        checkoutMode?: "HOLD_ONLY";
+                        checkoutMode?: "HOLD_ONLY" | "ORDER_PREVIEW";
+                        orderId?: string;
                     };
                 };
             };
@@ -1161,6 +1164,7 @@ export interface operations {
             content: {
                 "application/json": {
                     reservationId: string;
+                    reservationVersion?: number;
                     buyer: {
                         /** Format: email */
                         email: string;
@@ -1196,6 +1200,8 @@ export interface operations {
                         createdAt: string;
                         paymentRedirectUrl?: string;
                         nextPollMs?: number;
+                        /** @enum {string} */
+                        checkoutMode?: "ORDER_PREVIEW";
                     };
                 };
             };
@@ -1251,6 +1257,8 @@ export interface operations {
                         createdAt: string;
                         paymentRedirectUrl?: string;
                         nextPollMs?: number;
+                        /** @enum {string} */
+                        checkoutMode?: "ORDER_PREVIEW";
                     };
                 };
             };
@@ -1313,6 +1321,8 @@ export interface operations {
                         createdAt: string;
                         paymentRedirectUrl?: string;
                         nextPollMs?: number;
+                        /** @enum {string} */
+                        checkoutMode?: "ORDER_PREVIEW";
                     };
                 };
             };
@@ -1521,6 +1531,8 @@ export interface operations {
                         createdAt: string;
                         paymentRedirectUrl?: string;
                         nextPollMs?: number;
+                        /** @enum {string} */
+                        checkoutMode?: "ORDER_PREVIEW";
                     }[];
                 };
             };

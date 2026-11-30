@@ -99,6 +99,7 @@ export function reservationView(reservation: Reservation) {
     ...reservation.selection,
     eventId: reservation.eventId,
     accessType: reservation.accessType,
+    ...(reservation.orderId ? { orderId: reservation.orderId } : {}),
   };
 }
 

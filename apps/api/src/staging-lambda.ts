@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { routes } from '@eps/contracts/http';
 import { createPersistentAdmission } from '@eps/core/admission/application/persistent-admission';
+import { createPersistentOrders } from '@eps/core/commerce/application/persistent-orders';
 import { createHoldExpiry, createPersistentReservations } from '@eps/core/commerce/application/persistent-reservations';
 import { TicketingError, invalid } from '@eps/core/commerce/domain/ticketing';
 import { createDynamoAdmissionStore } from '@eps/dynamo/admission';
@@ -8,6 +9,7 @@ import { createDynamoCatalogReader } from '@eps/dynamo/catalog-reader';
 import { createDynamoGuestSessions, type GuestSessions } from '@eps/dynamo/guest-sessions';
 import { createDynamoHoldExpiryStore } from '@eps/dynamo/hold-expiry';
 import { createDynamoInventoryReader } from '@eps/dynamo/inventory';
+import { createDynamoOrderStore } from '@eps/dynamo/orders';
 import { createDynamoReservationStore } from '@eps/dynamo/reservations';
 import { createProductionCatalog } from '../../../packages/bootstrap/src/aws-catalog.ts';
 import { apiHeaders, missingResource, respondWithCatalog, type PublicCatalog } from './public-catalog.ts';
@@ -21,10 +23,14 @@ export type StagingReply = { status: number; headers: Record<string, string>; co
 
 const sessionCookie = 'eps_staging_session';
 const sessionSeconds = 8 * 60 * 60;
-const checkoutMode = 'HOLD_ONLY';
 const queuePath = /^\/v1\/events\/([A-Za-z0-9_-]{1,128})\/queue$/u;
 const reservationPath = /^\/v1\/reservations\/([A-Za-z0-9_-]{1,128})$/u;
+const orderPath = /^\/v1\/orders\/([A-Za-z0-9_-]{1,128})$/u;
 const csrf = (credential: string) => hash(`eps/staging/csrf/v1:${credential}`);
+
+function orderPreview(order: Awaited<ReturnType<ReturnType<typeof createPersistentOrders>['getOrder']>>) {
+  return { ...order, checkoutMode: 'ORDER_PREVIEW' } as const;
+}
 
 function parseBody(request: StagingHttp, headers: Headers): unknown {
   if (headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
@@ -35,12 +41,13 @@ function parseBody(request: StagingHttp, headers: Headers): unknown {
   catch { throw invalid('Cererea trebuie să conțină JSON valid.'); }
 }
 
-export function stagingHandler({ origin, guestSessions, catalog, admission, reservations, expiry, queueEvents, clock = Date.now }: {
+export function stagingHandler({ origin, guestSessions, catalog, admission, reservations, orders, expiry, queueEvents, clock = Date.now }: {
   origin: string;
   guestSessions: GuestSessions;
   catalog: PublicCatalog;
   admission: ReturnType<typeof createPersistentAdmission>;
   reservations: ReturnType<typeof createPersistentReservations>;
+  orders?: ReturnType<typeof createPersistentOrders>;
   expiry: ReturnType<typeof createHoldExpiry>;
   queueEvents: readonly string[];
   clock?: () => number;
@@ -49,6 +56,7 @@ export function stagingHandler({ origin, guestSessions, catalog, admission, rese
   if (origin !== local.origin || local.protocol !== 'http:' || local.hostname !== 'localhost') {
     throw new Error('Staging requires an HTTP localhost origin');
   }
+  const checkoutMode = orders ? 'ORDER_PREVIEW' : 'HOLD_ONLY';
 
   async function http(event: StagingHttp): Promise<Response> {
     const correlationId = randomUUID();
@@ -73,7 +81,9 @@ export function stagingHandler({ origin, guestSessions, catalog, admission, rese
       const queue = eventId && (method === 'GET' || method === 'POST');
       const reserve = method === 'POST' && path === '/v1/reservations';
       const held = reservationId && (method === 'GET' || method === 'PATCH');
-      if (!sessionPath && !queue && !reserve && !held) return missingResource(correlationId);
+      const startOrder = orders && method === 'POST' && path === '/v1/orders';
+      const orderId = orders && method === 'GET' ? orderPath.exec(path)?.[1] : undefined;
+      if (!sessionPath && !queue && !reserve && !held && !startOrder && !orderId) return missingResource(correlationId);
       let credential = cookieProof(headers.get('Cookie') ?? '', sessionCookie);
       let session = credential ? await guestSessions.read(hash(credential), clock()) : undefined;
       if (sessionPath) {
@@ -89,6 +99,7 @@ export function stagingHandler({ origin, guestSessions, catalog, admission, rese
       if (!session || !credential) throw new TicketingError(401, 'SESSION_REQUIRED', 'Reîncarcă pagina pentru a continua.');
       if (method === 'GET') {
         if (queue && eventId) return json(await admission.getQueue(session.sessionId, eventId));
+        if (orders && orderId) return json(orderPreview(await orders.getOrder({ sessionId: session.sessionId }, orderId)));
         return json({ ...await reservations.getReservation(session.sessionId, reservationId!), checkoutMode });
       }
 
@@ -106,6 +117,13 @@ export function stagingHandler({ origin, guestSessions, catalog, admission, rese
         const input = routes.reserve.body.safeParse(payload);
         if (!input.success) throw invalid('Datele cererii sunt invalide.');
         return json({ ...await reservations.reserve(session.sessionId, input.data, key), checkoutMode }, 201);
+      }
+      if (orders && startOrder) {
+        const input = routes.startOrder.body.safeParse(payload);
+        if (!input.success) throw invalid('Datele cererii sunt invalide.');
+        if (input.data.reservationVersion === undefined) throw invalid('Versiunea rezervării este necesară.');
+        const { buyer, reservationId, reservationVersion } = input.data;
+        return json(orderPreview(await orders.startOrder({ sessionId: session.sessionId }, { buyer, reservationId, reservationVersion }, key)), 201);
       }
       const input = routes.replace.body.safeParse(payload);
       if (!input.success) throw invalid('Datele cererii sunt invalide.');
@@ -147,12 +165,14 @@ export function stagingHandler({ origin, guestSessions, catalog, admission, rese
 let deployed: ReturnType<typeof stagingHandler> | undefined;
 export function handler(event: StagingInvocation) {
   if (!deployed) {
-    const { EPS_PROFILE, CATALOG_TABLE, COMMERCE_TABLE, ACCOUNTS_TABLE, WAITING_INDEX, HOLD_DUE_INDEX, QUEUE_EVENT_IDS, STAGING_ORIGIN } = process.env;
+    const { EPS_PROFILE, CATALOG_TABLE, COMMERCE_TABLE, ACCOUNTS_TABLE, WAITING_INDEX, HOLD_DUE_INDEX,
+      QUEUE_EVENT_IDS, STAGING_ORIGIN, STAGING_PAYMENT_MODE } = process.env;
     if (EPS_PROFILE !== 'aws-staging' || CATALOG_TABLE !== 'eps-staging-catalog' || COMMERCE_TABLE !== 'eps-staging-commerce' ||
       ACCOUNTS_TABLE !== 'eps-staging-accounts' || WAITING_INDEX !== 'waiting' || HOLD_DUE_INDEX !== 'hold-due' || !STAGING_ORIGIN) {
       throw new Error('Stage reservations require the isolated AWS staging tables and indexes');
     }
     const tables = { catalogTableName: CATALOG_TABLE, commerceTableName: COMMERCE_TABLE };
+    const checkoutMode = STAGING_PAYMENT_MODE === 'ORDER_PREVIEW' ? 'ORDER_PREVIEW' : 'HOLD_ONLY';
     deployed = stagingHandler({
       origin: STAGING_ORIGIN,
       guestSessions: createDynamoGuestSessions({ tableName: ACCOUNTS_TABLE }),
@@ -161,6 +181,9 @@ export function handler(event: StagingInvocation) {
       admission: createPersistentAdmission(createDynamoAdmissionStore({ ...tables, waitingIndexName: WAITING_INDEX }),
         { clock: Date.now, id: randomUUID, permitMs: 180_000 }),
       reservations: createPersistentReservations(createDynamoReservationStore(tables), { clock: Date.now, id: randomUUID, holdMs: 120_000 }),
+      orders: checkoutMode === 'ORDER_PREVIEW'
+        ? createPersistentOrders(createDynamoOrderStore({ ...tables, retentionSeconds: 86_400 }), { clock: Date.now, id: randomUUID })
+        : undefined,
       expiry: createHoldExpiry(createDynamoHoldExpiryStore({ tableName: COMMERCE_TABLE, indexName: HOLD_DUE_INDEX }), { clock: Date.now }),
       queueEvents: (QUEUE_EVENT_IDS ?? '').split(',').filter(id => /^[A-Za-z0-9_-]{1,128}$/u.test(id)),
     });

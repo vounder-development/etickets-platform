@@ -1026,7 +1026,8 @@
                           "checkoutMode": {
                             "type": "string",
                             "enum": [
-                              "HOLD_ONLY"
+                              "HOLD_ONLY",
+                              "ORDER_PREVIEW"
                             ]
                           }
                         },
@@ -1648,8 +1649,15 @@
                     "checkoutMode": {
                       "type": "string",
                       "enum": [
-                        "HOLD_ONLY"
+                        "HOLD_ONLY",
+                        "ORDER_PREVIEW"
                       ]
+                    },
+                    "orderId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[a-zA-Z0-9_-]+$"
                     }
                   },
                   "required": [
@@ -1792,8 +1800,15 @@
                     "checkoutMode": {
                       "type": "string",
                       "enum": [
-                        "HOLD_ONLY"
+                        "HOLD_ONLY",
+                        "ORDER_PREVIEW"
                       ]
+                    },
+                    "orderId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[a-zA-Z0-9_-]+$"
                     }
                   },
                   "required": [
@@ -1992,8 +2007,15 @@
                     "checkoutMode": {
                       "type": "string",
                       "enum": [
-                        "HOLD_ONLY"
+                        "HOLD_ONLY",
+                        "ORDER_PREVIEW"
                       ]
+                    },
+                    "orderId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[a-zA-Z0-9_-]+$"
                     }
                   },
                   "required": [
@@ -2086,6 +2108,12 @@
                     "minLength": 1,
                     "maxLength": 128,
                     "pattern": "^[a-zA-Z0-9_-]+$"
+                  },
+                  "reservationVersion": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "maximum": 9007199254740991
                   },
                   "buyer": {
                     "type": "object",
@@ -2211,6 +2239,12 @@
                     },
                     "nextPollMs": {
                       "type": "number"
+                    },
+                    "checkoutMode": {
+                      "type": "string",
+                      "enum": [
+                        "ORDER_PREVIEW"
+                      ]
                     }
                   },
                   "required": [
@@ -2371,6 +2405,12 @@
                     },
                     "nextPollMs": {
                       "type": "number"
+                    },
+                    "checkoutMode": {
+                      "type": "string",
+                      "enum": [
+                        "ORDER_PREVIEW"
+                      ]
                     }
                   },
                   "required": [
@@ -2559,6 +2599,12 @@
                     },
                     "nextPollMs": {
                       "type": "number"
+                    },
+                    "checkoutMode": {
+                      "type": "string",
+                      "enum": [
+                        "ORDER_PREVIEW"
+                      ]
                     }
                   },
                   "required": [
@@ -3014,6 +3060,12 @@
                       },
                       "nextPollMs": {
                         "type": "number"
+                      },
+                      "checkoutMode": {
+                        "type": "string",
+                        "enum": [
+                          "ORDER_PREVIEW"
+                        ]
                       }
                     },
                     "required": [

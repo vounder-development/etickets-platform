@@ -6,7 +6,7 @@ import { notFound } from '../../packages/core/src/commerce/domain/ticketing.ts';
 
 const origin = 'http://localhost:3001';
 
-test('staging binds a durable guest to admission and holds, with CSRF and no payment route', async () => {
+test('staging isolates admission, reservations and test orders to the durable guest and uses CSRF for changes', async () => {
   const sessions = new Map<string, GuestSession>();
   const owner = new Map<string, string>();
   const now = Date.parse('2027-01-01T10:00:00Z');
@@ -82,4 +82,36 @@ test('staging binds a durable guest to admission and holds, with CSRF and no pay
   assert.equal((await call('PATCH', '/v1/reservations/hold-1', actor, { offerId: 'ga', offerVersion: 1, quantity: 2, version: 1 })).status, 200);
   assert.equal((await call('POST', '/v1/orders', actor, { reservationId: hold.reservationId })).status, 404);
   assert.deepEqual(await handle({ operation: 'tick', scheduledAt: new Date(now).toISOString() }), { examined: 2, released: 1, admitted: 1 });
+
+  const buyer = { firstName: 'Test', lastName: 'Staging', email: 'buyer@example.invalid' };
+  const orderInput = { buyer, reservationId: hold.reservationId, reservationVersion: hold.version };
+  const order = {
+    orderId: 'order-1', orderReference: 'EPS-ORDER1', eventId: hold.eventId, eventTitle: 'Fixture',
+    status: 'PAYMENT_STARTING', paymentStatus: 'NOT_STARTED', nextAction: 'NONE',
+    totalMinor: hold.totalMinor, currency: hold.currency, quantity: hold.quantity, accessType: hold.accessType,
+    createdAt: new Date(now).toISOString(),
+  } as const;
+  handle = stagingHandler({ ...dependencies, orders: {
+    async startOrder(actor, input, key) {
+      assert.equal(actor.sessionId, owner.get(hold.reservationId));
+      assert.deepEqual(input, orderInput);
+      assert.equal(key, 'attempt-test');
+      return order;
+    },
+    async getOrder(actor, id) {
+      if (actor.sessionId !== owner.get(hold.reservationId) || id !== order.orderId) throw notFound();
+      return order;
+    },
+  } });
+  assert.equal(JSON.parse((await call('GET', '/v1/reservations/hold-1', actor)).body).checkoutMode, 'ORDER_PREVIEW');
+  assert.equal((await call('POST', '/v1/orders', actor, { buyer, reservationId: hold.reservationId })).status, 400);
+  assert.equal((await call('POST', '/v1/orders', { ...actor, 'x-csrf-token': 'invalid' }, orderInput)).status, 403);
+  assert.equal((await call('POST', '/v1/orders', actor, { ...orderInput, sessionId: 'forged' })).status, 400);
+  const saved = await call('POST', '/v1/orders', actor, orderInput);
+  assert.equal(saved.status, 201);
+  assert.deepEqual(JSON.parse(saved.body), { ...order, checkoutMode: 'ORDER_PREVIEW' });
+  assert.deepEqual(JSON.parse((await call('GET', '/v1/orders/order-1', actor)).body), JSON.parse(saved.body));
+  assert.equal((await call('GET', '/v1/orders/order-1')).status, 401);
+  assert.equal((await call('GET', '/v1/orders/order-1', { cookie: otherCookie })).status, 404);
+  assert.equal((await call('POST', '/v1/orders/order-1/payment-attempts', actor, {})).status, 404);
 });

@@ -23,7 +23,7 @@ const ticketOptions = new Map(announcedTicketOptions.flatMap(({ eventIds, option
 
 export function createProductionCatalog(repository: PublishedCatalog, clock = Date.now, inventory?: InventoryReader, {
   checkoutMode,
-}: { checkoutMode?: 'HOLD_ONLY' } = {}) {
+}: { checkoutMode?: 'HOLD_ONLY' | 'ORDER_PREVIEW' } = {}) {
   async function project(events: readonly EventDetails[], now = clock()) {
     const eventsWithOffers = events.filter(event => event.offers.length);
     let availability: Availability | undefined;

@@ -6,6 +6,7 @@
     "./catalog": "./src/catalog.ts",
     "./catalog-reader": "./src/catalog-read.ts",
     "./inventory": "./src/inventory.ts",
+    "./orders": "./src/orders.ts",
     "./reservations": "./src/reservations.ts",
     "./hold-expiry": "./src/hold-expiry.ts",
     "./accounts": "./src/accounts.ts",

@@ -189,11 +189,16 @@ case "$command" in
     umask 077
     init_environment_backend "$staging_dir"
     terraform -chdir="$staging_dir" validate
+    set --
+    if [ -n "${NETOPIA_SANDBOX_SECRET_ARN:-}" ]; then
+      set -- "-var=netopia_sandbox_secret_arn=$NETOPIA_SANDBOX_SECRET_ARN"
+    fi
     terraform -chdir="$staging_dir" plan -input=false -lock-timeout=5m \
       -var="aws_account_id=$account" -var="aws_region=$region" \
       -var="staging_package_path=$build_dir/staging.zip" \
       -var="staging_origin=${STAGING_ORIGIN:-http://localhost:3001}" \
-      -out="$build_dir/staging.tfplan"
+      -var="staging_payment_mode=${STAGING_PAYMENT_MODE:-ORDER_PREVIEW}" \
+      -out="$build_dir/staging.tfplan" "$@"
     ;;
   staging-apply)
     terraform -chdir="$staging_dir" apply -input=false -lock-timeout=5m "$build_dir/staging.tfplan"
