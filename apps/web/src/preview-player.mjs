@@ -1,9 +1,11 @@
 const clipSeconds = 30;
 const videoIdPattern = /^[a-zA-Z0-9_-]{11}$/u;
 const apiTimeout = 12_000;
+const autoplayRecoveryDelay = 1_750;
 const minimumVisible = 0.500001;
 const status = { ended: 0, playing: 1, paused: 2, buffering: 3 };
 const autoplayBlocked = "Browserul a blocat pornirea automată. Apasă Redare în playerul video.";
+const startupPending = "Redarea nu a pornit. Apasă Redare în playerul video.";
 const unavailable = "Previzualizarea nu este disponibilă.";
 let apiPromise;
 let pauseCurrentPlayer;
@@ -46,10 +48,10 @@ function iframeApi(view, page) {
   return apiPromise;
 }
 
-function iframeSource(track, origin, elapsed) {
+function iframeSource(track, origin, elapsed, autoplay) {
   const url = new URL(`https://www.youtube-nocookie.com/embed/${track.videoId}`);
   url.search = new URLSearchParams({
-    origin, enablejsapi: "1", controls: "1", autoplay: "0", playsinline: "1",
+    origin, enablejsapi: "1", controls: "1", autoplay: autoplay ? "1" : "0", playsinline: "1",
     start: String(track.startSeconds + Math.floor(elapsed)), end: String(track.startSeconds + clipSeconds),
   }).toString();
   return url.href;
@@ -99,13 +101,37 @@ export function createYoutubePreviewPlayer(tracks = [], {
     if (pauseCurrentPlayer === pause) pauseCurrentPlayer = undefined;
   }
 
+  function visibleElement(element) {
+    if (page.visibilityState !== "visible" || !element.isConnected
+      || element.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) return false;
+    const bounds = element.getBoundingClientRect();
+    if (bounds.width < 200 || bounds.height < 200) return false;
+    const viewport = view.visualViewport;
+    const viewportLeft = viewport?.offsetLeft ?? 0;
+    const viewportTop = viewport?.offsetTop ?? 0;
+    let left = Math.max(bounds.left, viewportLeft);
+    let top = Math.max(bounds.top, viewportTop);
+    let right = Math.min(bounds.right, viewportLeft + (viewport?.width ?? view.innerWidth));
+    let bottom = Math.min(bounds.bottom, viewportTop + (viewport?.height ?? view.innerHeight));
+    for (let parent = element.parentElement; parent && parent !== page.documentElement; parent = parent.parentElement) {
+      const style = view.getComputedStyle(parent);
+      if (style.visibility !== "visible" || style.opacity === "0") return false;
+      if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+      const rect = parent.getBoundingClientRect();
+      if (style.overflowX !== "visible") {
+        left = Math.max(left, rect.left + parent.clientLeft);
+        right = Math.min(right, rect.left + parent.clientLeft + parent.clientWidth);
+      }
+      if (style.overflowY !== "visible") {
+        top = Math.max(top, rect.top + parent.clientTop);
+        bottom = Math.min(bottom, rect.top + parent.clientTop + parent.clientHeight);
+      }
+    }
+    return Math.max(0, right - left) * Math.max(0, bottom - top) > bounds.width * bounds.height / 2;
+  }
+
   function visible(current) {
-    if (!current?.intersects || page.visibilityState !== "visible" || !current.frame.isConnected) return false;
-    const { width, height, left, right, top, bottom } = current.frame.getBoundingClientRect();
-    const visibleWidth = Math.max(0, Math.min(right, view.innerWidth) - Math.max(left, 0));
-    const visibleHeight = Math.max(0, Math.min(bottom, view.innerHeight) - Math.max(top, 0));
-    return width >= 200 && height >= 200 && visibleWidth * visibleHeight > width * height / 2
-      && (!current.frame.checkVisibility || current.frame.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+    return !!current?.intersects && visibleElement(current.frame);
   }
 
   function clearPlayback(current) {
@@ -114,6 +140,7 @@ export function createYoutubePreviewPlayer(tracks = [], {
     if (!current) return;
     view.clearInterval(current.progressTimer);
     view.clearTimeout(current.playTimer);
+    view.clearTimeout(current.recoveryTimer);
     current.progressTimer = undefined;
     current.playTimer = undefined;
     current.issued = false;
@@ -161,21 +188,42 @@ export function createYoutubePreviewPlayer(tracks = [], {
     if (duration !== state.duration || Math.floor(elapsed) !== Math.floor(state.elapsed)) update({ duration, elapsed });
   }
 
-  function blocked(current) {
+  function showNativePlay(current, error) {
     if (session !== current || !requested || !current.issued || state.playing) return;
     clearPlayback(current);
-    update({ error: autoplayBlocked, pending: false });
+    update({ error, pending: false });
+  }
+
+  function beginPlaybackAttempt(current) {
+    current.issued = true;
+    current.playTimer = view.setTimeout(() => showNativePlay(current, startupPending), apiTimeout);
   }
 
   function playIfVisible(current) {
     if (session !== current || !requested || !current.ready || current.issued || !visible(current)) return;
-    current.issued = true;
-    current.playTimer = view.setTimeout(() => blocked(current), apiTimeout);
+    beginPlaybackAttempt(current);
     current.player.playVideo();
   }
 
+  function recoverStalledAutoplay(current) {
+    const pending = () => session === current && requested && current.issued && !current.hasPlayed;
+    if (current.recoveryScheduled || !pending()) return;
+    current.recoveryScheduled = true;
+    current.recoveryTimer = view.setTimeout(() => {
+      if (!pending() || !visible(current)) return;
+      const providerState = current.player.getPlayerState();
+      if (providerState === status.playing) stateChanged(current, { data: providerState });
+      else current.player.playVideo();
+    }, autoplayRecoveryDelay);
+  }
+
   function stateChanged(current, event) {
-    if (session !== current || !current.ready) return;
+    if (session !== current) return;
+    if (!current.ready) {
+      current.lastState = event.data;
+      if (event.data === status.playing) current.hasPlayed = true;
+      return;
+    }
     switch (event.data) {
       case status.playing:
         if (!visible(current)) return pause();
@@ -184,6 +232,7 @@ export function createYoutubePreviewPlayer(tracks = [], {
         current.hasPlayed = true;
         current.issued = true;
         view.clearTimeout(current.playTimer);
+        view.clearTimeout(current.recoveryTimer);
         view.clearInterval(current.progressTimer);
         current.progressTimer = view.setInterval(() => progress(current), 250);
         update({ playing: true, pending: false, error: undefined });
@@ -212,7 +261,6 @@ export function createYoutubePreviewPlayer(tracks = [], {
     frame.allow = "autoplay; encrypted-media; fullscreen";
     frame.allowFullscreen = true;
     frame.referrerPolicy = "strict-origin-when-cross-origin";
-    frame.src = iframeSource(track, view.location.origin, state.elapsed);
     const current = { frame, track, intersects: false, wasVisible: false, ready: false, issued: false, hasPlayed: false };
     session = current;
     const fail = () => {
@@ -223,6 +271,13 @@ export function createYoutubePreviewPlayer(tracks = [], {
 
     if (!view.IntersectionObserver) return fail();
     mount.append(frame);
+    const autoplay = !!view.navigator?.userActivation?.isActive && requested && visibleElement(mount) && visibleElement(frame);
+    if (autoplay) {
+      current.intersects = true;
+      current.wasVisible = true;
+      beginPlaybackAttempt(current);
+    }
+    frame.src = iframeSource(track, view.location.origin, state.elapsed, autoplay);
     current.observer = new view.IntersectionObserver(entries => {
       if (session !== current) return;
       current.intersects = entries.some(entry => entry.target === frame && entry.isIntersecting && entry.intersectionRatio >= minimumVisible);
@@ -238,10 +293,14 @@ export function createYoutubePreviewPlayer(tracks = [], {
           current.player = target;
           current.ready = true;
           view.clearTimeout(current.readyTimer);
+          const providerState = current.player.getPlayerState();
+          if (Object.values(status).includes(providerState)) stateChanged(current, { data: providerState });
+          else if (current.lastState !== undefined) stateChanged(current, { data: current.lastState });
+          if (autoplay) recoverStalledAutoplay(current);
           playIfVisible(current);
         },
         onStateChange: event => stateChanged(current, event),
-        onAutoplayBlocked: () => blocked(current),
+        onAutoplayBlocked: () => showNativePlay(current, autoplayBlocked),
         onError: fail,
       } });
     }).catch(fail);

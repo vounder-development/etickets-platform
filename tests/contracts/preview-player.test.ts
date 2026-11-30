@@ -15,6 +15,7 @@ class Frame {
   width = '';
   height = '';
   referrerPolicy = '';
+  parentElement?: Surface;
   bounds = { width: 200, height: 200, left: 0, right: 200, top: 0, bottom: 200 };
 
   getBoundingClientRect() {
@@ -23,6 +24,25 @@ class Frame {
 
   remove() {
     this.isConnected = false;
+  }
+}
+
+class Surface {
+  isConnected = true;
+  parentElement?: Surface;
+  bounds = { width: 200, height: 200, left: 0, right: 200, top: 0, bottom: 200 };
+  style = { visibility: 'visible', opacity: '1', overflowX: 'visible', overflowY: 'visible' };
+  clientLeft = 0;
+  clientTop = 0;
+  clientWidth = 200;
+  clientHeight = 200;
+
+  getBoundingClientRect() { return this.bounds; }
+
+  append(frame: Frame) {
+    frame.isConnected = true;
+    frame.parentElement = this;
+    frame.bounds = { ...this.bounds };
   }
 }
 
@@ -39,6 +59,7 @@ class YoutubePlayer {
   destroyed = false;
   current: number;
   duration = 240;
+  providerState = -1;
   readonly frame: Frame;
   readonly events: YoutubeEvents;
 
@@ -49,17 +70,18 @@ class YoutubePlayer {
   }
 
   playVideo() { this.plays++; }
+  getPlayerState() { return this.providerState; }
   getCurrentTime() { return this.current; }
   getDuration() { return this.duration; }
   destroy() { this.destroyed = true; this.frame.remove(); }
   ready() { this.events.onReady({ target: this }); }
-  emit(data: number) { this.events.onStateChange({ data }); }
+  emit(data: number) { this.providerState = data; this.events.onStateChange({ data }); }
 }
 
 function fixture() {
   const players: YoutubePlayer[] = [];
   const frames: Frame[] = [];
-  const timers = new Map<number, () => void>();
+  const timers = new Map<number, { callback: () => void; delay: number }>();
   const intervals = new Map<number, () => void>();
   let timerId = 0;
   let intersection: ObserverCallback | undefined;
@@ -77,9 +99,11 @@ function fixture() {
   });
   const view = Object.assign(new EventTarget(), {
     location: { origin: 'https://eps.test' },
+    navigator: { userActivation: { isActive: false } },
     innerWidth: 1000,
     innerHeight: 1000,
-    setTimeout(callback: () => void) { timers.set(++timerId, callback); return timerId; },
+    getComputedStyle(element: Surface) { return element.style; },
+    setTimeout(callback: () => void, delay: number) { timers.set(++timerId, { callback, delay }); return timerId; },
     clearTimeout(id: number) { timers.delete(id); },
     setInterval(callback: () => void) { intervals.set(++timerId, callback); return timerId; },
     clearInterval(id: number) { intervals.delete(id); },
@@ -89,7 +113,7 @@ function fixture() {
       disconnect() {}
     },
   });
-  const mount = { append(frame: Frame) { frame.isConnected = true; } };
+  const mount = new Surface();
   const player = createYoutubePreviewPlayer(tracks, {
     view, page,
     async loadApi() {
@@ -110,8 +134,113 @@ function fixture() {
       intersection([{ target: observedFrame, isIntersecting: ratio > 0, intersectionRatio: ratio }]);
     },
     progress() { for (const callback of [...intervals.values()]) callback(); },
+    expire(through = Infinity) {
+      for (const [id, { callback, delay }] of [...timers].sort((left, right) => left[1].delay - right[1].delay)) {
+        if (delay <= through && timers.delete(id)) callback();
+      }
+    },
   };
 }
+
+test('a visible first gesture asks the browser to start before the widget API and never requests playback twice', async t => {
+  const app = fixture();
+  const { player } = app;
+  t.after(() => player.dispose());
+  app.view.navigator.userActivation.isActive = true;
+  player.toggle();
+  player.attach(app.mount);
+  assert.equal(app.loads, 0);
+  assert.equal(new URL(app.frames[0]!.src).searchParams.get('autoplay'), '1');
+  app.view.navigator.userActivation.isActive = false;
+  await setImmediate();
+  const native = app.players[0]!;
+  native.providerState = 1;
+  native.ready();
+  assert.equal(player.state.playing, true);
+  assert.equal(player.state.pending, false);
+  app.intersection(1);
+  app.expire(2_000);
+  assert.equal(native.plays, 0);
+});
+
+test('one recovery command retries a visible unstarted native autoplay request', async t => {
+  const app = fixture();
+  const { player } = app;
+  t.after(() => player.dispose());
+  app.view.navigator.userActivation.isActive = true;
+  player.toggle();
+  player.attach(app.mount);
+  await setImmediate();
+  const native = app.players[0]!;
+  native.ready();
+  assert.equal(native.plays, 0);
+  app.expire(2_000);
+  assert.equal(native.plays, 1);
+  native.ready();
+  app.expire(2_000);
+  assert.equal(native.plays, 1);
+  native.emit(1);
+  assert.equal(player.state.playing, true);
+});
+
+test('a detected autoplay block suppresses recovery and allows the provider control to start playback', async t => {
+  const app = fixture();
+  const { player } = app;
+  t.after(() => player.dispose());
+  app.view.navigator.userActivation.isActive = true;
+  player.toggle();
+  player.attach(app.mount);
+  await setImmediate();
+  const native = app.players[0]!;
+  native.ready();
+  native.events.onAutoplayBlocked();
+  app.expire(2_000);
+  assert.equal(native.plays, 0);
+  assert.equal(player.state.open, true);
+  assert.equal(player.state.pending, false);
+  assert.match(player.state.error ?? '', /Browserul a blocat/);
+  native.emit(1);
+  assert.equal(player.state.playing, true);
+});
+
+test('a cropped iframe never requests autoplay under the gesture and only starts after becoming more than half visible', async t => {
+  const app = fixture();
+  const { player } = app;
+  t.after(() => player.dispose());
+  const clip = new Surface();
+  clip.style.overflowX = 'hidden';
+  clip.clientWidth = 100;
+  app.mount.parentElement = clip;
+  app.view.navigator.userActivation.isActive = true;
+  player.toggle();
+  player.attach(app.mount);
+  assert.equal(new URL(app.frames[0]!.src).searchParams.get('autoplay'), '0');
+  await setImmediate();
+  const native = app.players[0]!;
+  native.ready();
+  app.intersection(.51);
+  assert.equal(native.plays, 0);
+  clip.clientWidth = 160;
+  app.intersection(.8);
+  assert.equal(native.plays, 1);
+});
+
+test('a stalled browser start offers the native control without claiming the browser blocked autoplay', async t => {
+  const app = fixture();
+  const { player } = app;
+  t.after(() => player.dispose());
+  app.view.navigator.userActivation.isActive = true;
+  player.toggle();
+  player.attach(app.mount);
+  await setImmediate();
+  const native = app.players[0]!;
+  native.ready();
+  app.expire();
+  assert.equal(player.state.open, true);
+  assert.equal(player.state.pending, false);
+  assert.equal(player.state.error, 'Redarea nu a pornit. Apasă Redare în playerul video.');
+  assert.equal(native.plays, 1);
+});
 
 test('loads a visible 200px iframe only on request and resumes from relative playback time up to the original clip end', async t => {
   const app = fixture();

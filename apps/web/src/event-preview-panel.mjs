@@ -1,4 +1,5 @@
 import { createElement as h, useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { createYoutubePreviewPlayer } from "./preview-player.mjs";
 
 const mobileViewport = "(max-width: 767px)";
@@ -63,7 +64,15 @@ export function useEventPreview(tracks, mobile) {
       current?.dispose();
     };
   }, [tracks, mobile]);
-  return preview && { ...preview, attach, reveal: () => revealVideo(surface.current) };
+  return preview && {
+    ...preview,
+    attach,
+    fromGesture(action, reveal = true) {
+      if (reveal) revealVideo(surface.current);
+      // Mount the visible iframe during the click that requested it.
+      flushSync(action);
+    },
+  };
 }
 
 export function EventPreviewPanel({ id, preview }) {
@@ -90,18 +99,6 @@ export function EventPreviewPanel({ id, preview }) {
         h("rect", { x: 60, y: 70, width: 12, height: 7, rx: 2, transform: "rotate(-40 66 74)", fill: "#EF233C" }),
       ),
     ),
-    open && h("div", { className: "eps-preview-media" },
-      h("div", { className: "eps-preview-video", ref: preview.attach }),
-      h("button", {
-        type: "button", className: "eps-preview-close", "aria-label": "Închide playerul video",
-        onClick: (event) => {
-          event.currentTarget.closest("aside")?.querySelector(".eps-preview-toggle")?.focus({ preventScroll: true });
-          player.pause();
-        },
-      }, h("svg", { width: 16, height: 16, viewBox: "0 0 16 16", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", "aria-hidden": true },
-        h("path", { d: "M4 4l8 8M12 4l-8 8" }),
-      )),
-    ),
     h("div", { className: "eps-preview-track", "aria-live": "polite" },
       track && h("span", { className: "eps-preview-state" }, `${status} · ${track.artist}`),
       h("span", { className: "eps-preview-title" }, track ? track.title || track.artist : "Mostră audio indisponibilă"),
@@ -116,19 +113,17 @@ export function EventPreviewPanel({ id, preview }) {
       h("div", { className: "eps-preview-clock" }, h("span", null, clock(elapsed)), h("span", null, clock(duration))),
     ),
     track && h("div", { className: "eps-preview-actions" },
-      h("button", { type: "button", className: "eps-preview-toggle", onClick: () => {
-        if (!playing && !pending) preview.reveal();
-        player.toggle();
-      } }, action),
-      player.canSkip && h("button", { type: "button", className: "eps-preview-next", "aria-label": "Următorul artist", onClick: () => {
-        preview.reveal();
-        player.next();
-      } },
+      h("button", { type: "button", className: "eps-preview-toggle", onClick: () => preview.fromGesture(player.toggle, !playing && !pending) }, action),
+      player.canSkip && h("button", {
+        type: "button", className: "eps-preview-next", "aria-label": "Următorul artist",
+        onClick: () => preview.fromGesture(player.next),
+      },
         h("svg", { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.4, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
           h("path", { d: "M5 5l10 7-10 7zM19 5v14" }),
         ),
       ),
     ),
+    open && h("div", { className: "eps-preview-video", ref: preview.attach }),
     error && h("p", { className: "eps-preview-error", role: "status" }, error),
   );
 }
