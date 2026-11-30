@@ -1,5 +1,6 @@
 import { publicEvent } from '../../core/src/catalog/application/catalog.ts';
 import type { EventDetails, PublicEventDetail } from '../../core/src/catalog/domain/event.ts';
+import { beachPlease2025 } from './beach-please-2025.ts';
 
 const schedule = [
   { artist: 'Mara Static', stage: 'Scena Principală', startsAt: '2027-07-24T15:00:00Z' },
@@ -31,4 +32,8 @@ export const squadDemoEvent: EventDetails = {
 
 export function privateSquadDemoEvent(now: number): PublicEventDetail {
   return { ...publicEvent(squadDemoEvent, () => undefined, now), offers: [] };
+}
+
+export function privateSquadEvents(now: number): PublicEventDetail[] {
+  return [beachPlease2025, privateSquadDemoEvent(now)];
 }

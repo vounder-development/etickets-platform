@@ -1,0 +1,235 @@
+import type { PublicEventDetail } from '../../core/src/catalog/domain/event.ts';
+
+// Announced set times from Festivawl's July 2025 archive. Times are local to Costinești (EEST).
+const timetable = `
+9 Essence Stage
+18:00 18:30 ANDREI
+18:30 18:55 CERCEL & LUCAWTS
+18:55 19:25 DZWS
+19:25 19:50 ADI ISTRATE
+19:50 20:20 SHIFT
+20:20 20:45 JOHNY ROMANO
+20:45 21:15 RARES
+21:15 22:10 SURPRISE ANNIVERSARY PERFORMANCE
+22:10 23:05 DJ JAY SREMM
+23:05 00:00 DJ NA-NO
+00:00 00:55 DJ CASH
+00:55 01:30 ALBERT NBN
+01:30 02:05 AZTECA & SARBA & RAY
+02:05 02:40 NOUA UNSPE
+02:40 03:05 ADELINMM
+03:05 04:00 RAVA
+
+9 Tram Stage
+18:00 19:00 RADUL
+19:00 20:00 N'AMOUR B2B NA-NO
+20:00 22:00 HRISCU
+22:00 00:00 CANDINO D
+00:00 02:00 ARIAS
+02:00 04:00 ADRIAN SAGUNA B2B TOM ENZY
+
+10 Main Stage
+18:00 18:35 COJO
+18:35 19:05 YNY SEBI
+19:05 19:30 SPECIAL PERFORMANCE
+19:30 20:15 IDK
+20:15 21:15 SPECIAL ANNIVERSARY PERFORMANCE
+21:15 22:00 SWAE LEE
+22:00 22:30 SPECIAL PERFORMANCE
+22:30 00:20 YEAT
+00:20 01:45 YOUNG THUG
+01:45 02:30 LANCEY FOUX
+02:30 02:55 SPECIAL PERFORMANCE
+02:55 03:35 LAZER DIM 700
+03:35 04:25 RAVA
+04:25 05:00 MGK666
+
+10 Essence Stage
+17:00 17:35 DIZO
+17:35 18:05 BLIND DATE
+18:05 18:40 RYAA
+18:40 19:20 GHOSTY PUNK
+19:20 20:00 ARKANIAN
+20:00 20:40 SPANIA'99
+20:40 21:20 SEROTONE
+21:20 22:00 CEZAR GUNA
+22:00 22:55 CALINACHO
+22:55 00:00 TUSSIN
+00:00 01:05 HVNDS
+01:05 02:15 GRIDAN
+02:15 03:15 YNY SEBI
+03:15 04:15 M.G.L.
+04:15 05:00 DZWS
+
+10 Tram Stage
+18:00 20:00 SEBASTIAN
+20:00 22:00 DJ IONITA
+22:00 00:00 ANDREW BARABANGEA
+00:00 02:00 DUMAD
+02:00 03:00 LUCILLE
+03:00 04:00 DENY B2B U GIN
+04:00 05:00 MENTOL
+
+11 Main Stage
+18:00 18:25 GHEBOASA
+18:25 19:05 ERIKA ISAC
+19:05 19:35 M.G.L.
+19:35 20:05 SPECIAL PERFORMANCE
+20:05 20:45 NOUA UNSPE
+20:45 21:20 SPECIAL PERFORMANCE
+21:20 22:05 LIL TJAY
+22:05 22:35 SPECIAL PERFORMANCE
+22:35 00:00 RICK ROSS
+00:00 01:20 21 SAVAGE
+01:20 02:20 CA$H COBAIN
+02:20 03:40 DESTROY LONELY
+03:40 04:35 PUYA
+04:35 05:00 PETRE STEFAN
+
+11 Essence Stage
+17:00 17:25 LENO
+17:25 17:50 HRISQ
+17:50 18:20 ALDUTS SHERDLEY
+18:20 18:50 RAFOO
+18:50 19:20 TONY ONE
+19:20 19:50 BLANCO
+19:50 20:30 GHEBOASA
+20:30 21:00 SARBA & RAY
+21:00 21:50 AMULY
+21:50 22:40 AZTECA
+22:40 23:30 PRNY & LU-K BEATS (DJ)
+23:30 00:15 RAVA
+00:15 01:00 EXPOSURE (DJ)
+01:00 01:55 SUPERNOVA (DJ)
+01:55 02:35 BROKN
+02:35 03:30 PARAZITII
+03:30 04:25 LA FAMILIA
+04:25 05:00 BERECHET
+
+11 Tram Stage
+18:00 20:00 DJ VNDREI B2B DJ PAPI
+20:00 22:00 ANDREW MAZE
+22:00 00:00 DJ ANDI
+00:00 02:00 MANUEL RIVA
+02:00 03:30 ANDREW DUM
+03:30 05:00 KARA BELEA B2B DJ ANDI
+
+12 Main Stage
+18:00 18:30 BADD G
+18:30 19:05 CANDYBOII
+19:05 19:45 KILLA FONIC
+19:45 20:10 SPECIAL PERFORMANCE
+20:10 20:45 OSCAR
+20:45 21:10 SPECIAL PERFORMANCE
+21:10 22:25 NAV
+22:25 00:00 LIL TECCA
+00:00 01:30 A$AP ROCKY
+01:30 02:45 LIL BABY
+02:45 03:20 ALBERT NBN
+03:30 04:10 LIL PUMP
+04:10 05:20 IAN
+
+12 Essence Stage
+17:00 17:30 MILIAN
+17:30 18:05 SIMIZ
+18:05 18:45 SOLOMON
+18:45 19:35 SAPTE
+19:35 20:35 STEFAN COSTEA & GEORGE PITARIU
+20:35 21:35 ALBERT NBN
+21:35 22:30 MARKO GLASS & BVCOVIA
+22:30 23:30 DELIRIC X SILENT STRIKE X MUSE QUARTET
+23:30 00:40 BAD & BOUJEE
+00:40 01:20 AOUR
+01:20 02:00 BADD G
+02:00 02:50 OG EASTBULL
+02:50 03:40 OSCAR
+03:40 04:20 CANDYBOII
+04:20 05:00 ROBI
+
+12 Tram Stage
+18:00 20:00 COSMIN RICHEA
+20:00 22:00 DULKA
+22:00 00:00 IFRIM
+00:00 02:00 CRISTI STANCIU
+02:00 03:30 ALBWHO
+03:30 05:00 PADO & BELU
+
+13 Main Stage
+18:30 19:25 EL NINO
+19:25 20:40 NETTSPEND
+20:40 21:20 INNA
+21:20 21:50 ANTONIA
+21:50 22:50 ALEX VELEA X SMILEY X CONNECT-R
+22:50 23:30 FERG
+23:30 00:00 MARKO GLASS & BVCOVIA
+00:00 01:00 KEN CARSON
+01:00 01:30 SPECIAL PERFORMANCE
+01:30 02:20 AZTECA
+02:20 03:00 DENZEL CURRY
+03:00 03:20 SPECIAL PERFORMANCE
+03:20 04:00 KEY GLOCK
+04:00 04:20 SPECIAL PERFORMANCE
+04:20 05:00 BOBBY SHMURDA
+
+13 Essence Stage
+17:00 17:15 ACID
+17:15 17:40 ARIS & EDI
+17:40 18:20 GOJIRA
+18:20 18:55 BRUJA
+18:55 19:45 TOMI MARFA
+19:45 20:35 VLAD FLUERARU
+20:35 21:25 VLAD DOBRESCU
+21:25 22:15 BASSTRICK
+22:15 23:10 GUESS WHO
+23:10 00:05 DOC
+00:05 00:45 BITZA
+00:45 01:55 DJ NASA
+01:55 02:55 PETRE STEFAN
+02:55 03:50 NOUA UNSPE
+03:50 05:00 IAN
+
+13 Tram Stage
+18:00 19:00 SERR
+19:00 20:00 TANIA NOVA
+20:00 22:00 KAISSER
+22:00 00:00 REMAN
+00:00 02:00 JAY KO
+02:00 04:00 ANDRE RIZO
+04:00 05:00 DANIEL LUPAS
+`.trim();
+
+function localTime(day: number, time: string) {
+  const localDay = day + Number(time < '08:00');
+  return new Date(`2025-07-${String(localDay).padStart(2, '0')}T${time}:00+03:00`).toISOString();
+}
+
+const schedule = timetable.split('\n\n').flatMap(block => {
+  const [header, ...sets] = block.split('\n');
+  const day = Number(header.slice(0, 2));
+  const stage = header.slice(3);
+  return sets.map(set => {
+    const artist = set.slice(12);
+    return { artist, stage, startsAt: localTime(day, set.slice(0, 5)), endsAt: localTime(day, set.slice(6, 11)),
+      ...(/(?:SPECIAL|SURPRISE).*PERFORMANCE/u.test(artist) ? { unannounced: true as const } : {}) };
+  });
+});
+
+export const beachPlease2025: PublicEventDetail = {
+  eventId: 'beach-please-2025', slug: 'beach-please-2025', name: 'Beach, Please! 2025',
+  type: 'FESTIVAL', city: 'Costinești', venue: 'Zona Epavă, Costinești', timeZone: 'Europe/Bucharest',
+  startAt: '2025-07-09T15:00:00.000Z', endAt: '2025-07-14T02:00:00.000Z',
+  image: '/assets/beach-please-2025-main-stage.webp', genres: ['hh'], saleId: 'beach-please-2025-archive', saleState: 'CLOSED',
+  description: 'Cinci zile de hip-hop, trap și DJ seturi pe Main Stage, Essence și Tram Stage.',
+  access: [], lineup: [...new Set(schedule.filter(set => !set.unannounced).map(set => set.artist))], schedule, offers: [],
+  policy: { assignmentRequired: false, onlineCheckInRequired: false },
+  archive: {
+    dates: '9–13 iulie 2025',
+    programmeUrl: 'https://festivawl.com/festivals/beach-please/2025-schedule-bp/',
+    editionUrl: 'https://beach-please.ro/previous-editions',
+    photo: {
+      author: 'PinkBeachPlanet',
+      url: 'https://commons.wikimedia.org/wiki/File:Beach-Please-2025-crowd-main-stage-fireworks-night-wide.jpg',
+      licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+    },
+  },
+};

@@ -23,7 +23,7 @@ import { createDynamoSquadStore } from '@eps/dynamo/squads';
 import { createDynamoTicketMutationStore } from '@eps/dynamo/tickets';
 import { createProductionCatalog } from '../../../packages/bootstrap/src/aws-catalog.ts';
 import { purchaseDemoTenantId } from '../../../packages/bootstrap/src/purchase-demo-catalog.ts';
-import { privateSquadDemoEvent } from '../../../packages/bootstrap/src/squad-demo-event.ts';
+import { privateSquadEvents } from '../../../packages/bootstrap/src/squad-demo-event.ts';
 import { ticketPDF, ticketQR } from './documents.ts';
 import { gateEvents } from './gate-events.ts';
 import type { netopiaCallback, SandboxCallbackEvent } from './netopia-callback.ts';
@@ -388,7 +388,7 @@ export function handler(event: Invocation) {
     const catalog = createProductionCatalog(createDynamoCatalogReader({ tableName: CATALOG_TABLE }), clock,
       createDynamoInventoryReader({ tableName: COMMERCE_TABLE }), { salesEnabled: true });
     const squadStore = createDynamoSquadStore(tables);
-    const squads = createSquads(squadStore, catalog.getEvent, clock, privateSquadDemoEvent(clock()));
+    const squads = createSquads(squadStore, catalog.getEvent, clock, privateSquadEvents(clock()));
     const squadHandler = createSquadHandler(squads, async (actor, ticketId, eventId, member, version, key) => {
       const ticket = await ownTicket(await access.scopeTicket(actor, ticketId, true), ticketId);
       if (ticket.eventId !== eventId) throw notFound();

@@ -26,7 +26,7 @@ import { createPersistentTicketActions } from '../../packages/core/src/fulfillme
 import { createGateScanner } from '../../packages/core/src/fulfillment/application/gate.ts';
 import { createSquads } from '../../packages/core/src/squads/application/squad.ts';
 import { createAccessMailWorker } from '../../apps/api/src/access-mail-lambda.ts';
-import { privateSquadDemoEvent } from '../../packages/bootstrap/src/squad-demo-event.ts';
+import { privateSquadDemoEvent, privateSquadEvents } from '../../packages/bootstrap/src/squad-demo-event.ts';
 
 const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
 const indexName = 'hold-due';
@@ -1091,7 +1091,7 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     const stranger = { customerId: 'squad-demo-stranger', verifiedEmail: 'demo-stranger@example.test' };
     const event = privateSquadDemoEvent(now);
     const store = createDynamoSquadStore({ commerceTableName, client });
-    const service = createSquads(store, async () => undefined, clock, event);
+    const service = createSquads(store, async () => undefined, clock, [event]);
     const [first, second] = await Promise.all([service.activateDemo(owner), service.activateDemo(owner)]);
     assert.deepEqual(first, second);
     const { id } = first;
@@ -1125,6 +1125,25 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal(final.expenses.length, 2);
     assert.equal(final.expenses[0].shares.reduce((sum, item) => sum + item.amountMinor, 0), 101);
     assert.equal(final.members.find(member => member.id === friend.id)?.netMinor, -51);
+
+    const archiveService = createSquads(store, async () => undefined, clock, privateSquadEvents(now));
+    const target = 'beach-please-2025';
+    await assert.rejects(archiveService.moveDemo(stranger, event.eventId, target), { code: 'NOT_FOUND' });
+    assert.deepEqual(await archiveService.moveDemo(owner, event.eventId, target), { id });
+    assert.deepEqual(await archiveService.moveDemo(owner, event.eventId, target), { id });
+    const moved = await archiveService.detail(owner, id);
+    assert.equal(moved.event?.eventId, target);
+    assert.equal(moved.timetable?.length, 167);
+    assert.equal((await archiveService.demo(owner)).demo?.eventName, 'Beach, Please! 2025');
+    assert.deepEqual(moved.demo?.tickets, final.demo?.tickets);
+    assert.equal(moved.demo?.wristband.balanceMinor, final.demo?.wristband.balanceMinor);
+    assert.equal(moved.demo?.wristband.poolMinor, final.demo?.wristband.poolMinor);
+    assert.deepEqual(moved.expenses, final.expenses);
+    const headliner = moved.timetable?.find(set => set.artist === 'A$AP ROCKY');
+    assert.equal(headliner?.startsAt, '2025-07-12T21:00:00.000Z');
+    assert.equal(headliner?.endsAt, '2025-07-12T22:30:00.000Z');
+    assert.ok(moved.timetable?.some(set => !set.artistId));
+    assert.ok(moved.timeline.some(set => set.artist === '21 SAVAGE'));
   });
 
   await t.test('ambiguous start is never resent and a verified late capture records one refund intent', async () => {

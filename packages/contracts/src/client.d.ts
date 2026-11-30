@@ -875,6 +875,10 @@ export interface operations {
                                 stage: string;
                                 /** Format: date-time */
                                 startsAt: string;
+                                /** Format: date-time */
+                                endsAt?: string;
+                                /** @enum {boolean} */
+                                unannounced?: true;
                             }[];
                             access: string[];
                             description: string;
@@ -975,6 +979,10 @@ export interface operations {
                             stage: string;
                             /** Format: date-time */
                             startsAt: string;
+                            /** Format: date-time */
+                            endsAt?: string;
+                            /** @enum {boolean} */
+                            unannounced?: true;
                         }[];
                         access: string[];
                         description: string;
@@ -2902,6 +2910,10 @@ export interface operations {
                         stage: string;
                         /** Format: date-time */
                         startsAt: string;
+                        /** Format: date-time */
+                        endsAt?: string;
+                        /** @enum {boolean} */
+                        unannounced?: true;
                     }[];
                     access: string[];
                     description: string;
@@ -3007,6 +3019,10 @@ export interface operations {
                             stage: string;
                             /** Format: date-time */
                             startsAt: string;
+                            /** Format: date-time */
+                            endsAt?: string;
+                            /** @enum {boolean} */
+                            unannounced?: true;
                         }[];
                         access: string[];
                         description: string;
@@ -3105,6 +3121,10 @@ export interface operations {
                             stage: string;
                             /** Format: date-time */
                             startsAt: string;
+                            /** Format: date-time */
+                            endsAt?: string;
+                            /** @enum {boolean} */
+                            unannounced?: true;
                         }[];
                         access: string[];
                         description: string;
@@ -3298,6 +3318,7 @@ export interface operations {
                                 balanceMinor: number;
                                 poolMinor: number;
                             };
+                            eventName?: string;
                         };
                     };
                 };
@@ -3396,6 +3417,22 @@ export interface operations {
                             name: string;
                             venue: string;
                             timeZone: string;
+                            image?: string;
+                            description?: string;
+                            archive?: {
+                                dates: string;
+                                /** Format: uri */
+                                programmeUrl: string;
+                                /** Format: uri */
+                                editionUrl: string;
+                                photo?: {
+                                    author: string;
+                                    /** Format: uri */
+                                    url: string;
+                                    /** Format: uri */
+                                    licenseUrl: string;
+                                };
+                            };
                         };
                         members: {
                             firstName: string;
@@ -3423,6 +3460,18 @@ export interface operations {
                         myPicks: string[];
                         timeline: {
                             id: string;
+                            artistId?: string;
+                            artist: string;
+                            stage: string;
+                            /** Format: date-time */
+                            startsAt: string;
+                            /** Format: date-time */
+                            endsAt: string;
+                            votes: number;
+                        }[];
+                        timetable?: {
+                            id: string;
+                            artistId?: string;
                             artist: string;
                             stage: string;
                             /** Format: date-time */

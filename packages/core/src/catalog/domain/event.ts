@@ -41,7 +41,7 @@ export interface EventDetails {
   saleOpensAt?: string;
   policy: { assignmentRequired: boolean; onlineCheckInRequired: boolean };
   lineup: string[];
-  schedule: { artist: string; stage: string; startsAt: string }[];
+  schedule: { artist: string; stage: string; startsAt: string; endsAt?: string; unannounced?: true }[];
   access: string[];
   description: string;
   offers: Offer[];
@@ -60,6 +60,8 @@ export interface PublicEvent extends Omit<EventDetails, 'tenantId' | 'officialUr
 
 export interface PublicEventDetail extends PublicEvent {
   ticketOptions?: { name: string; description: string; capacity?: number }[];
+  archive?: { dates: string; programmeUrl: string; editionUrl: string;
+    photo?: { author: string; url: string; licenseUrl: string } };
 }
 
 function allocationText(value: unknown): value is string {

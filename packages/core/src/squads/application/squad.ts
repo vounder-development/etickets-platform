@@ -46,6 +46,24 @@ const makeMember = (actor: SquadActor, person: Person): Member => ({
   firstName: normalizedName(person.firstName), lastName: normalizedName(person.lastName),
 });
 const inviteCode = (squad: Squad, requestHash: string) => createHmac('sha256', squad.inviteSecret).update(requestHash).digest('base64url');
+function demoVotes(event: PublicEventDetail, members: Member[]): Vote[] {
+  const artists = [...programme(event).names];
+  const favorites = [
+    ['YEAT', '21 SAVAGE', 'A$AP ROCKY', 'KEN CARSON'],
+    ['SWAE LEE', 'LIL TJAY', 'NAV', 'DENZEL CURRY'],
+    ['RAVA', '21 SAVAGE', 'A$AP ROCKY', 'IAN'],
+    ['YOUNG THUG', '21 SAVAGE', 'LIL BABY', 'INNA'],
+  ];
+  return members.map(({ id: memberId }, index) => {
+    const picks = artists.filter(([, name]) => favorites[index]?.includes(name)).map(([id]) => id);
+    return { memberId, picks: picks.length ? picks : artists.slice(index, index + 3).map(([id]) => id) };
+  });
+}
+
+function demoMeeting(event: PublicEventDetail): Meeting {
+  return event.archive ? { place: 'Punct de întâlnire · Zona Epavă', at: event.startAt }
+    : { place: 'Pavilionul de lângă Poarta Est', at: event.startAt, latitude: 44.41365, longitude: 26.10549 };
+}
 
 function ownerOnly(squad: Squad, actor: SquadActor) {
   if (squad.ownerId !== actor.customerId) throw new TicketingError(403, 'FORBIDDEN', 'Doar organizatorul grupului poate face această modificare.');
@@ -53,7 +71,7 @@ function ownerOnly(squad: Squad, actor: SquadActor) {
 const header = (squad: Squad) => ({ id: squad.id, name: squad.name, eventId: squad.eventId, memberCount: squad.members.length });
 
 export function createSquads(store: SquadStore, getEvent: (id: string) => Promise<PublicEventDetail | undefined>,
-  clock = Date.now, demoEvent?: PublicEventDetail) {
+  clock = Date.now, demoEvents: readonly PublicEventDetail[] = []) {
   async function owned(actor: SquadActor, id: string) {
     const squad = await store.read(id);
     if (!squad || !memberFor(squad, actor)) throw notFound();
@@ -70,7 +88,7 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
   }
 
   async function currentEvent(squad: Squad) {
-    if (squad.demo && demoEvent?.eventId === squad.eventId) return demoEvent;
+    if (squad.demo) return demoEvents.find(event => event.eventId === squad.eventId);
     return squad.eventId ? getEvent(squad.eventId) : undefined;
   }
 
@@ -79,9 +97,10 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
     async demo(actor: SquadActor) {
       const squad = await store.read(demoId(actor.customerId));
       return squad?.demo && squad.ownerId === actor.customerId
-        ? { demo: { squadId: squad.id, wristband: wristband(squad.demo) } } : {};
+        ? { demo: { squadId: squad.id, wristband: wristband(squad.demo), eventName: (await currentEvent(squad))?.name } } : {};
     },
     async activateDemo({ customerId }: Pick<SquadActor, 'customerId'>, person: Partial<Person> = {}) {
+      const demoEvent = demoEvents[0];
       if (!demoEvent) throw notFound();
       const id = demoId(customerId);
       const previous = await store.read(id);
@@ -94,17 +113,14 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
         { id: customerId, firstName: person.firstName ?? 'Tu', lastName: person.lastName ?? '' },
         ...friends.map((friend, index) => ({ ...friend, id: `demo-friend-${index + 1}` })),
       ];
-      const picks = [...programme(demoEvent).names.keys()];
       const next: Squad = {
-        id, name: 'Pulse în Parc · Squad demo', ownerId: customerId, revision: 1, createdAt: clock(),
+        id, name: `${demoEvent.name} · Squad demo`, ownerId: customerId, revision: 1, createdAt: clock(),
         creationHash: id, members, eventId: demoEvent.eventId, inviteSecret: randomBytes(32).toString('base64url'),
-        votes: members.slice(1).map(({ id: memberId }, index) => ({
-          memberId, picks: [picks[index], picks[index + 2], picks[picks.length - 1]].filter((pick): pick is string => Boolean(pick)),
-        })),
-        meeting: { place: 'Pavilionul de lângă Poarta Est', at: demoEvent.startAt, latitude: 44.41365, longitude: 26.10549 },
+        votes: demoVotes(demoEvent, members.slice(1)),
+        meeting: demoMeeting(demoEvent),
         expenses: [],
         demo: {
-          reference: `PULSE-${id.slice(0, 8).toUpperCase()}`, balanceMinor: 12000, poolMinor: 30000, funding: [],
+          reference: `${demoEvent.archive ? 'BP25' : 'PULSE'}-${id.slice(0, 8).toUpperCase()}`, balanceMinor: 12000, poolMinor: 30000, funding: [],
           tickets: members.map((member, index) => ({
             id: `pulse-${index + 1}`, name: 'Acces general', memberId: index < 3 ? member.id : null,
           })),
@@ -117,6 +133,26 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
         if (existing) break;
       }
       throw conflict('SQUAD_CHANGED', 'Grupul nu a putut fi salvat. Încearcă din nou.', true);
+    },
+    async moveDemo(actor: SquadActor, from: string, to: string) {
+      const event = demoEvents.find(event => event.eventId === to);
+      if (!event?.archive) throw notFound();
+      const id = demoId(actor.customerId);
+      await change(actor, id, squad => {
+        ownerOnly(squad, actor);
+        if (!squad.demo) throw notFound();
+        if (squad.eventId === to) return squad;
+        if (squad.eventId !== from) throw conflict('SQUAD_EVENT_SET', 'Evenimentul demo a fost schimbat.');
+        const validPicks = programme(event).names;
+        return { ...squad, eventId: to, name: `${event.name} · Squad demo`,
+          votes: [...demoVotes(event, squad.members.filter(member => member.id !== actor.customerId)),
+            ...squad.votes.filter(vote => vote.memberId === actor.customerId)
+              .map(vote => ({ ...vote, picks: vote.picks.filter(pick => validPicks.has(pick)) }))],
+          meeting: !squad.meeting || squad.meeting.place === 'Pavilionul de lângă Poarta Est' ? demoMeeting(event) : squad.meeting,
+          demo: { ...squad.demo, reference: squad.demo.reference.replace(/^PULSE-/u, 'BP25-') },
+        };
+      });
+      return { id };
     },
     async fundDemo(actor: SquadActor, input: { action: 'topUp' | 'contribute'; amountMinor: number }, key: string) {
       const operation = { ...input, key: hash(key) };
@@ -273,10 +309,12 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
       const counts = new Map<string, number>();
       for (const vote of squad.votes) for (const pick of vote.picks) counts.set(pick, (counts.get(pick) ?? 0) + 1);
       const artists = [...names.entries()].map(([id, name]) => ({ id, name, votes: counts.get(id) ?? 0 }));
-      const timeline = bestTimeline(performances.map(set => ({ ...set, votes: counts.get(set.artistId) ?? 0 }))).map(set => ({
-        id: set.id, artist: set.artist, stage: set.stage, votes: set.votes,
+      const slots = performances.map(set => ({ ...set, votes: set.unannounced ? 0 : counts.get(set.artistId) ?? 0 }));
+      const datedSlot = (set: typeof slots[number]) => ({
+        id: set.id, artist: set.artist, stage: set.stage, votes: set.votes, artistId: set.unannounced ? undefined : set.artistId,
         startsAt: new Date(set.start).toISOString(), endsAt: new Date(set.end).toISOString(),
-      }));
+      });
+      const timeline = bestTimeline(slots).map(datedSlot);
       const net = new Map(squad.members.map(member => [member.id, 0]));
       for (const expense of squad.expenses) {
         if (expense.funding === 'pool') continue;
@@ -291,7 +329,9 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
       return {
         ...header(squad), ownerId: squad.ownerId, viewerId: actor.customerId,
         ...(squad.demo ? { demo: { wristband: wristband(squad.demo), tickets: squad.demo.tickets } } : {}),
-        event: event && { eventId: event.eventId, slug: event.slug, name: event.name, venue: event.venue, timeZone: event.timeZone },
+        event: event && { eventId: event.eventId, slug: event.slug, name: event.name, venue: event.venue, timeZone: event.timeZone,
+          image: event.image, description: event.archive ? event.description : undefined, archive: event.archive },
+        ...(event?.archive ? { timetable: slots.map(datedSlot) } : {}),
         members: squad.members.map(({ id, firstName, lastName }) => ({ id, firstName, lastName, netMinor: net.get(id) ?? 0 })),
         artists, myPicks: squad.votes.find(vote => vote.memberId === actor.customerId)?.picks ?? [], timeline,
         estimatedSetMinutes, stageTransferMinutes, meeting: squad.meeting, expenses: squad.expenses, gateWaits,
