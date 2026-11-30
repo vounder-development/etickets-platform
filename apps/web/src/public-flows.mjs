@@ -1,7 +1,7 @@
 import { createElement as h, cloneElement, Children } from "react";
 import { ApiError, resourceLink } from "./api";
 import { publicApi } from "./api-client";
-import { accessLabels, availableOffers, eventDates, eventPlace, eventPrice, eventStatus, hasProgrammeArtwork, typeLabels } from "./catalog-view";
+import { accessLabels, availableOffers, eventDates, eventPlace, eventPrice, eventStatus, hasEventArtwork, typeLabels } from "./catalog-view";
 import { catalogElement, catalogValues, mountCatalog } from "./catalog-interaction.mjs";
 import { homepageElement, homepageValues, mountHomepage } from "./homepage.mjs";
 import { programmeAnchor, programmeContent, programmeProps } from "./event-programme.mjs";
@@ -178,7 +178,7 @@ function eventElement(board, tag, props, scope, children) {
     const saleStatus = tag === "li" && /^●\s*În vânzare$/.test(text);
     return offerContent || saleStatus || prototypePrice || section === "lu" ? null : { props, children };
   }
-  const programmeArtwork = hasProgrammeArtwork(event);
+  const hasArtwork = hasEventArtwork(event);
   const status = eventStatus(event);
   const programme = event.programmeOnly;
   const ticketOptions = programme && event.ticketOptions?.length ? event.ticketOptions : undefined;
@@ -212,7 +212,7 @@ function eventElement(board, tag, props, scope, children) {
   }
   if (tag === "h1") {
     const fontSize = mobile ? "clamp(32px, 15vw, 58px)" : "clamp(48px, 8vw, 150px)";
-    const artworkHeading = mobile && programmeArtwork
+    const artworkHeading = mobile && hasArtwork
       ? { position: "static", padding: "12px 16px 0", lineHeight: 1, fontSize: "clamp(30px, 9vw, 46px)" } : {};
     const period = mobile && Children.toArray(children).find((child) => child?.props?.["aria-hidden"]);
     return { props: { ...props, style: { ...props.style, fontSize, overflowWrap: "anywhere", ...artworkHeading } }, children: [event.name, period] };
@@ -224,12 +224,12 @@ function eventElement(board, tag, props, scope, children) {
   }
   if (tag === "img" && board.artboardName.startsWith("V2-")) {
     if (!event.image) return { tag: "span", props: coverProps(props.style), children: [] };
-    const posterStyle = !programmeArtwork ? {} : mobile
+    const posterStyle = mobile
       ? { position: "static", display: "block", width: "100%", height: 270, objectFit: "contain", objectPosition: "center" }
       : { objectFit: "contain" };
     return { props: { ...props, src: event.image, alt: "", style: { ...props.style, ...posterStyle } }, children };
   }
-  if (mobile && programmeArtwork && tag === "div" && props.style?.height === "270px") {
+  if (mobile && hasArtwork && tag === "div" && props.style?.height === "270px") {
     const heading = Children.toArray(children).find((child) => child.type === "h1");
     if (heading) {
       const [image, metadata] = ["img", "div"].map((type) => Children.toArray(children).find((child) => child.type === type));
@@ -279,7 +279,7 @@ export function publicElement(board, tag, props, scope, children) {
   if (tag === "img" && scope.e?.slug) {
     props.loading = "lazy";
     props.decoding = "async";
-    if (scope.e.programmeArtwork) props.style = { ...props.style, objectFit: "contain" };
+    if (scope.e.hasArtwork) props.style = { ...props.style, objectFit: "contain" };
   }
   if (route === "") {
     const view = homepageElement(board, tag, props, children);

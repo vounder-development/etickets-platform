@@ -79,19 +79,20 @@ export function eventPrice(event: PublicEvent) {
   return eventStatus(event);
 }
 
-export function hasProgrammeArtwork(event: PublicEvent) {
-  return Boolean(event.programmeOnly && event.image);
+export function hasEventArtwork(event: PublicEvent) {
+  return Boolean(event.image);
 }
 
 export function eventCard(event: PublicEvent, index: number, titleStyle?: string) {
-  const showSticker = !event.programmeOnly && !availableOffers(event).length;
+  const hasArtwork = hasEventArtwork(event);
+  const showSticker = !hasArtwork && !event.programmeOnly && !availableOffers(event).length;
   const sticker = showSticker ? eventStatus(event) : "";
   return {
     key: event.eventId,
     slug: event.slug,
     img: event.image,
-    programmeArtwork: hasProgrammeArtwork(event),
-    poster: hasProgrammeArtwork(event) ? undefined : event.name.toLocaleLowerCase("ro-RO"),
+    hasArtwork,
+    poster: hasArtwork ? undefined : event.name.toLocaleLowerCase("ro-RO"),
     titleStyle: titleStyle ?? "position:absolute;inset:16px 18px auto;color:#DFE5EB;font:800 38px/.9 Unbounded,system-ui;text-shadow:0 2px 12px #111217;overflow-wrap:anywhere",
     hasSticker: Boolean(sticker),
     sticker,

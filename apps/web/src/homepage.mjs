@@ -1,7 +1,7 @@
 import { Children, cloneElement, createElement as h, isValidElement } from "react";
 import { resourceLink } from "./api";
 import { publicApi } from "./api-client";
-import { eventCard, eventDates, eventPlace, eventPrice, eventStatus, hasProgrammeArtwork, saleIsActive, typeLabels } from "./catalog-view";
+import { eventCard, eventDates, eventPlace, eventPrice, eventStatus, hasEventArtwork, saleIsActive, typeLabels } from "./catalog-view";
 import { EventListPlaceholder } from "./event-loading.mjs";
 import { coverProps, eventHref, plainText } from "./view-data.mjs";
 
@@ -73,7 +73,7 @@ function mobileCards(list, events) {
             src: card.img,
             loading: "lazy",
             decoding: "async",
-            style: { ...image.props.style, objectFit: card.programmeArtwork ? "contain" : image.props.style.objectFit },
+            style: { ...image.props.style, objectFit: "contain" },
           })
           : h("span", coverProps(image.props.style))),
         cloneElement(summary, {}, fields.map((field, fieldIndex) =>
@@ -91,6 +91,7 @@ function featuredArtwork(event, mobile) {
       h("span", null, `${typeLabels[event.type]} · ${eventDates(event)}`),
       h("h2", null, event.name),
       h("span", null, eventPlace(event)),
+      !event.programmeOnly && h("span", null, eventPrice(event)),
     ),
   ];
 }
@@ -129,7 +130,7 @@ export function homepageElement(board, tag, props, children) {
     const featured = items?.[0];
     if (!featured) return null;
     const link = { ...props, href: eventHref(featured.slug), "aria-label": featured.name };
-    if (hasProgrammeArtwork(featured)) {
+    if (hasEventArtwork(featured)) {
       return {
         props: { ...link, style: { ...link.style, padding: 0, overflow: "hidden" } },
         children: featuredArtwork(featured, mobile),
