@@ -4,6 +4,8 @@
   "type": "module",
   "dependencies": {
     "@aws-sdk/client-lambda": "3.1179.0",
+    "@aws-sdk/client-secrets-manager": "3.1179.0",
+    "@aws-sdk/client-ssm": "3.1179.0",
     "@eps/contracts": "workspace:*",
     "@eps/core": "workspace:*",
     "@eps/dynamo": "workspace:*",

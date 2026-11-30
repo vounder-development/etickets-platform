@@ -1,8 +1,9 @@
 locals {
-  name = "eps-staging-api"
+  name                 = "eps-staging-api"
+  sandbox_payment_keys = local.netopia_sandbox_enabled ? ["NETOPIA#*", "TICKET#*"] : []
   writes = {
     ConditionCheckItem = ["HOLD#*"]
-    PutItem            = ["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*", "ORDER#*", "ORDER_RECEIPT#*"]
+    PutItem            = concat(["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*", "ORDER#*", "ORDER_RECEIPT#*"], local.sandbox_payment_keys)
     UpdateItem         = ["PERMIT#*", "HOLD#*", "INVENTORY#*"]
   }
   queries = {
@@ -54,7 +55,7 @@ resource "aws_iam_role_policy" "staging" {
       Action   = "dynamodb:GetItem"
       Resource = module.persistence.commerce_table_arn
       Condition = {
-        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["INVENTORY#*", "HOLD#*", "HOLD_RECEIPT#*", "PERMIT#*", "ORDER#*", "ORDER_RECEIPT#*"] }
+        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = concat(["INVENTORY#*", "HOLD#*", "HOLD_RECEIPT#*", "PERMIT#*", "ORDER#*", "ORDER_RECEIPT#*"], local.sandbox_payment_keys) }
         Null                      = { "dynamodb:LeadingKeys" = "false" }
       }
       }, {
@@ -128,9 +129,11 @@ resource "aws_lambda_function" "staging" {
         STAGING_ORIGIN       = var.staging_origin
         STAGING_PAYMENT_MODE = var.staging_payment_mode
       },
-      var.netopia_sandbox_secret_arn == null ? {} : {
-        NETOPIA_SANDBOX_SECRET_ARN = var.netopia_sandbox_secret_arn
-      },
+      local.netopia_sandbox_enabled ? {
+        NETOPIA_SANDBOX_SECRET_ARN        = local.netopia_sandbox_secret_arn
+        NETOPIA_SANDBOX_IPN_KEY_PARAMETER = local.netopia_sandbox_ipn_key_parameter
+        NETOPIA_SANDBOX_CALLBACK_ORIGIN   = local.netopia_sandbox_callback_origin
+      } : {},
     )
   }
 
@@ -139,7 +142,7 @@ resource "aws_lambda_function" "staging" {
     log_group  = aws_cloudwatch_log_group.staging.name
   }
 
-  depends_on = [aws_iam_role_policy.staging]
+  depends_on = [aws_iam_role_policy.staging, aws_iam_role_policy.netopia_sandbox]
 }
 
 resource "aws_lambda_alias" "staging" {

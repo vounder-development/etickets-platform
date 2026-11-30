@@ -53,22 +53,22 @@ variable "staging_payment_mode" {
   nullable = false
 
   validation {
-    condition     = contains(["HOLD_ONLY", "ORDER_PREVIEW"], var.staging_payment_mode)
-    error_message = "Use HOLD_ONLY or ORDER_PREVIEW in private staging."
+    condition     = contains(["HOLD_ONLY", "ORDER_PREVIEW", "NETOPIA_SANDBOX"], var.staging_payment_mode)
+    error_message = "Use HOLD_ONLY, ORDER_PREVIEW or NETOPIA_SANDBOX in staging."
   }
 }
 
 variable "netopia_sandbox_secret_arn" {
   type        = string
   default     = null
-  description = "Optional staging reference for the future NETOPIA payment adapter."
+  description = "Optional ARN of a dedicated NETOPIA sandbox secret under eps/staging/."
 
   validation {
     condition = var.netopia_sandbox_secret_arn == null || can(regex(
-      "^arn:aws:secretsmanager:${var.aws_region}:${var.aws_account_id}:secret:[A-Za-z0-9/_+=.@-]+-[A-Za-z0-9]{6}$",
+      "^arn:aws:secretsmanager:${var.aws_region}:${var.aws_account_id}:secret:eps/staging/netopia-sandbox([/-][A-Za-z0-9/_+=.@-]+)?-[A-Za-z0-9]{6}$",
       var.netopia_sandbox_secret_arn
     ))
-    error_message = "Use a complete Secrets Manager secret ARN in the staging AWS account and region."
+    error_message = "Use a complete ARN for an eps/staging/netopia-sandbox secret in the staging AWS account and region."
   }
 }
 

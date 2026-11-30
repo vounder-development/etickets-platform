@@ -247,6 +247,17 @@ case "$command" in
     node apps/api/scripts/publish-catalog.ts --mode apply --input catalog/staging-fixtures.json \
       --table "$table" --inventory-table "$inventory_table" --kind priced --actor "$actor"
     ;;
+  netopia-sandbox-secret)
+    init_environment_backend "$staging_dir" < /dev/null
+    secret_arn=$(terraform -chdir="$staging_dir" output -raw netopia_sandbox_secret_arn)
+    if [ -t 0 ]; then
+      terminal_settings=$(stty -g)
+      trap 'stty "$terminal_settings"' EXIT
+      stty -echo
+      printf '%s\n' 'Paste one JSON line with apiKey and posSignature.' >&2
+    fi
+    node apps/api/scripts/store-netopia-sandbox-secret.ts "$secret_arn"
+    ;;
   staging-serve)
     init_environment_backend "$staging_dir"
     EPS_STAGING_FUNCTION_NAME=$(staging_function_name)

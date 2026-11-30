@@ -5,7 +5,7 @@ INFRA_BUILD := $(abspath .build/infra)
 export CATALOG_FILE CATALOG_KIND STAGING_ORIGIN STAGING_PAYMENT_MODE NETOPIA_SANDBOX_SECRET_ARN
 export EPS_PROTOTYPE_CHECKOUT
 
-.PHONY: help check-aws check-release bootstrap install-deps export-web build-web build-api infra-check plan deploy catalog-plan publish-catalog ticket-stock-plan publish-ticket-stock prototype-catalog-plan publish-prototype-catalog staging-plan deploy-staging staging-seed build-staging-web staging-serve purchase-demo
+.PHONY: help check-aws check-release bootstrap install-deps export-web build-web build-api infra-check plan deploy catalog-plan publish-catalog ticket-stock-plan publish-ticket-stock prototype-catalog-plan publish-prototype-catalog staging-plan deploy-staging staging-seed build-staging-web staging-serve purchase-demo netopia-sandbox-secret
 help:
 	@printf '%s\n' 'make infra-check   Check Terraform formatting and modules locally' \
 	  'make bootstrap     Create or update the protected Terraform state backend' \
@@ -15,6 +15,7 @@ help:
 	  'make staging-plan  Build the API and plan the private AWS integration environment' \
 	  'make deploy-staging  Apply the private AWS integration environment' \
 	  'make staging-seed  Publish the synthetic staging fixtures' \
+	  'make netopia-sandbox-secret  Store staging merchant credentials from standard input' \
 	  'make build-staging-web  Rebuild the private staging site files' \
 	  'make staging-serve  Serve the staging browser experience on loopback' \
 	  'make purchase-demo  Try simulated ticket purchases on localhost:3002' \
@@ -97,6 +98,9 @@ deploy-staging: check-release staging-plan
 
 staging-seed: check-release install-deps
 	@infra/scripts/production.sh staging-seed "$(INFRA_BUILD)"
+
+netopia-sandbox-secret: check-release install-deps
+	@infra/scripts/production.sh netopia-sandbox-secret "$(INFRA_BUILD)"
 
 build-staging-web: export-web
 	node infra/scripts/prepare-site.mjs apps/web/out "$(INFRA_BUILD)/staging-site"
