@@ -47,8 +47,9 @@ function permitStatus(permit: IssuedPermit, now: number, hold?: Reservation): Qu
 }
 
 export function createPersistentAdmission(store: AdmissionStore, {
-  clock, id, permitMs = 180_000, allowRepeatOrders = false,
-}: { clock: () => number; id: () => string; permitMs?: number; allowRepeatOrders?: boolean }) {
+  clock, id, permitMs = 180_000, allowRepeatOrders = false, releaseExpiredHold,
+}: { clock: () => number; id: () => string; permitMs?: number; allowRepeatOrders?: boolean;
+  releaseExpiredHold?: (reservationId: string) => Promise<boolean> }) {
   if (!Number.isSafeInteger(permitMs) || permitMs <= 0) throw new Error('A positive permit duration is required');
 
   async function saleFor(eventId: string) {
@@ -98,6 +99,10 @@ export function createPersistentAdmission(store: AdmissionStore, {
         let previousHoldState: 'SOLD' | undefined;
         if (previous?.kind === 'PERMIT') {
           const hold = await holdFor(previous, sale.tenantId);
+          if (releaseExpiredHold && hold?.state === 'ACTIVE' && hold.cutoffAt <= clock()) {
+            await releaseExpiredHold(hold.id);
+            continue;
+          }
           const unusedExpired = previous.consumedAt === undefined && previous.reservationId === undefined && previous.expiresAt <= clock();
           if (allowRepeatOrders && hold?.state === 'SOLD') previousHoldState = 'SOLD';
           if (!unusedExpired && hold?.state !== 'RELEASED' && !previousHoldState) return permitStatus(previous, clock(), hold);
