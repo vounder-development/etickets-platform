@@ -85,6 +85,7 @@
 }
 
 .eps-account-signout:disabled { opacity: .68; cursor: wait; }
+.eps-account-gate { text-decoration: none; }
 .eps-account-ticket-list { display: none; }
 .eps-account :is(a, button):focus-visible { outline: 2px solid #ff596c; outline-offset: 3px; }
 

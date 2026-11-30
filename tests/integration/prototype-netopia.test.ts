@@ -4,6 +4,8 @@ import { netopiaCallback, type SandboxCallbackEvent } from '../../apps/api/src/n
 import { prototypeHandler } from '../../apps/api/src/prototype-lambda.ts';
 import { hash, randomProof } from '../../apps/api/src/session-proof.ts';
 import type { GuestSession } from '../../packages/adapters/dynamo/src/guest-sessions.ts';
+import { publicEvent } from '../../packages/core/src/catalog/application/catalog.ts';
+import { demoEvents } from '../../packages/core/src/catalog/application/seed.ts';
 import { notFound, TicketingError, type Actor } from '../../packages/core/src/commerce/domain/ticketing.ts';
 import { createPersistentTicketActions } from '../../packages/core/src/fulfillment/application/persistent-tickets.ts';
 import { ticketProgress, ticketView, type Ticket } from '../../packages/core/src/fulfillment/domain/ticket.ts';
@@ -79,6 +81,7 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   });
   const handler = prototypeHandler({
     origin, clock: () => now, callback, ticketActions,
+    async listGateEventIds(operator) { return operator === 'other-account' ? [demoEvents[0].eventId] : []; },
     async gateScan(operator, eventId, received, key) {
       if (operator !== 'other-account') throw new TicketingError(403, 'FORBIDDEN', 'Contul nu este operator.');
       assert.equal(eventId, ticket.eventId);
@@ -101,7 +104,9 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
       async read(hash, time) { const session = sessions.get(hash); return session && session.expiresAt > time ? session : undefined; },
       async create(hash, session) { sessions.set(hash, session); },
     },
-    catalog: { listEvents: () => ({ items: [] }), getEvent: () => undefined, recommend: () => [],
+    catalog: { listEvents: () => ({ items: [] }),
+      getEvent: id => id === demoEvents[0].eventId ? publicEvent(demoEvents[0], () => 0, now) : undefined,
+      recommend: () => [],
       getFacets: () => ({ types: [], genres: [] }) },
     admission: {
       async joinQueue() { return { state: 'ADMITTED', saleId: 'fixture-sale', nextPollMs: 5000 }; },
@@ -248,9 +253,15 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   assert.equal(JSON.parse(assigned.body).qrCredential, undefined);
   assert.notEqual(JSON.parse((await call('GET', ticketPath, browser)).body).qrImage, details.qrImage);
   const scanPath = '/v1/admin/events/' + ticket.eventId + '/scans';
+  const gateEvents = '/v1/admin/gate/events';
+  assert.equal((await call('GET', gateEvents, browser)).statusCode, 401);
+  assert.deepEqual(JSON.parse((await call('GET', gateEvents, accountBrowser)).body), []);
+  const allowedEvents = await call('GET', gateEvents, otherAccount);
+  assert.equal(allowedEvents.statusCode, 200);
+  assert.deepEqual(JSON.parse(allowedEvents.body).map((event: { eventId: string }) => event.eventId), [demoEvents[0].eventId]);
   const scan = { credential: currentTicket.credential, scanId: 'entrance' };
   const scanner = { ...accountMutation, cookie: `${stranger.cookie}; ${otherAccount.cookie}`, 'idempotency-key': 'fixture-scan' };
-  assert.equal((await call('POST', scanPath, browser, scan)).statusCode, 403);
+  assert.equal((await call('POST', scanPath, browser, scan)).statusCode, 401);
   assert.equal((await call('POST', scanPath, accountMutation, scan)).statusCode, 403);
   assert.equal((await call('POST', scanPath, { ...scanner, 'x-csrf-token': 'wrong' }, scan)).statusCode, 403);
   assert.equal((await call('POST', scanPath, scanner, { ...scan, credential: 'invalid' })).statusCode, 400);

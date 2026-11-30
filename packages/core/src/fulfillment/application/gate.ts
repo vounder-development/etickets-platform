@@ -7,10 +7,10 @@ export type GateScanKey = { eventId: string; scanId: string; operatorId: string;
 export type GateReceipt = { fingerprint: string; scanId: string; result: ScanResult };
 
 export type GateStore = {
-  canScan(eventId: string, operatorId: string): Promise<boolean>;
+  scope(eventId: string, operatorId: string): Promise<string | undefined>;
   readReceipts(key: GateScanKey): Promise<GateReceipt[]>;
   findTicket(fingerprint: string): Promise<Ticket | undefined>;
-  record(scan: { key: GateScanKey; receipt: GateReceipt; ticket: Ticket; now: number }): Promise<boolean>;
+  record(scan: { key: GateScanKey; scope: string; receipt: GateReceipt; ticket: Ticket; now: number }): Promise<boolean>;
 };
 
 export const credentialFingerprint = (credential: string) => createHash('sha256').update(credential).digest('hex');
@@ -20,7 +20,8 @@ export function createGateScanner(store: GateStore, clock: () => number) {
     const fingerprint = credentialFingerprint(input.credential);
     const key = { eventId, operatorId, scanId: input.scanId, requestKey };
     for (let attempt = 0; attempt < 5; attempt++) {
-      if (!await store.canScan(eventId, operatorId)) {
+      const scope = await store.scope(eventId, operatorId);
+      if (!scope) {
         throw new TicketingError(403, 'FORBIDDEN', 'Contul nu are acces la scanarea acestui eveniment.');
       }
       const receipts = await store.readReceipts(key);
@@ -33,7 +34,7 @@ export function createGateScanner(store: GateStore, clock: () => number) {
       const { admissionStatus } = ticketProgress(ticket);
       const accepted = admissionStatus === 'READY';
       const result: ScanResult = { ticketId: ticket.id, accepted, status: accepted ? 'CHECKED_IN' : admissionStatus };
-      if (await store.record({ key, receipt: { fingerprint, scanId: input.scanId, result }, ticket, now: clock() })) return result;
+      if (await store.record({ key, scope, receipt: { fingerprint, scanId: input.scanId, result }, ticket, now: clock() })) return result;
     }
     throw conflict('TICKET_CHANGED', 'Biletul s-a modificat. Reîncearcă scanarea.', true);
   };

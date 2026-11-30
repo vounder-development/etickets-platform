@@ -36,6 +36,10 @@ make purchase-demo
 
 Demo-ul intern rulează pe loopback și folosește interfața obișnuită EPS. La finalul checkoutului, simulatorul confirmă comanda și emite biletele direct. Categoriile cu ofertă publicată pornesc cu 1.000 de bilete la tarifele din `catalog/prototype-prices.json`. Concertele fără ofertă publicată sunt disponibile în program. Comenzile, stocul și biletele se păstrează în memoria procesului și se resetează la restart. Proxy-ul local pentru stagingul AWS folosește portul 3001 separat. [Deschide catalogul demo](http://localhost:3002/evenimente/).
 
+### Simularea cozii
+
+Rulează `make queue-demo` și deschide [simularea](http://localhost:3003/__local/queue/). Alege între 1 și 100 de vizitatori sintetici și câți primesc acces la fiecare cinci secunde. Simularea deschide coada EPS, actualizează poziția și continuă automat spre checkoutul local. O rundă nouă resetează simulatorul de pe portul 3003.
+
 ## Deploy
 
 Deploy-ul are loc local, dintr-un checkout curat al commitului publicat pe `main`. Verificările de mai sus se rulează local.
@@ -101,7 +105,9 @@ Catalogul afișează disponibilitatea citită pentru versiunea publicată. Dacă
 
 ## Validarea biletelor la poartă
 
-Conturile Cognito verificate primesc acces pe eveniment prin variabila Terraform `gate_operator_events`. Păstrează asignările într-un fișier local `infra/environments/prod/gate.auto.tfvars`, cu `customerId` din `GET /v1/me` și ID-urile evenimentelor, apoi rulează `make deploy`.
+Deschide [pagina operatorului](https://d31g13qz20nyzc.cloudfront.net/operator/) pe telefon, autentifică-te, alege evenimentul și pornește camera. Operatorii găsesc legătura „Scanează bilete” și în cont.
+
+Conturile Cognito verificate primesc acces prin variabila Terraform `gate_operator_events`. Păstrează asignările într-un fișier local `infra/environments/prod/gate.auto.tfvars`, cu ID-ul contului afișat pe pagina operatorului înainte de activare sau în `GET /v1/me`. Atribuie ID-urile evenimentelor sau `["*"]` pentru acces la toate și rulează `make deploy`.
 
 ```hcl
 gate_operator_events = {

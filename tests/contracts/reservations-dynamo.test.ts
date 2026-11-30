@@ -884,15 +884,18 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.deepEqual(await service.startOrder(actor, { ...input, buyer: { ...fakeBuyer, phone: '+40700000000' } }, 'sandbox-start'), issued);
     assert.equal(sends, 1);
 
-    const scanner = createGateScanner(createDynamoGateStore({ commerceTableName, client }), clock);
+    const gateStore = createDynamoGateStore({ commerceTableName, client });
+    const scanner = createGateScanner(gateStore, clock);
     const operator = 'fixture-gate-operator';
     const gateEvent = event.eventId;
     const grantKey = (eventId: string) => ({ pk: 'GATE_OPERATOR#' + operator, sk: 'EVENT#' + eventId });
     const scan = { credential: qrCredential!, scanId: 'first-entrance' };
+    assert.deepEqual(await gateStore.listEventIds(operator), []);
     await assert.rejects(scanner(operator, gateEvent, scan, 'first-gate-request'), { code: 'FORBIDDEN' });
     for (const eventId of [gateEvent, 'other-gate-event']) {
       await client.send(new PutCommand({ TableName: commerceTableName, Item: { ...grantKey(eventId), kind: 'GATE_OPERATOR' } }));
     }
+    assert.deepEqual(new Set(await gateStore.listEventIds(operator)), new Set([gateEvent, 'other-gate-event']));
     await assert.rejects(scanner(operator, 'other-gate-event', scan, 'wrong-event-request'), { code: 'NOT_FOUND' });
     await assert.rejects(scanner(operator, gateEvent, { ...scan, credential: previous.credential }, 'stale-qr-request'), { code: 'NOT_FOUND' });
     const pending = await service.ownedTicket(actor, tickets[1].ticketId);
@@ -912,6 +915,13 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal(entered.scannedAt, new Date(now).toISOString());
     assert.equal(entered.version, checkedIn.version + 1);
     assert.equal(entered.qrCredential, undefined);
+    const allEventsOperator = 'fixture-all-events-operator';
+    await client.send(new PutCommand({ TableName: commerceTableName, Item: {
+      pk: 'GATE_OPERATOR#' + allEventsOperator, sk: 'EVENT#*', kind: 'GATE_OPERATOR',
+    } }));
+    assert.deepEqual(await gateStore.listEventIds(allEventsOperator), ['*']);
+    assert.deepEqual(await scanner(allEventsOperator, gateEvent, { ...scan, scanId: 'wildcard-entrance' }, 'wildcard-gate-request'),
+      { ticketId, status: 'CHECKED_IN', accepted: false });
   });
 
   await t.test('ambiguous start is never resent and a verified late capture records one refund intent', async () => {

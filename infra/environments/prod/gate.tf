@@ -7,7 +7,7 @@ variable "gate_operator_events" {
     condition = alltrue(flatten([
       for customer, events in var.gate_operator_events : concat(
         [can(regex("^[A-Za-z0-9_-]{1,128}$", customer))],
-        [for event in events : can(regex("^[A-Za-z0-9_-]{1,128}$", event))]
+        [for event in events : event == "*" || can(regex("^[A-Za-z0-9_-]{1,128}$", event))]
       )
     ]))
     error_message = "Gate operator and event IDs must be valid EPS identifiers."

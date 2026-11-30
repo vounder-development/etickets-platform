@@ -7,18 +7,19 @@
     "typecheck": "node scripts/compile-artboards.mjs && tsc --noEmit"
   },
   "dependencies": {
+    "jsqr": "1.4.0",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "style-to-js": "2.0.2"
   },
   "devDependencies": {
+    "@eps/contracts": "workspace:*",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "parse5": "8.1.1",
     "react-property": "2.0.2",
-    "typescript": "^5.9",
-    "@eps/contracts": "workspace:*"
+    "typescript": "^5.9"
   }
 }

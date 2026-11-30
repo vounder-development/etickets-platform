@@ -24,7 +24,7 @@ const loginSeconds = 600;
 const sessionSeconds = 28_800;
 const callbackPath = '/v1/auth/callback';
 const failedSignIn = '/cont/?auth=failed';
-const continuations = new Set(['/', '/cont/', '/checkout/', '/order/', '/ticket/', '/order-access/', '/ticket-access/', '/ticket-invitation/']);
+const continuations = new Set(['/', '/cont/', '/checkout/', '/order/', '/ticket/', '/order-access/', '/ticket-access/', '/ticket-invitation/', '/operator/']);
 
 const csrf = (credential: string) => hash(`eps/account/csrf/v1:${credential}`);
 

@@ -9,18 +9,36 @@ const htmlHeaders = {
 const escape = (text: string) => text.replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 const html = (title: string, content: string, status = 200, form = false) => new Response(
-  `<!doctype html><html lang="ro"><meta charset="utf-8"><title>${escape(title)}</title><h1>${escape(title)}</h1>${content}</html>`,
+  `<!doctype html><html lang="ro"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)}</title><h1>${escape(title)}</h1>${content}</html>`,
   { status, headers: form ? { ...htmlHeaders, 'Referrer-Policy': 'same-origin' } : htmlHeaders }
 );
 const redirect = (location: string) => new Response(null, { status: 303, headers: { ...htmlHeaders, Location: location } });
 const unavailable = () => html('Resursa nu este disponibilă', '', 404);
 
-export function createLocalTools(platform: LocalPlatform, origin: string) {
+export function createLocalTools(platform: LocalPlatform, origin: string, startQueue?: (visitors: number, admissions: number) => string) {
   const { sessions, ticketing } = platform;
   return async (request: Request) => {
     const url = new URL(request.url);
     const method = request.method;
     if (method === 'POST' && request.headers.get('Origin') !== origin) return html('Acțiunea nu este permisă', '', 403);
+
+    if (startQueue && url.pathname === '/__local/queue/') {
+      if (method === 'GET') return html('Simulare coadă', `<p>Urmărești poziția ta în coadă până când se deschide checkoutul.</p>
+        <form method="post">
+          <p><label>Vizitatori înaintea ta <input type="number" name="visitors" min="1" max="100" value="4" required></label></p>
+          <p><label>Vizitatori admiși la fiecare 5 secunde <input type="number" name="admissions" min="1" max="10" value="1" required></label></p>
+          <button>Pornește simularea</button>
+        </form>`, 200, true);
+      if (method === 'POST') {
+        const values = new URLSearchParams(await request.text());
+        const visitors = Number(values.get('visitors'));
+        const admissions = Number(values.get('admissions'));
+        if (!Number.isInteger(visitors) || visitors < 1 || visitors > 100 || !Number.isInteger(admissions) || admissions < 1 || admissions > 10) {
+          return html('Alege între 1 și 100 de vizitatori și între 1 și 10 admiteri.', '<a href="/__local/queue/">Înapoi</a>', 400);
+        }
+        return redirect(startQueue(visitors, admissions));
+      }
+    }
 
     if (url.pathname === '/__local/inbox/' && method === 'GET') {
       const ticketMail = ticketing.readMail().map(entry => ({

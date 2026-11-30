@@ -564,6 +564,22 @@ export interface paths {
         patch: operations["sale"];
         trace?: never;
     };
+    "/v1/admin/gate/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["gateEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/events/{eventId}/scans": {
         parameters: {
             query?: never;
@@ -2882,6 +2898,49 @@ export interface operations {
                             availability: number;
                         }[];
                     };
+                };
+            };
+            /** @description EPS error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        retryable: boolean;
+                        correlationId: string;
+                    };
+                };
+            };
+        };
+    };
+    gateEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        eventId: string;
+                        name: string;
+                        venue: string;
+                        /** Format: date-time */
+                        startAt: string;
+                        timeZone: string;
+                        /** @enum {string} */
+                        datePrecision?: "DAY";
+                    }[];
                 };
             };
             /** @description EPS error */

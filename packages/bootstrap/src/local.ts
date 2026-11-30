@@ -7,11 +7,14 @@ import { createLocalTicketing } from '../../adapters/local/src/ticketing.ts';
 import { createLocalSessions } from './local-sessions.ts';
 import { purchaseDemoEvents } from './purchase-demo-catalog.ts';
 
-export function createLocalPlatform(options: { clock?: () => number; operatorEmail?: string; purchaseDemo?: boolean } = {}) {
+export function createLocalPlatform(options: { clock?: () => number; operatorEmail?: string; purchaseDemo?: boolean; queueDemo?: boolean } = {}) {
   const clock = options.clock ?? Date.now;
   const purchaseDemo = options.purchaseDemo ?? false;
-  const catalog = createLocalCatalog(purchaseDemo ? purchaseDemoEvents() : demoEvents);
-  const sessions = createLocalSessions(clock, { operatorEmail: options.operatorEmail?.trim().toLowerCase(), purchaseDemo });
+  const events = options.queueDemo
+    ? demoEvents.filter(event => event.eventId === 'tideline').map(event => ({ ...event, saleState: 'QUEUED' as const }))
+    : purchaseDemo ? purchaseDemoEvents() : demoEvents;
+  const catalog = createLocalCatalog(events);
+  const sessions = createLocalSessions(clock, { operatorEmail: options.operatorEmail?.trim().toLowerCase(), purchaseDemo, queueDemo: options.queueDemo });
   const ticketing = createLocalTicketing({
     getSale(eventId) {
       const event = catalog.findPublished(eventId);

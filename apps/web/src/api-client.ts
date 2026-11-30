@@ -20,6 +20,16 @@ export const publicApi = {
   },
 };
 
+export const gateApi = {
+  events(signal: AbortSignal) {
+    return request<ApiResult<"gateEvents">>("/admin/gate/events", signal);
+  },
+  scan(eventId: string, payload: ApiBody<"scan">, signal: AbortSignal) {
+    return mutate<ApiResult<"scan">>(`/admin/events/${encodeURIComponent(eventId)}/scans`, payload,
+      { signal, key: payload.scanId });
+  },
+};
+
 export const commerceApi = {
   reserve(payload: ApiBody<"reserve">, options: MutationOptions) {
     return mutate<ApiResult<"reserve">>("/reservations", payload, options);

@@ -185,6 +185,8 @@ export const routes = {
     body: z.strictObject({ reason: text }), response: publicEvent },
   sale: { method: 'PATCH', path: '/admin/sales/{eventId}', action: true,
     body: z.strictObject({ state: z.enum(['OPEN', 'PAUSED']), reason: text }), response: publicEvent },
+  gateEvents: { method: 'GET', path: '/admin/gate/events', session: true,
+    response: z.array(event.pick({ eventId: true, name: true, venue: true, startAt: true, timeZone: true, datePrecision: true })) },
   scan: { method: 'POST', path: '/admin/events/{eventId}/scans', action: true,
     body: z.strictObject({ credential: token, scanId: id }),
     response: z.object({ ticketId: id, accepted: z.boolean(), status: z.enum(['CHECKED_IN', 'VOID', 'ACTION_REQUIRED']) }) }

@@ -9,6 +9,7 @@ import { ticketPDF, ticketQR } from './documents.ts';
 import { eventFacets, type EventQuery } from '@eps/core/catalog/application/catalog';
 import { apiHeaders, respondWithCatalog } from './public-catalog.ts';
 import { buyerProfile } from './buyer-profile.ts';
+import { gateEventSummary } from './gate-events.ts';
 
 const paths = routeEntries.map(([id, route]) => ({
   id, route, match: new RegExp(`^/v1${route.path.replace(/\{(\w+)\}/g, '(?<$1>[a-zA-Z0-9_-]{1,128})')}$`)
@@ -264,6 +265,12 @@ export function createApi(platform: LocalPlatform, origin: string) {
             audit(tenantId, event.eventId, state === 'OPEN' ? 'RESUME' : 'PAUSE', reason);
             return platform.publishable(event);
           });
+          break;
+        }
+        case 'gateEvents': {
+          if (!actor().customerId) throw unauthorized();
+          const membership = staff();
+          result = catalog.listPublished().filter(event => mayOperate(membership, 'GATE', event.tenantId)).map(gateEventSummary);
           break;
         }
         case 'scan': {
