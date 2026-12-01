@@ -11,7 +11,7 @@ const utf8 = new TextDecoder('utf-8', { fatal: true });
 type JsonObject = Record<string, unknown>;
 type Start = Parameters<SandboxGateway['start']>[0];
 type PaymentIdentity = Parameters<NonNullable<SandboxGateway['status']>>[0];
-type Operation = 'start' | 'status';
+type Operation = 'start' | 'status' | 'credit';
 type Failure = 'transport' | 'http' | 'response';
 
 export class NetopiaSandboxError extends Error {
@@ -126,6 +126,7 @@ export function createNetopiaSandbox({ apiKey, posSignature, notifyUrl, publicKe
   clock?: () => number;
 }): SandboxGateway & {
   status(input: PaymentIdentity): Promise<SandboxObservation>;
+  credit(input: { providerId: string; amountMinor: number }): Promise<void>;
   verifyIpn(rawBody: Uint8Array, verificationToken: string): SandboxObservation;
 } {
   const invalidConfig = 'Invalid NETOPIA Sandbox configuration';
@@ -137,9 +138,9 @@ export function createNetopiaSandbox({ apiKey, posSignature, notifyUrl, publicKe
   catch { throw new Error(invalidConfig); }
   if (publicKey.asymmetricKeyType !== 'rsa' || (publicKey.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) throw new Error(invalidConfig);
 
-  async function post(path: '/payment/card/start' | '/operation/status', body: JsonObject) {
+  async function post(path: '/payment/card/start' | '/operation/status' | '/operation/credit', body: JsonObject) {
     let response: Response;
-    const operation = path === '/payment/card/start' ? 'start' : 'status';
+    const operation: Operation = path === '/payment/card/start' ? 'start' : path === '/operation/status' ? 'status' : 'credit';
     try {
       response = await transport(`${sandbox}${path}`, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
@@ -191,6 +192,11 @@ export function createNetopiaSandbox({ apiKey, posSignature, notifyUrl, publicKe
       const result = await post('/operation/status', { posID: posSignature, ntpID, orderID });
       try { return readObservation(result.value, posSignature, invalidResponse, input); }
       catch { throw new NetopiaSandboxError('status', 'response', result.httpStatus, result.code); }
+    },
+    async credit({ providerId, amountMinor }) {
+      const amount = amountMinor / 100;
+      if (!Number.isSafeInteger(amountMinor) || minor(amount) !== amountMinor) throw new Error('Invalid NETOPIA credit amount');
+      await post('/operation/credit', { ntpID: id(providerId), amount });
     },
     verifyIpn(rawBody: Uint8Array, verificationToken: string) {
       if (!rawBody.byteLength || rawBody.byteLength > maxBodyBytes || verificationToken.length > 8192) throw new Error(invalidIpn);

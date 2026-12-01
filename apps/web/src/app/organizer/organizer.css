@@ -1,0 +1,17 @@
+.eps-organizer { width: min(100% - 32px, 840px); }
+.eps-organizer-form, .eps-organizer-form fieldset, .eps-organizer-form label { display: grid; gap: 10px; }
+.eps-organizer-form fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.eps-organizer-form fieldset.eps-organizer-offer { border: 1px solid #444854; border-radius: 12px; padding: 14px; }
+.eps-organizer-offer legend { padding: 0 6px; }
+.eps-organizer-form label { gap: 5px; }
+.eps-organizer-form .eps-organizer-check { display: flex; align-items: center; gap: 8px; }
+.eps-organizer-form :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 8px 12px;
+  background: #111217; color: inherit; border: 1px solid #676d7b; border-radius: 8px; font: inherit; color-scheme: dark;
+}
+.eps-organizer-form textarea { min-height: 72px; resize: vertical; }
+.eps-organizer-form :is(select, textarea):focus-visible { outline: 2px solid #ff6074; outline-offset: 3px; }
+.eps-organizer-form button { justify-self: start; }
+.eps-organizer-form h3 { margin: 0; }
+.eps-organizer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 560px) { .eps-organizer-grid { grid-template-columns: 1fr; } }

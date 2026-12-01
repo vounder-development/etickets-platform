@@ -27,6 +27,7 @@ import { createPersistentTicketActions } from '../../packages/core/src/fulfillme
 import { createGateScanner } from '../../packages/core/src/fulfillment/application/gate.ts';
 import { createSquads } from '../../packages/core/src/squads/application/squad.ts';
 import { createAccessMailWorker } from '../../apps/api/src/access-mail-lambda.ts';
+import { createOrganizerHandler } from '../../apps/api/src/organizer.ts';
 import { privateSquadDemoEvent, privateSquadEvents } from '../../packages/bootstrap/src/squad-demo-event.ts';
 
 const endpoint = process.env.EPS_DYNAMODB_TEST_ENDPOINT;
@@ -455,6 +456,77 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal((await queued.joinQueue('second-waiter', event.eventId)).state, 'ADMITTED');
   });
 
+  await t.test('adaptive batches recover from a projection outage and fence duplicate five-second windows', async () => {
+    const event = fixture('adaptive-batches', [6, 0]);
+    await publish(event);
+    now = startTime;
+    let available = false;
+    let snapshot: { generatedAt: number; sessions: string[] } | undefined;
+    const store = makeAdmissionStore();
+    const adaptive = createPersistentAdmission(store, { clock, id: randomUUID, adaptiveEvents: new Set([event.eventId]), projection: {
+      async publish(_sale, next) { if (!available) throw new Error('cache offline'); snapshot = next; },
+      async read({ sessionId }) {
+        if (!available || !snapshot) return;
+        const position = snapshot.sessions.indexOf(sessionId) + 1;
+        return { generatedAt: snapshot.generatedAt, ...(position ? { position } : {}) };
+      },
+    } });
+    const buyers = Array.from({ length: 7 }, (_, index) => `adaptive-${index}`);
+    for (const id of buyers) { await adaptive.joinQueue(id, event.eventId); now++; }
+    const limits = () => ({ operatorRatePerSecond: 2, merchantRatePerSecond: 2,
+      health: { observedAt: now, checkoutErrorRate: 0, checkoutP95Ms: 20, unclearOrders: 0, oldestUnclearMs: 0 } });
+    assert.equal(await adaptive.tickBatch(event.eventId, now, limits()), 0);
+    assert.equal((await adaptive.getQueue(buyers[0], event.eventId)).state, 'PAUSED');
+    available = true;
+    for (let recovery = 0; recovery < 2; recovery++) {
+      now += 5000;
+      assert.equal(await adaptive.tickBatch(event.eventId, now, limits()), 0);
+    }
+    now += 5000;
+    const committed = await Promise.all([adaptive.tickBatch(event.eventId, now, limits()), adaptive.tickBatch(event.eventId, now, limits())]);
+    assert.equal(committed[0] + committed[1], 5);
+    for (const buyer of buyers.slice(0, 5)) assert.equal((await adaptive.getQueue(buyer, event.eventId)).state, 'ADMITTED');
+    const waiting = await adaptive.getQueue(buyers[5], event.eventId);
+    assert.equal(waiting.state, 'WAITING');
+    assert.ok(waiting.positionEstimate);
+    assert.ok(waiting.etaRange);
+    now += 5000;
+    assert.equal(await adaptive.tickBatch(event.eventId, now, limits()), 1);
+    assert.equal((await adaptive.getQueue(buyers[6], event.eventId)).state, 'WAITING');
+    available = false;
+    now += 5000;
+    assert.equal(await adaptive.tickBatch(event.eventId, now, limits()), 0);
+    assert.equal((await adaptive.getQueue(buyers[6], event.eventId)).state, 'PAUSED');
+    assert.equal((await adaptive.getQueue(buyers[0], event.eventId)).state, 'ADMITTED');
+  });
+
+  await t.test('organizers publish tenant-scoped drafts and preserve inventory when repricing', async () => {
+    const { tenantId, ...event } = { ...fixture('organizer-offers', [3, 0]), saleState: 'OPEN' as const };
+    const manage = createOrganizerHandler(catalog, async actor => actor === 'event-owner' ? tenantId : actor === 'foreign-owner' ? 'foreign-tenant' : undefined);
+    const url = new URL('https://events.example.test/v1/admin/organizer/events');
+    const payload = { event, reason: 'Salvare inițială', revision: 0 };
+    await assert.rejects(manage({ operation: 'draft' }, 'fan', url, payload, 'draft-guest'), { code: 'FORBIDDEN' });
+    await manage({ operation: 'draft' }, 'event-owner', url, payload, 'draft-first');
+    const action = { operation: 'publish' as const, eventId: event.eventId };
+    const publishData = { reason: 'Deschide vânzarea', revision: 1 };
+    await assert.rejects(manage(action, 'foreign-owner', url, publishData, 'publish-foreign'), { code: 'NOT_FOUND' });
+    assert.equal(await catalog.findPublished(event.eventId), undefined);
+    await manage(action, 'event-owner', url, publishData, 'publish-owned');
+    assert.equal((await catalog.findPublished(event.eventId))?.tenantId, tenantId);
+    await grant({ ...event, tenantId }, 'organizer-ticket-buyer');
+    const hold = await ledger().reserve('organizer-ticket-buyer', { eventId: event.eventId, ...selection({ ...event, tenantId }, 0, 1) }, 'organizer-active-hold');
+    const offers = { operation: 'offers' as const, eventId: event.eventId };
+    const reprice = { reason: 'Tarif actualizat', revision: 2, prices: [{ offerId: event.offers[0].offerId, unitPriceMinor: 6000 }] };
+    await assert.rejects(manage(offers, 'event-owner', url, reprice, 'reprice-held'), { code: 'INVENTORY_HELD' });
+    now = Date.parse(hold.expiresAt);
+    assert.equal(await worker().releaseExpired(hold.reservationId), true);
+    await manage(offers, 'event-owner', url, reprice, 'reprice-valid');
+    const revised = (await catalog.findPublished(event.eventId))!;
+    assert.equal(revised.offers[0].version, event.offers[0].version + 1);
+    assert.equal(revised.offers[0].unitPriceMinor, 6000);
+    await assertStock(revised, 0, 3, 0);
+  });
+
   await t.test('once the hold is released, a queued buyer rejoins behind waiting sessions', async () => {
     const event = fixture('queue-after-release', [2, 0]);
     await publish(event);
@@ -864,6 +936,82 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
   });
   const fakeBuyer = { email: 'ana@example.test', firstName: 'Ana', lastName: 'Popescu', phone: '0700 000 000' };
   const fakePaymentUrl = 'https://secure-sandbox.netopia-payments.com/ui/card?fixture=abc';
+
+  await t.test('commerce workers reconcile and issue a captured order once without a buyer polling', async () => {
+    const event = { ...fixture('worker-capture', [3, 0]), saleState: 'OPEN' as const };
+    await publish(event);
+    now = startTime;
+    const actor = { sessionId: 'worker-buyer' };
+    await grant(event, actor.sessionId);
+    const ledger = createPersistentReservations(makeStore(), { clock, id: randomUUID, holdMs: 180_000 });
+    const hold = await ledger.reserve(actor.sessionId, { eventId: event.eventId, ...selection(event, 0, 2) }, 'worker-hold');
+    const workerStore = createDynamoSandboxPaymentStore({ commerceTableName, client, workIndex: indexName });
+    let attemptId = '';
+    let checks = 0;
+    const service = createSandboxPayments({ orders: createPersistentOrders(createDynamoOrderStore({ commerceTableName, client }),
+      { clock, id: randomUUID, sandbox: true }), store: workerStore, clock, id: randomUUID, workers: true,
+      redirectUrl: () => 'https://sandbox.example.test/return', gateway: {
+        async start(input) { attemptId = input.externalOrderId; return { providerId: 'worker-provider', paymentUrl: fakePaymentUrl }; },
+        async status(input) {
+          checks++;
+          return { ...input, observationId: 'worker-confirmed', amountMinor: hold.totalMinor, currency: 'RON', status: 'CAPTURED' };
+        },
+      } });
+    const order = await service.startOrder(actor, { buyer: fakeBuyer, reservationId: hold.reservationId, reservationVersion: hold.version }, 'worker-order');
+    now += 20_000;
+    assert.equal((await service.getOrder(actor, order.orderId)).status, 'PAYMENT_READY');
+    assert.equal(checks, 0);
+    assert.ok((await workerStore.findDueWork('PAYMENT', now)).includes(attemptId));
+    const observed = await Promise.all([service.reconcile(attemptId), service.reconcile(attemptId)]);
+    assert.deepEqual(observed.sort(), [false, true]);
+    assert.equal(checks, 1);
+    assert.equal((await service.getOrder(actor, order.orderId)).status, 'TICKETS_ISSUING');
+    assert.deepEqual(await service.getOrderTickets(actor, order.orderId), []);
+    assert.ok((await workerStore.findDueWork('TICKETS', now)).includes(attemptId));
+    await assertStock(event, 0, 1, 0, 2);
+    const issued = await Promise.all([workerStore.fulfill(attemptId, now), workerStore.fulfill(attemptId, now)]);
+    assert.deepEqual(issued.sort(), [false, true]);
+    assert.equal((await service.getOrder(actor, order.orderId)).status, 'TICKETS_READY');
+    assert.equal((await service.getOrderTickets(actor, order.orderId)).length, 2);
+    assert.equal(await workerStore.fulfill(attemptId, now), false);
+  });
+
+  await t.test('a lost credit acknowledgement is reconciled without resending the refund', async () => {
+    const event = { ...fixture('automatic-credit', [2, 0]), saleState: 'OPEN' as const };
+    await publish(event);
+    now = startTime;
+    const actor = { sessionId: 'credit-buyer' };
+    await grant(event, actor.sessionId);
+    const hold = await ledger().reserve(actor.sessionId, { eventId: event.eventId, ...selection(event, 0, 1) }, 'credit-hold');
+    const store = createDynamoSandboxPaymentStore({ commerceTableName, client, workIndex: indexName });
+    let attemptId = '';
+    let credits = 0;
+    let refunded = false;
+    const service = createSandboxPayments({ orders: createPersistentOrders(createDynamoOrderStore({ commerceTableName, client }),
+      { clock, id: randomUUID, sandbox: true }), store, clock, id: randomUUID, workers: true,
+      redirectUrl: () => 'https://sandbox.example.test/return', gateway: {
+        async start(input) { attemptId = input.externalOrderId; return { providerId: 'credit-provider', paymentUrl: fakePaymentUrl }; },
+        async status(input) { return { ...input, observationId: refunded ? 'credit-confirmed' : 'credit-original',
+          amountMinor: hold.totalMinor, currency: 'RON', status: refunded ? 'REFUNDED' : 'CAPTURED' }; },
+        async credit(input) { credits++; assert.deepEqual(input, { providerId: 'credit-provider', amountMinor: hold.totalMinor });
+          throw new Error('response lost'); },
+      } });
+    const order = await service.startOrder(actor, { buyer: fakeBuyer, reservationId: hold.reservationId, reservationVersion: hold.version }, 'credit-order');
+    now = Date.parse(hold.expiresAt) + 15_000;
+    await service.reconcile(attemptId);
+    assert.equal((await service.getOrder(actor, order.orderId)).status, 'REFUND_PENDING');
+    now += 60_000;
+    await Promise.all([service.reconcile(attemptId), service.reconcile(attemptId)]);
+    assert.equal(credits, 1);
+    now += 60_000;
+    await service.reconcile(attemptId);
+    assert.equal(credits, 1);
+    refunded = true;
+    now += 60_000;
+    await service.reconcile(attemptId);
+    assert.equal((await service.getOrder(actor, order.orderId)).status, 'REFUNDED');
+    assert.deepEqual(await service.getOrderTickets(actor, order.orderId), []);
+  });
 
   await t.test('sandbox issues one set of private tickets and the gate accepts each ready ticket once', async () => {
     const event = { ...fixture('sandbox-capture', [3, 0]), tenantId: prototypeTenantId, saleState: 'OPEN' as const,

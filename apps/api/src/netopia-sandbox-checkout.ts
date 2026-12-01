@@ -16,7 +16,7 @@ function reportSandboxFailure(error: unknown): never {
 }
 
 export function createAwsSandboxCheckout({
-  browserOrigin, callbackOrigin, secretArn, signingKeyParameter, commerceTableName, tenantId, retentionSeconds, notifyOnCapture,
+  browserOrigin, callbackOrigin, secretArn, signingKeyParameter, commerceTableName, tenantId, retentionSeconds, notifyOnCapture, workIndex, allowCredit,
 }: {
   browserOrigin: string;
   callbackOrigin?: string;
@@ -26,6 +26,8 @@ export function createAwsSandboxCheckout({
   tenantId?: string;
   retentionSeconds?: number;
   notifyOnCapture?: boolean;
+  workIndex?: string;
+  allowCredit?: boolean;
 }) {
   if (!secretArn || !signingKeyParameter || !callbackOrigin) throw new Error('The NETOPIA Sandbox references are required');
   const origin = new URL(callbackOrigin);
@@ -44,12 +46,15 @@ export function createAwsSandboxCheckout({
   const storage = { commerceTableName, tenantId, retentionSeconds };
   const clock = Date.now;
   const id = randomUUID;
+  const store = createDynamoSandboxPaymentStore({ ...storage, notifyOnCapture, indexBuyerOrders: Boolean(notifyOnCapture || tenantId), workIndex });
   const sandbox = createSandboxPayments({
     orders: createPersistentOrders(createDynamoOrderStore(storage), { clock, id, sandbox: true }),
-    store: createDynamoSandboxPaymentStore({ ...storage, notifyOnCapture }), clock, id,
+    store, clock, id, workers: Boolean(workIndex),
     gateway: {
       start: input => gateway().then(netopia => netopia.start(input)).catch(reportSandboxFailure),
       status: input => gateway().then(netopia => netopia.status(input)).catch(reportSandboxFailure),
+      ...(allowCredit ? { credit: (input: { providerId: string; amountMinor: number }) =>
+        gateway().then(netopia => netopia.credit(input)).catch(reportSandboxFailure) } : {}),
     },
     redirectUrl: orderId => new URL(`/return/${orderId}`, origin).href,
   });
@@ -67,5 +72,5 @@ export function createAwsSandboxCheckout({
       await gateway().catch(reportSandboxFailure);
       return sandbox.retryPayment(...args);
     },
-  }, callback };
+  }, callback, store };
 }

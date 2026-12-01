@@ -14,6 +14,9 @@ import { gateEventSummary } from './gate-events.ts';
 import { createSquads } from '@eps/core/squads/application/squad';
 import { createLocalSquadStore } from '../../../packages/adapters/local/src/squads.ts';
 import { createSquadHandler, matchSquad } from './squads.ts';
+import { createOrganizerHandler, matchOrganizer } from './organizer.ts';
+import { DynamoCatalogError, type CatalogMutation } from '@eps/dynamo/catalog';
+import type { EventDetails } from '@eps/core/catalog/domain/event';
 
 const paths = routeEntries.map(([id, route]) => ({
   id, route, match: new RegExp(`^/v1${route.path.replace(/\{(\w+)\}/g, '(?<$1>[a-zA-Z0-9_-]{1,128})')}$`)
@@ -27,6 +30,41 @@ export function createApi(platform: LocalPlatform, origin: string, demo?: {
   myWristband(customerId: string): { reference: string; balanceMinor: number } | undefined;
 }) {
   const { catalog, sessions, ticketing } = platform;
+  function record(event: EventDetails | undefined, metadata: CatalogMutation, operation: string) {
+    if (!event) throw new DynamoCatalogError('EVENT_CONFLICT');
+    platform.audit.push({ actorId: metadata.actorId, tenantId: event.tenantId, objectId: event.eventId,
+      operation, reason: metadata.reason, at: new Date(platform.clock()).toISOString() });
+    return event;
+  }
+  const organizer = createOrganizerHandler({
+    async inspectEvent(id) { return catalog.inspectEvent(id); },
+    async listTenant(tenantId, { cursor, limit = 25 } = {}) {
+      const source = catalog.listTenant(tenantId).slice().sort((left, right) => left.eventId.localeCompare(right.eventId));
+      const start = cursor ? source.findIndex(event => event.eventId === cursor) + 1 : 0;
+      if (cursor && !start) return { items: [] };
+      const items = source.slice(start, start + limit);
+      return { items, ...(source.length > start + items.length ? { nextCursor: items.at(-1)?.eventId } : {}) };
+    },
+    async saveDraft(event, mutation, { expectedRevision } = {}) {
+      if (!catalog.saveDraft(event, expectedRevision)) throw new DynamoCatalogError('EVENT_CONFLICT');
+      return record(event, mutation, 'SAVE_DRAFT');
+    },
+    async publishDraft(tenantId, eventId, mutation, _expected, revision) {
+      if (catalog.inspectEvent(eventId)?.event.tenantId !== tenantId) throw new DynamoCatalogError('NOT_FOUND');
+      return record(catalog.publishDraft(tenantId, eventId, revision), mutation, 'PUBLISH');
+    },
+    async changeSaleState(tenantId, eventId, state, mutation, revision) {
+      if (catalog.inspectEvent(eventId)?.event.tenantId !== tenantId) throw new DynamoCatalogError('NOT_FOUND');
+      return record(catalog.changeSaleState(tenantId, eventId, state, revision), mutation, state === 'PAUSED' ? 'PAUSE' : 'RESUME');
+    },
+    async repriceManagedOffers({ event, revision }, prices, mutation) {
+      if (ticketing.hasActiveHold(event.eventId)) throw new DynamoCatalogError('INVENTORY_HELD');
+      return record(catalog.repriceOffers(event.tenantId, event.eventId, revision, prices), mutation, 'REPRICE');
+    },
+  }, async customerId => {
+    const membership = sessions.membership(customerId);
+    return mayOperate(membership, 'SALES') ? membership?.tenantId : undefined;
+  });
   const publicCatalog = {
     listEvents: platform.listEvents,
     recommend: platform.recommend,
@@ -144,6 +182,12 @@ export function createApi(platform: LocalPlatform, origin: string, demo?: {
         const { customerId, verifiedEmail, sessionId } = actor();
         if (!customerId || !verifiedEmail) throw unauthorized();
         return json(await squadHandler(squadRoute, { customerId, verifiedEmail, sessionId }, body?.data, idempotency), route.status);
+      }
+      const organizerRoute = matchOrganizer(request.method, url.pathname);
+      if (organizerRoute) {
+        const { customerId } = actor();
+        if (!customerId) throw unauthorized();
+        return json(await organizer(organizerRoute, customerId, url, body?.data, idempotency), route.status);
       }
       let result: unknown;
       switch (id) {

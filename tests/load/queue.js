@@ -10,9 +10,10 @@ const staging = /^https:\/\/(?:eps-)?staging(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0
 const eventId = __ENV.EPS_LOAD_EVENT ?? (local ? 'tideline' : '');
 const runId = __ENV.EPS_LOAD_RUN_ID ?? (profile === 'smoke' ? 'smoke' : '');
 
-if (!['smoke', 'normal', 'burst'].includes(profile)) throw new Error('Choose smoke, normal or burst.');
-if (!(local && profile === 'smoke') && !staging) {
-  throw new Error('Supply a dedicated HTTPS staging hostname. Loopback supports smoke only.');
+if (!['smoke', 'local-burst', 'normal', 'burst'].includes(profile)) throw new Error('Choose smoke, local-burst, normal or burst.');
+const localRun = profile === 'smoke' || profile === 'local-burst';
+if (profile === 'local-burst' ? !local : !(local && localRun) && !staging) {
+  throw new Error('Use loopback for local-burst or a dedicated HTTPS staging hostname for full-scale tests.');
 }
 if (!/^[a-zA-Z0-9_-]{1,80}$/.test(eventId) || (staging && !eventId.startsWith('load-'))) {
   throw new Error('Supply an EPS synthetic load event ID starting with load- for staging.');
@@ -26,6 +27,7 @@ function arrival(rate, timeUnit, duration, preAllocatedVUs, maxVUs, startTime = 
 
 const scenarios = {
   smoke: { smoke: { executor: 'per-vu-iterations', vus: 3, iterations: 1, maxDuration: '15s' } },
+  'local-burst': { burst: { executor: 'per-vu-iterations', vus: 25, iterations: 20, maxDuration: '20s' } },
   normal: { steady: arrival(10_000, '1m', '10m', 300, 650) },
   burst: { opening: arrival(50_000, '1m', '1m', 1500, 3000), remainder: arrival(50_000, '9m', '9m', 220, 400, '1m') },
 };
@@ -50,20 +52,20 @@ export const options = {
   ...(local && { hosts: { localhost: '127.0.0.1' } }),
   summaryTrendStats: ['avg', 'med', 'p(95)', 'p(99)', 'max'],
   thresholds: {
-    eps_join_accepted: [profile === 'smoke' ? 'count==3' : 'count>=100000'],
+    eps_join_accepted: [profile === 'smoke' ? 'count==3' : profile === 'local-burst' ? 'count==500' : 'count>=100000'],
     eps_join_duration: ['p(95)<=750'],
     eps_join_5xx: ['rate<0.005'],
     eps_upstream_5xx: [{ threshold: 'rate<0.05', abortOnFail: true, delayAbortEval: '20s' }],
     eps_network_errors: [{ threshold: 'rate<0.02', abortOnFail: true, delayAbortEval: '20s' }],
-    ...(profile !== 'smoke' && { dropped_iterations: ['count==0'] }),
+    ...(!localRun && { dropped_iterations: ['count==0'] }),
   },
 };
 
 const eventPath = '/v1/events/' + eventId;
 const queuePath = eventPath + '/queue';
 const openStates = ['OPEN', 'QUEUED'];
-const acceptedStates = ['WAITING', 'ADMITTED'];
-const queueStates = [...acceptedStates, 'SOLD_OUT', 'CLOSED', 'PAUSED', 'EXPIRED'];
+const acceptedStates = ['WAITING', 'ADMITTED', 'PAUSED'];
+const queueStates = [...acceptedStates, 'SOLD_OUT', 'CLOSED', 'EXPIRED'];
 const stageMarker = 'aws-staging';
 const sessionCookie = '__Host-eps_session';
 
@@ -128,14 +130,15 @@ export default function (target) {
   http.cookieJar().clear(origin);
   const session = request('session', 'GET', '/v1/session');
   const csrf = json(session)?.csrfToken;
-  const cookie = session.cookies[sessionCookie]?.[0]?.value;
+  const cookieName = local && session.cookies.eps_queue_demo_session ? 'eps_queue_demo_session' : sessionCookie;
+  const cookie = session.cookies[cookieName]?.[0]?.value;
   const sessionCreated = typeof csrf === 'string' && typeof cookie === 'string' && cookie.length > 0;
   track(session, 'session', sessionCreated);
   if (!sessionCreated) return;
   sessions.add(1);
 
   // Model the browser's localhost exception for Secure cookies in the loopback simulator.
-  const cookies = local ? { [sessionCookie]: { value: cookie, replace: true } } : undefined;
+  const cookies = local ? { [cookieName]: { value: cookie, replace: true } } : undefined;
   const headers = {
     'Origin': origin,
     'Content-Type': 'application/json',
@@ -157,7 +160,7 @@ export default function (target) {
     duplicateJoins.add(1);
   }
 
-  if (profile === 'smoke' || iteration % 100 !== 1) return;
+  if (localRun || iteration % 100 !== 1) return;
   for (let poll = 0; poll < 2 && queue?.state === 'WAITING'; poll += 1) {
     if (!Number.isFinite(queue.nextPollMs) || queue.nextPollMs < 0 || queue.nextPollMs > 30_000) return;
     const seconds = Math.max(queue.nextPollMs / 1_000, 20 + (Math.floor(iteration / 100) % 11));

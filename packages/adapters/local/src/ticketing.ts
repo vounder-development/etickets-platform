@@ -45,6 +45,10 @@ export function createLocalTicketing(options: Options) {
   const process = () => processFulfillment(runtime);
   return {
     ...createAdmission(runtime),
+    hasActiveHold(eventId: string) {
+      return [...store.reservations.values()].some(hold => hold.eventId === eventId &&
+        (hold.state === 'ACTIVE' || hold.state === 'PAYMENT_PENDING') && hold.cutoffAt > runtime.now());
+    },
     ...reservations,
     ...orders,
     ...createTickets(runtime),

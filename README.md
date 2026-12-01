@@ -163,6 +163,12 @@ Terraform păstrează notificarea semnată și revenirea în browser pe un API G
 
 Un refuz confirmat afișează „Încearcă din nou” cât timp rezervarea este activă. Noua încercare păstrează comanda, selecția, datele cumpărătorului și termenul rezervării. Repetarea cererii pentru aceeași încercare refuzată deschide starea încercării curente. Dacă apare o captură întârziată pentru o încercare înlocuită, EPS înregistrează o intenție separată de rambursare pentru verificare.
 
+Workerul de reconciliere consultă starea încercărilor indexate. Când plata este capturată, workerul de emitere consumă sarcina salvată odată cu alocarea stocului. În verificare și emitere, clientul poate redeschide comanda și aștepta actualizarea. Pentru credite Sandbox și verificarea workerilor consultă [runbook-ul de plăți](infra/RUNBOOK.md#workeri-pentru-plăți-și-bilete).
+
+## Portal organizator
+
+În `/organizer/`, un cont verificat, asociat unui organizator, poate salva și publica ciorne, actualiza prețurile și pune vânzarea pe pauză. `organizer_tenants` asociază ID-urile conturilor EPS cu organizatorii lor în Terraform. Pentru simulatorul local, setează `EPS_LOCAL_OPERATOR_EMAIL` și folosește adresa din inboxul de test. Afișurile noi trebuie publicate în `/assets/` înainte de a fi selectate în portal.
+
 ## Starea livrării
 
 | Componentă | Stadiu |
@@ -172,10 +178,11 @@ Un refuz confirmat afișează „Încearcă din nou” cât timp rezervarea este
 | Catalog AWS | Publicare cu SSO, stoc persistent pe versiune de ofertă și citire publică prin CloudFront |
 | API Gateway regional | Așteaptă un domeniu pentru origine și certificat ACM regional |
 | Rezervări pe stoc | Admitere și checkout de vizitator în staging AWS. Worker de expirare în producție |
-| Operarea cozii | Panou de pauză și reluare, audit și admitere programată pentru evenimentele configurate. Procedura este în [runbook](infra/RUNBOOK.md#operarea-cozii-de-vânzare) |
+| Operarea cozii | Admitere în loturi cu limite, pauză și audit. Valkey publică estimări pentru partea din față a cozii. Procedura este în [runbook](infra/RUNBOOK.md#operarea-cozii-de-vânzare) |
 | Plăți de test | NETOPIA Sandbox cu revenire, notificări semnate și emitere în catalogul public și în staging |
 | Cont cumpărător | Autentificare cu Cognito, sesiune durabilă și pagină de cont |
 | Recuperare și invitații | Outbox DynamoDB, SQS și SES în catalogul public |
-| Valkey și workeri separați de plată și emitere | Integrarea în AWS rămâne deschisă |
-| Plăți live | Necesită adaptorul NETOPIA, POS aprobat și validarea IPN și refund în sandbox |
+| Workeri de reconciliere și emitere | Funcții AWS separate pentru checkoutul Sandbox, cu lucru durabil în DynamoDB |
+| Portal organizator | Ciorne, publicare, prețuri și pauza vânzării cu audit și acces pe organizator |
+| Plăți live | Necesită POS aprobat, chei live și validarea contractului de checkout, status, IPN și refund pentru acel POS |
 | Acceptarea de capacitate și recuperare | Necesită un staging dedicat și măsurători conform blueprintului |

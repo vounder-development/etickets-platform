@@ -16,10 +16,12 @@ export type QueueStatus = Readonly<{
   saleId: string;
   nextPollMs: number;
   positionEstimate?: number;
+  etaRange?: { minSeconds: number; maxSeconds: number };
   permitExpiresAt?: string;
   reservationId?: string;
 }>;
 
 export type AdmissionBatch = Readonly<{ issuedAt: number; permits: number }>;
 export const admissionTickWindowMs = 60_000;
+export const batchAdmissionWindowMs = 5000;
 export const admissionActivityWindowMs = 5 * admissionTickWindowMs;

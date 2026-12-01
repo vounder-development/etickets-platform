@@ -492,6 +492,9 @@ export function checkoutStatus(board) {
   }
   if (route.startsWith("payment-")) {
     const sandbox = isSandboxCheckout(order);
+    if (sandbox && order.status === "TICKETS_ISSUING") {
+      return { block: true, heading: "Plata a fost confirmată", message: "Biletele se emit. Pagina se va actualiza automat." };
+    }
     if (error && block && (sandbox || board.resources.pspReturn)) {
       return { block: true, error, message: error, href: "/evenimente/", action: "Înapoi la evenimente" };
     }

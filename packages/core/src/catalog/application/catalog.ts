@@ -48,9 +48,11 @@ export interface CatalogReadRepository {
 
 export interface OrganizerCatalogRepository {
   listTenant(tenantId: string): readonly EventDetails[];
-  saveDraft(event: EventDetails): boolean;
-  publishDraft(tenantId: string, id: string): EventDetails | undefined;
-  changeSaleState(tenantId: string, id: string, state: 'OPEN' | 'PAUSED'): EventDetails | undefined;
+  inspectEvent(id: string): { event: EventDetails; revision: number; state: 'DRAFT' | 'PUBLISHED' } | undefined;
+  saveDraft(event: EventDetails, expectedRevision?: number): boolean;
+  publishDraft(tenantId: string, id: string, expectedRevision?: number): EventDetails | undefined;
+  changeSaleState(tenantId: string, id: string, state: 'OPEN' | 'PAUSED', expectedRevision?: number): EventDetails | undefined;
+  repriceOffers(tenantId: string, id: string, revision: number, prices: readonly { offerId: string; unitPriceMinor: number }[]): EventDetails | undefined;
 }
 
 export interface AuditEntry {
@@ -101,28 +103,41 @@ export function createLocalCatalog(seed: readonly EventDetails[]): CatalogReadRe
   const published = new Map(seed.map(event => [event.eventId, event]));
   const drafts = new Map<string, EventDetails>();
   const pausedSales = new Map<string, 'OPEN' | 'QUEUED'>();
+  const revisions = new Map(seed.map(event => [event.eventId, 1]));
+  const version = (id: string) => revisions.get(id) ?? 0;
+  const advance = (id: string) => revisions.set(id, version(id) + 1);
 
   return {
     listPublished: () => Array.from(published.values()),
     findPublished: id => published.get(id) ?? Array.from(published.values()).find(event => event.slug === id),
     listTenant: tenantId => [...published.values(), ...drafts.values()].filter(event => event.tenantId === tenantId),
-    saveDraft(event) {
+    inspectEvent(id) {
+      const live = published.get(id);
+      const event = live ?? drafts.get(id);
+      return event && { event, revision: version(id), state: live ? 'PUBLISHED' : 'DRAFT' };
+    },
+    saveDraft(event, expectedRevision) {
+      if (expectedRevision !== undefined && expectedRevision !== version(event.eventId)) return false;
       const existing = drafts.get(event.eventId);
       const conflict = [...published.values(), ...drafts.values()].some(other =>
         (other.slug === event.slug || other.eventId === event.eventId) &&
         (other.tenantId !== event.tenantId || other.eventId !== event.eventId));
       if (conflict || published.has(event.eventId) || (existing && existing.tenantId !== event.tenantId)) return false;
       drafts.set(event.eventId, structuredClone(event));
+      advance(event.eventId);
       return true;
     },
-    publishDraft(tenantId, id) {
+    publishDraft(tenantId, id, expectedRevision) {
+      if (expectedRevision !== undefined && expectedRevision !== version(id)) return undefined;
       const draft = drafts.get(id);
       if (!draft || draft.tenantId !== tenantId || !isPublishable(draft)) return undefined;
       published.set(id, draft);
       drafts.delete(id);
+      advance(id);
       return draft;
     },
-    changeSaleState(tenantId, id, state) {
+    changeSaleState(tenantId, id, state, expectedRevision) {
+      if (expectedRevision !== undefined && expectedRevision !== version(id)) return undefined;
       const event = published.get(id);
       if (!event || event.tenantId !== tenantId) return undefined;
       if (!['OPEN', 'QUEUED', 'PAUSED'].includes(event.saleState)) return undefined;
@@ -136,7 +151,24 @@ export function createLocalCatalog(seed: readonly EventDetails[]): CatalogReadRe
       }
       const updated = { ...event, saleState };
       published.set(id, updated);
+      advance(id);
       return updated;
-    }
+    },
+    repriceOffers(tenantId, id, revision, prices) {
+      const event = published.get(id);
+      if (!event || event.tenantId !== tenantId || version(id) !== revision) return undefined;
+      const priceById = new Map(prices.map(price => [price.offerId, price.unitPriceMinor]));
+      if (priceById.size !== prices.length || prices.some(price => !event.offers.some(offer => offer.offerId === price.offerId
+        && price.unitPriceMinor * offer.maxQuantity <= 10_000_000))) return undefined;
+      const offers = event.offers.map(offer => {
+        const price = priceById.get(offer.offerId);
+        return price === undefined || price === offer.unitPriceMinor ? offer : { ...offer, unitPriceMinor: price, version: offer.version + 1 };
+      });
+      if (offers.every((offer, index) => offer === event.offers[index])) return undefined;
+      const updated = { ...event, offers };
+      published.set(id, updated);
+      advance(id);
+      return updated;
+    },
   };
 }

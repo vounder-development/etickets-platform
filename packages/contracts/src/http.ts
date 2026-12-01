@@ -34,6 +34,14 @@ const publicEvent = event.omit({ officialUrl: true }).extend({
 const publicEventDetail = publicEvent.extend({
   ticketOptions: z.array(z.strictObject({ name: text, description: text, capacity: z.number().int().nonnegative().optional() })).min(1).optional(),
 });
+const eventWithOffers = event.extend({ offers: z.array(offer.extend({ capacity: money })).max(25) });
+const validDraft = (value: z.infer<typeof eventWithOffers>) => value.officialUrl
+  ? value.offers.length === 0 && value.saleState === 'CLOSED' && value.saleOpensAt === undefined
+  : value.offers.length > 0 && value.image.length > 0;
+const draftMessage = 'Evenimentele cu bilete EPS au nevoie de imagine și ofertă. Listele informative folosesc sursa oficială.';
+const organizerDraft = eventWithOffers.refine(validDraft, { message: draftMessage });
+const organizerEvent = z.object({ state: z.enum(['DRAFT', 'PUBLISHED']), revision: version, event: eventWithOffers });
+const organizerVersion = z.strictObject({ reason: text, revision: version });
 const publicFacets = z.object({
   types: z.array(z.object({ value: type, count: z.number().int().positive() })),
   genres: z.array(z.object({ value: text, count: z.number().int().positive() }))
@@ -225,17 +233,22 @@ export const routes = {
   document: { method: 'GET', path: '/tickets/{ticketId}/document', session: true, status: 200 },
   resend: { method: 'POST', path: '/orders/{orderId}/notifications/resend', action: true, status: 202, body: empty, response: ok },
   adminEvents: { method: 'GET', path: '/admin/events', session: true, response: z.array(anyObject) },
-  draft: { method: 'POST', path: '/admin/events', action: true, status: 201, body: event.extend({
-    offers: z.array(offer.extend({ capacity: money })).max(25), reason: text
-  }).refine(value => value.officialUrl
-    ? value.offers.length === 0 && value.saleState === 'CLOSED' && value.saleOpensAt === undefined
-    : value.offers.length > 0 && value.image.length > 0, {
-    message: 'Evenimentele cu bilete EPS au nevoie de imagine și ofertă. Listele informative folosesc sursa oficială.',
-  }), response: anyObject },
+  draft: { method: 'POST', path: '/admin/events', action: true, status: 201,
+    body: eventWithOffers.extend({ reason: text }).refine(validDraft, { message: draftMessage }), response: anyObject },
   publish: { method: 'POST', path: '/admin/events/{eventId}/publish', action: true,
     body: z.strictObject({ reason: text }), response: publicEvent },
   sale: { method: 'PATCH', path: '/admin/sales/{eventId}', action: true,
     body: z.strictObject({ state: z.enum(['OPEN', 'PAUSED']), reason: text }), response: publicEvent },
+  organizerEvents: { method: 'GET', path: '/admin/organizer/events', session: true,
+    query: z.object({ cursor: id.optional() }), response: z.object({ items: z.array(organizerEvent), nextCursor: id.optional() }) },
+  saveOrganizerDraft: { method: 'POST', path: '/admin/organizer/events', action: true,
+    body: z.strictObject({ event: organizerDraft, reason: text, revision: z.number().int().nonnegative() }), response: organizerEvent },
+  publishOrganizerEvent: { method: 'POST', path: '/admin/organizer/events/{eventId}/publish', action: true,
+    body: organizerVersion, response: organizerEvent },
+  changeOrganizerSale: { method: 'PATCH', path: '/admin/organizer/events/{eventId}/sale', action: true,
+    body: organizerVersion.extend({ state: z.enum(['OPEN', 'PAUSED']) }), response: organizerEvent },
+  repriceOrganizerOffers: { method: 'PATCH', path: '/admin/organizer/events/{eventId}/offers', action: true,
+    body: organizerVersion.extend({ prices: z.array(z.strictObject({ offerId: id, unitPriceMinor: money.min(1) })).min(1).max(25) }), response: organizerEvent },
   squads: { method: 'GET', path: '/squads', session: true, response: z.array(squadDirectoryEntry) },
   createSquad: { method: 'POST', path: '/squads', action: true, status: 201,
     body: squadPerson.extend({ name: profileName }), response: z.object({ id }) },

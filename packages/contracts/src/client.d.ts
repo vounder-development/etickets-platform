@@ -596,6 +596,70 @@ export interface paths {
         patch: operations["sale"];
         trace?: never;
     };
+    "/v1/admin/organizer/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["organizerEvents"];
+        put?: never;
+        post: operations["saveOrganizerDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/organizer/events/{eventId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["publishOrganizerEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/organizer/events/{eventId}/sale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["changeOrganizerSale"];
+        trace?: never;
+    };
+    "/v1/admin/organizer/events/{eventId}/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["repriceOrganizerOffers"];
+        trace?: never;
+    };
     "/v1/squads": {
         parameters: {
             query?: never;
@@ -3297,6 +3361,577 @@ export interface operations {
                             currency: "RON";
                             availability: number;
                         }[];
+                    };
+                };
+            };
+            /** @description EPS error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        retryable: boolean;
+                        correlationId: string;
+                    };
+                };
+            };
+        };
+    };
+    organizerEvents: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** @enum {string} */
+                            state: "DRAFT" | "PUBLISHED";
+                            revision: number;
+                            event: {
+                                eventId: string;
+                                slug: string;
+                                name: string;
+                                /** @enum {string} */
+                                type: "FESTIVAL" | "CONCERT" | "SHOW" | "SPORT" | "EXPERIENCE";
+                                city: string;
+                                venue: string;
+                                /** Format: date-time */
+                                startAt: string;
+                                /** Format: date-time */
+                                endAt: string;
+                                timeZone: string;
+                                /** @enum {string} */
+                                datePrecision?: "DAY";
+                                image: string;
+                                /** Format: uri */
+                                officialUrl?: string;
+                                genres: string[];
+                                saleId: string;
+                                /** @enum {string} */
+                                saleState: "OPEN" | "QUEUED" | "CLOSED" | "PAUSED" | "SCHEDULED" | "SOLD_OUT";
+                                /** Format: date-time */
+                                saleOpensAt?: string;
+                                policy: {
+                                    assignmentRequired: boolean;
+                                    onlineCheckInRequired: boolean;
+                                    requiredFields?: string[];
+                                };
+                                lineup: string[];
+                                schedule: {
+                                    artist: string;
+                                    stage: string;
+                                    /** Format: date-time */
+                                    startsAt: string;
+                                    /** Format: date-time */
+                                    endsAt?: string;
+                                    /** @enum {boolean} */
+                                    unannounced?: true;
+                                }[];
+                                access: string[];
+                                description: string;
+                                offers: {
+                                    offerId: string;
+                                    version: number;
+                                    name: string;
+                                    /** @enum {string} */
+                                    accessType: "STANDARD" | "GOLDEN" | "VIP" | "DAY";
+                                    unitPriceMinor: number;
+                                    maxQuantity: number;
+                                    description: string;
+                                    capacity: number;
+                                }[];
+                            };
+                        }[];
+                        nextCursor?: string;
+                    };
+                };
+            };
+            /** @description EPS error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        retryable: boolean;
+                        correlationId: string;
+                    };
+                };
+            };
+        };
+    };
+    saveOrganizerDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: {
+                        eventId: string;
+                        slug: string;
+                        name: string;
+                        /** @enum {string} */
+                        type: "FESTIVAL" | "CONCERT" | "SHOW" | "SPORT" | "EXPERIENCE";
+                        city: string;
+                        venue: string;
+                        /** Format: date-time */
+                        startAt: string;
+                        /** Format: date-time */
+                        endAt: string;
+                        timeZone: string;
+                        /** @enum {string} */
+                        datePrecision?: "DAY";
+                        image: string;
+                        /** Format: uri */
+                        officialUrl?: string;
+                        genres: string[];
+                        saleId: string;
+                        /** @enum {string} */
+                        saleState: "OPEN" | "QUEUED" | "CLOSED" | "PAUSED" | "SCHEDULED" | "SOLD_OUT";
+                        /** Format: date-time */
+                        saleOpensAt?: string;
+                        policy: {
+                            assignmentRequired: boolean;
+                            onlineCheckInRequired: boolean;
+                            requiredFields?: string[];
+                        };
+                        lineup: string[];
+                        schedule: {
+                            artist: string;
+                            stage: string;
+                            /** Format: date-time */
+                            startsAt: string;
+                            /** Format: date-time */
+                            endsAt?: string;
+                            /** @enum {boolean} */
+                            unannounced?: true;
+                        }[];
+                        access: string[];
+                        description: string;
+                        offers: {
+                            offerId: string;
+                            version: number;
+                            name: string;
+                            /** @enum {string} */
+                            accessType: "STANDARD" | "GOLDEN" | "VIP" | "DAY";
+                            unitPriceMinor: number;
+                            maxQuantity: number;
+                            description: string;
+                            capacity: number;
+                        }[];
+                    };
+                    reason: string;
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        state: "DRAFT" | "PUBLISHED";
+                        revision: number;
+                        event: {
+                            eventId: string;
+                            slug: string;
+                            name: string;
+                            /** @enum {string} */
+                            type: "FESTIVAL" | "CONCERT" | "SHOW" | "SPORT" | "EXPERIENCE";
+                            city: string;
+                            venue: string;
+                            /** Format: date-time */
+                            startAt: string;
+                            /** Format: date-time */
+                            endAt: string;
+                            timeZone: string;
+                            /** @enum {string} */
+                            datePrecision?: "DAY";
+                            image: string;
+                            /** Format: uri */
+                            officialUrl?: string;
+                            genres: string[];
+                            saleId: string;
+                            /** @enum {string} */
+                            saleState: "OPEN" | "QUEUED" | "CLOSED" | "PAUSED" | "SCHEDULED" | "SOLD_OUT";
+                            /** Format: date-time */
+                            saleOpensAt?: string;
+                            policy: {
+                                assignmentRequired: boolean;
+                                onlineCheckInRequired: boolean;
+                                requiredFields?: string[];
+                            };
+                            lineup: string[];
+                            schedule: {
+                                artist: string;
+                                stage: string;
+                                /** Format: date-time */
+                                startsAt: string;
+                                /** Format: date-time */
+                                endsAt?: string;
+                                /** @enum {boolean} */
+                                unannounced?: true;
+                            }[];
+                            access: string[];
+                            description: string;
+                            offers: {
+                                offerId: string;
+                                version: number;
+                                name: string;
+                                /** @enum {string} */
+                                accessType: "STANDARD" | "GOLDEN" | "VIP" | "DAY";
+                                unitPriceMinor: number;
+                                maxQuantity: number;
+                                description: string;
+                                capacity: number;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description EPS error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        retryable: boolean;
+                        correlationId: string;
+                    };
+                };
+            };
+        };
+    };
+    publishOrganizerEvent: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        state: "DRAFT" | "PUBLISHED";
+                        revision: number;
+                        event: {
+                            eventId: string;
+                            slug: string;
+                            name: string;
+                            /** @enum {string} */
+                            type: "FESTIVAL" | "CONCERT" | "SHOW" | "SPORT" | "EXPERIENCE";
+                            city: string;
+                            venue: string;
+                            /** Format: date-time */
+                            startAt: string;
+                            /** Format: date-time */
+                            endAt: string;
+                            timeZone: string;
+                            /** @enum {string} */
+                            datePrecision?: "DAY";
+                            image: string;
+                            /** Format: uri */
+                            officialUrl?: string;
+                            genres: string[];
+                            saleId: string;
+                            /** @enum {string} */
+                            saleState: "OPEN" | "QUEUED" | "CLOSED" | "PAUSED" | "SCHEDULED" | "SOLD_OUT";
+                            /** Format: date-time */
+                            saleOpensAt?: string;
+                            policy: {
+                                assignmentRequired: boolean;
+                                onlineCheckInRequired: boolean;
+                                requiredFields?: string[];
+                            };
+                            lineup: string[];
+                            schedule: {
+                                artist: string;
+                                stage: string;
+                                /** Format: date-time */
+                                startsAt: string;
+                                /** Format: date-time */
+                                endsAt?: string;
+                                /** @enum {boolean} */
+                                unannounced?: true;
+                            }[];
+                            access: string[];
+                            description: string;
+                            offers: {
+                                offerId: string;
+                                version: number;
+                                name: string;
+                                /** @enum {string} */
+                                accessType: "STANDARD" | "GOLDEN" | "VIP" | "DAY";
+                                unitPriceMinor: number;
+                                maxQuantity: number;
+                                description: string;
+                                capacity: number;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description EPS error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        retryable: boolean;
+                        correlationId: string;
+                    };
+                };
+            };
+        };
+    };
+    changeOrganizerSale: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                    revision: number;
+                    /** @enum {string} */
+                    state: "OPEN" | "PAUSED";
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        state: "DRAFT" | "PUBLISHED";
+                        revision: number;
+                        event: {
+                            eventId: string;
+                            slug: string;
+                            name: string;
+                            /** @enum {string} */
+                            type: "FESTIVAL" | "CONCERT" | "SHOW" | "SPORT" | "EXPERIENCE";
+                            city: string;
+                            venue: string;
+                            /** Format: date-time */
+                            startAt: string;
+                            /** Format: date-time */
+                            endAt: string;
+                            timeZone: string;
+                            /** @enum {string} */
+                            datePrecision?: "DAY";
+                            image: string;
+                            /** Format: uri */
+                            officialUrl?: string;
+                            genres: string[];
+                            saleId: string;
+                            /** @enum {string} */
+                            saleState: "OPEN" | "QUEUED" | "CLOSED" | "PAUSED" | "SCHEDULED" | "SOLD_OUT";
+                            /** Format: date-time */
+                            saleOpensAt?: string;
+                            policy: {
+                                assignmentRequired: boolean;
+                                onlineCheckInRequired: boolean;
+                                requiredFields?: string[];
+                            };
+                            lineup: string[];
+                            schedule: {
+                                artist: string;
+                                stage: string;
+                                /** Format: date-time */
+                                startsAt: string;
+                                /** Format: date-time */
+                                endsAt?: string;
+                                /** @enum {boolean} */
+                                unannounced?: true;
+                            }[];
+                            access: string[];
+                            description: string;
+                            offers: {
+                                offerId: string;
+                                version: number;
+                                name: string;
+                                /** @enum {string} */
+                                accessType: "STANDARD" | "GOLDEN" | "VIP" | "DAY";
+                                unitPriceMinor: number;
+                                maxQuantity: number;
+                                description: string;
+                                capacity: number;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description EPS error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        retryable: boolean;
+                        correlationId: string;
+                    };
+                };
+            };
+        };
+    };
+    repriceOrganizerOffers: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                    revision: number;
+                    prices: {
+                        offerId: string;
+                        unitPriceMinor: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        state: "DRAFT" | "PUBLISHED";
+                        revision: number;
+                        event: {
+                            eventId: string;
+                            slug: string;
+                            name: string;
+                            /** @enum {string} */
+                            type: "FESTIVAL" | "CONCERT" | "SHOW" | "SPORT" | "EXPERIENCE";
+                            city: string;
+                            venue: string;
+                            /** Format: date-time */
+                            startAt: string;
+                            /** Format: date-time */
+                            endAt: string;
+                            timeZone: string;
+                            /** @enum {string} */
+                            datePrecision?: "DAY";
+                            image: string;
+                            /** Format: uri */
+                            officialUrl?: string;
+                            genres: string[];
+                            saleId: string;
+                            /** @enum {string} */
+                            saleState: "OPEN" | "QUEUED" | "CLOSED" | "PAUSED" | "SCHEDULED" | "SOLD_OUT";
+                            /** Format: date-time */
+                            saleOpensAt?: string;
+                            policy: {
+                                assignmentRequired: boolean;
+                                onlineCheckInRequired: boolean;
+                                requiredFields?: string[];
+                            };
+                            lineup: string[];
+                            schedule: {
+                                artist: string;
+                                stage: string;
+                                /** Format: date-time */
+                                startsAt: string;
+                                /** Format: date-time */
+                                endsAt?: string;
+                                /** @enum {boolean} */
+                                unannounced?: true;
+                            }[];
+                            access: string[];
+                            description: string;
+                            offers: {
+                                offerId: string;
+                                version: number;
+                                name: string;
+                                /** @enum {string} */
+                                accessType: "STANDARD" | "GOLDEN" | "VIP" | "DAY";
+                                unitPriceMinor: number;
+                                maxQuantity: number;
+                                description: string;
+                                capacity: number;
+                            }[];
+                        };
                     };
                 };
             };

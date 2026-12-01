@@ -11,8 +11,9 @@ import { createGateScanner } from '@eps/core/fulfillment/application/gate';
 import { createPersistentTicketActions } from '@eps/core/fulfillment/application/persistent-tickets';
 import { createSquads } from '@eps/core/squads/application/squad';
 import { createDynamoAccountStore, type AccountStore } from '@eps/dynamo/accounts';
-import { createDynamoAdmissionStore } from '@eps/dynamo/admission';
+import { createDynamoAdmissionHealth, createDynamoAdmissionStore } from '@eps/dynamo/admission';
 import { createDynamoCatalogReader } from '@eps/dynamo/catalog-reader';
+import { createDynamoCatalog, createOrganizerMembershipReader } from '@eps/dynamo/catalog';
 import { createDynamoGateStore } from '@eps/dynamo/gate';
 import { createDynamoGuestSessions, type GuestSessions } from '@eps/dynamo/guest-sessions';
 import { createDynamoHoldExpiryStore } from '@eps/dynamo/hold-expiry';
@@ -32,6 +33,10 @@ import { createAwsSandboxCheckout } from './netopia-sandbox-checkout.ts';
 import { apiHeaders, missingResource, respondWithCatalog, type PublicCatalog } from './public-catalog.ts';
 import { createSquadHandler, matchSquad } from './squads.ts';
 import { cookie, cookieProof, hash, randomProof, sameProof } from './session-proof.ts';
+import { createLambdaQueueProjection } from './queue-projection.ts';
+import { createOrganizerHandler, matchOrganizer } from './organizer.ts';
+export { paymentWorker } from './payment-worker.ts';
+export { queueProjection } from './queue-projection.ts';
 
 type FunctionEvent = Readonly<{
   rawPath: string;
@@ -42,7 +47,8 @@ type FunctionEvent = Readonly<{
   body?: string | null;
   isBase64Encoded?: boolean;
 }>;
-type Invocation = FunctionEvent | SandboxCallbackEvent | Readonly<{ operation: 'tick'; scheduledAt?: string }>;
+type Invocation = FunctionEvent | SandboxCallbackEvent | Readonly<{ operation: 'tick'; scheduledAt?: string }>
+  | Readonly<{ operation: 'admission-window'; startedAt: string; offsetSeconds: number }>;
 const sessionCookie = '__Host-eps_prototype';
 const accountCookie = '__Host-eps_session';
 const sessionSeconds = 7 * 86_400;
@@ -81,17 +87,17 @@ function accessInput<T>(schema: { safeParse(payload: unknown): { success: true; 
   return input.data;
 }
 
-async function parseBody(request: Request) {
+async function parseBody(request: Request, maximum = 4096) {
   if (request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     throw new TicketingError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Cererea trebuie să conțină JSON.');
   }
   const body = await request.text();
-  if (Buffer.byteLength(body) > 4096) throw new TicketingError(413, 'INVALID_INPUT', 'Cererea este prea mare.');
+  if (Buffer.byteLength(body) > maximum) throw new TicketingError(413, 'INVALID_INPUT', 'Cererea este prea mare.');
   try { return JSON.parse(body) as unknown; }
   catch { throw invalid('Cererea trebuie să conțină JSON valid.'); }
 }
 
-export function prototypeHandler({ origin, guestSessions, catalog, admission, reservations, orders, sandbox, callback, account, ticketActions, gateScan, listGateEventIds, squadHandler, reportGateWait, queueControl, admissionTick, access, expiry, clock = Date.now }: {
+export function prototypeHandler({ origin, guestSessions, catalog, admission, reservations, orders, sandbox, callback, account, ticketActions, gateScan, listGateEventIds, squadHandler, reportGateWait, queueControl, organizer, admissionTick, adaptiveAdmission, access, expiry, clock = Date.now }: {
   origin: string;
   guestSessions: GuestSessions;
   catalog: PublicCatalog;
@@ -104,7 +110,10 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
   squadHandler?: ReturnType<typeof createSquadHandler>;
   reportGateWait?: (operatorId: string, eventId: string, input: { gate: string; minutes: number }) => Promise<unknown>;
   queueControl?: ReturnType<typeof createQueueControl>;
+  organizer?: ReturnType<typeof createOrganizerHandler>;
   admissionTick?: { run: ReturnType<typeof createPersistentAdmission>['tick']; eventIds: readonly string[] };
+  adaptiveAdmission?: { run: ReturnType<typeof createPersistentAdmission>['tickBatch']; eventIds: readonly string[];
+    health: ReturnType<typeof createDynamoAdmissionHealth>; operatorRatePerSecond: number; merchantRatePerSecond: number };
   access?: ReturnType<typeof createPurchaseAccess>;
   sandbox?: Pick<ReturnType<typeof createSandboxPayments>, 'startOrder' | 'retryPayment' | 'getOrder' | 'getOrderTickets' | 'getTicket'>;
   callback?: ReturnType<typeof netopiaCallback>;
@@ -125,12 +134,16 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
 
   async function http(event: FunctionEvent): Promise<Response> {
     const correlationId = randomUUID();
+    const latencyStarted = performance.now();
+    const method = event.requestContext.http.method;
+    const path = event.rawPath;
+    const isCheckout = (method === 'POST' && (path === '/v1/orders' || path === '/v1/reservations' || retryPath.test(path)))
+      || (method === 'PATCH' && reservationPath.test(path));
+    let checkoutFailed = false;
     const headers = apiHeaders(correlationId);
     const json = (data: unknown, status = 200) => Response.json(data, { status, headers });
     const failure = (error: TicketingError) => json({ code: error.code, message: error.message, retryable: error.retryable, correlationId }, error.status);
     try {
-      const method = event.requestContext.http.method;
-      const path = event.rawPath;
       if (!path.startsWith('/v1/') || !['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'].includes(method)) return missingResource(correlationId);
       const url = new URL(path, site);
       if (url.origin !== origin || url.pathname !== path) return missingResource(correlationId);
@@ -155,6 +168,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       const gateWait = reportGateWait && method === 'PATCH' ? gateWaitPath.exec(path)?.[1] : undefined;
       const squadRoute = squadHandler && matchSquad(method, path);
       const gateList = listGateEventIds && get && path === '/v1/admin/gate/events';
+      const organizerRoute = organizer && matchOrganizer(method, path);
       const queueControlList = queueControl && get && path === '/v1/admin/admission/events';
       const queueControlEvent = queueControl && method === 'PATCH' ? queueControlPath.exec(path)?.[1] : undefined;
       const invitation = access && (post || method === 'DELETE') ? invitePath.exec(path) : null;
@@ -164,7 +178,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       const reserve = post && path === '/v1/reservations';
       const startOrder = post && path === '/v1/orders';
       if (!sessionPath && !eventId && !reservationId && !order && !ticket && !action && !invitation && !resend && !accessRoute &&
-        !reserve && !startOrder && !retryOrder && !accountList && !gateEvent && !gateList && !squadRoute && !gateWait && !queueControlList && !queueControlEvent) {
+        !reserve && !startOrder && !retryOrder && !accountList && !gateEvent && !gateList && !squadRoute && !gateWait && !queueControlList && !queueControlEvent && !organizerRoute) {
         return missingResource(correlationId);
       }
       if (requestHeaders.get('Sec-Fetch-Site') === 'cross-site') throw new TicketingError(403, 'FORBIDDEN', 'Acțiunea nu este permisă.');
@@ -180,7 +194,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
         }
         return json({ csrfToken: csrf(credential) });
       }
-      const operatorRoute = gateList || gateEvent || gateWait || queueControlList || queueControlEvent;
+      const operatorRoute = gateList || gateEvent || gateWait || queueControlList || queueControlEvent || organizerRoute;
       const accountProof = account && (accountList || order || retryOrder || ticket || action || invitation || resend || accessRoute || operatorRoute || squadRoute)
         ? cookieProof(suppliedCookies, accountCookie) : undefined;
       const accountSession = accountProof ? await account?.readSession(hash(accountProof), clock()) : undefined;
@@ -192,6 +206,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       }
       if (gateList && listGateEventIds) return json(await gateEvents(catalog, await listGateEventIds(accountActor!.customerId)));
       if (queueControlList && accountActor) return json(await queueControl.list(accountActor.customerId));
+      if (organizer && organizerRoute?.operation === 'list' && accountActor) return json(await organizer(organizerRoute, accountActor.customerId, url));
       if (squadRoute && !accountActor) throw new TicketingError(401, 'SESSION_REQUIRED', 'Conectează-te pentru a folosi Squad.');
       if (squadRoute && get && accountActor && squadHandler) return json(await squadHandler(squadRoute, accountActor));
       if (account && accountList) {
@@ -260,7 +275,8 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
         if (access && invitation?.[2]) return json(await access.revoke(actor, invitation[1], invitation[2]));
         return missingResource(correlationId);
       }
-      const payload = await parseBody(request);
+      const payload = await parseBody(request, organizerRoute?.operation === 'draft' ? 60_000 : 4096);
+      if (organizer && organizerRoute && accountActor) return json(await organizer(organizerRoute, accountActor.customerId, url, payload, key));
       if (queueControlEvent && queueControl && accountActor) {
         const input = accessInput(routes.updateQueueControl.body, payload);
         return json(await queueControl.update(accountActor.customerId, queueControlEvent, input, key));
@@ -340,14 +356,38 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       if (!reservationId || !input.success) throw invalid('Datele cererii sunt invalide.');
       return json({ ...await reservations.replaceReservation(actor.sessionId, reservationId, input.data, key), ...reservationMode });
     } catch (error) {
+      checkoutFailed = !(error instanceof TicketingError) || error.status >= 500 || error.status === 429;
       if (error instanceof TicketingError) return failure(error);
       console.error('Prototype checkout request failed', { correlationId, type: error instanceof Error ? error.name : 'unknown' });
       return failure(new TicketingError(503, 'UNAVAILABLE', 'Serviciul este momentan indisponibil.', true));
+    } finally {
+      if (isCheckout && adaptiveAdmission?.eventIds.length) {
+        await adaptiveAdmission.health.record({ correlationId, at: clock(), latencyMs: performance.now() - latencyStarted,
+          failed: checkoutFailed }).catch(() => console.warn('commerce.checkout_health_write_failed', { correlationId }));
+      }
     }
   }
 
   return async (event: Invocation) => {
     if ('operation' in event) {
+      if (event.operation === 'admission-window') {
+        if (!adaptiveAdmission) return { admitted: 0 };
+        const scheduled = Date.parse(event.startedAt) + event.offsetSeconds * 1000;
+        if (!Number.isSafeInteger(event.offsetSeconds) || event.offsetSeconds < 0 || event.offsetSeconds > 55
+          || !Number.isSafeInteger(scheduled) || scheduled > clock() || clock() - scheduled >= 10_000) return { admitted: 0 };
+        const health = await adaptiveAdmission.health.read(clock()).catch(() => undefined);
+        const now = clock();
+        const outcomes = await Promise.allSettled(adaptiveAdmission.eventIds.map(eventId => adaptiveAdmission.run(eventId, now, {
+          operatorRatePerSecond: adaptiveAdmission.operatorRatePerSecond,
+          merchantRatePerSecond: adaptiveAdmission.merchantRatePerSecond / Math.max(1, adaptiveAdmission.eventIds.length), health,
+        })));
+        const failures = outcomes.flatMap(result => result.status === 'rejected' &&
+          (!(result.reason instanceof TicketingError) || result.reason.code !== 'NOT_FOUND') ? [result.reason] : []);
+        const admitted = outcomes.reduce((total, result) => total + (result.status === 'fulfilled' ? result.value : 0), 0);
+        console.info('commerce.admission_window', { admitted, healthAvailable: Boolean(health), failures: failures.length });
+        if (failures.length) throw new AggregateError(failures, 'One or more admission batches failed');
+        return { admitted };
+      }
       if (event.operation !== 'tick') throw new Error('Unknown prototype operation');
       const scheduledAt = event.scheduledAt === undefined ? clock() : Date.parse(event.scheduledAt);
       const [expired, ...queues] = await Promise.allSettled([
@@ -386,7 +426,9 @@ let deployed: ReturnType<typeof prototypeHandler> | undefined;
 export function handler(event: Invocation) {
   if (!deployed) {
     const { EPS_PROFILE, PROTOTYPE_ORIGIN, CATALOG_TABLE, COMMERCE_TABLE, ACCOUNTS_TABLE, WAITING_INDEX, HOLD_DUE_INDEX,
-      CUSTOMER_ACCOUNTS_TABLE, QUEUE_EVENT_IDS, PROTOTYPE_PAYMENT_MODE, NETOPIA_SANDBOX_SECRET_ARN, NETOPIA_SANDBOX_IPN_KEY_PARAMETER, NETOPIA_SANDBOX_CALLBACK_ORIGIN } = process.env;
+      CUSTOMER_ACCOUNTS_TABLE, QUEUE_EVENT_IDS, PROTOTYPE_PAYMENT_MODE, PAYMENT_WORKERS_ENABLED, BATCH_ADMISSION_ENABLED,
+      ADMISSION_OPERATOR_RATE, ADMISSION_MERCHANT_RATE, QUEUE_PROJECTION_ARN,
+      NETOPIA_SANDBOX_SECRET_ARN, NETOPIA_SANDBOX_IPN_KEY_PARAMETER, NETOPIA_SANDBOX_CALLBACK_ORIGIN } = process.env;
     if (EPS_PROFILE !== 'aws-prototype' || !PROTOTYPE_ORIGIN || CATALOG_TABLE !== 'eps-prototype-catalog' ||
       COMMERCE_TABLE !== 'eps-prototype-commerce' || ACCOUNTS_TABLE !== 'eps-prototype-accounts' ||
       CUSTOMER_ACCOUNTS_TABLE !== 'eps-prod-accounts' || WAITING_INDEX !== 'waiting' || HOLD_DUE_INDEX !== 'hold-due') {
@@ -396,20 +438,25 @@ export function handler(event: Invocation) {
     const clock = Date.now;
     const id = randomUUID;
     const prototypeTenantId = purchaseDemoTenantId;
-    const payments = PROTOTYPE_PAYMENT_MODE === 'NETOPIA_SANDBOX' ? createAwsSandboxCheckout({
+    const checkout = PROTOTYPE_PAYMENT_MODE === 'NETOPIA_SANDBOX' ? createAwsSandboxCheckout({
       browserOrigin: PROTOTYPE_ORIGIN, callbackOrigin: NETOPIA_SANDBOX_CALLBACK_ORIGIN,
       secretArn: NETOPIA_SANDBOX_SECRET_ARN, signingKeyParameter: NETOPIA_SANDBOX_IPN_KEY_PARAMETER,
-      commerceTableName: COMMERCE_TABLE, tenantId: prototypeTenantId, retentionSeconds: sessionSeconds, notifyOnCapture: true,
+      commerceTableName: COMMERCE_TABLE, retentionSeconds: sessionSeconds, notifyOnCapture: true,
+      workIndex: PAYMENT_WORKERS_ENABLED === 'true' ? HOLD_DUE_INDEX : undefined,
     }) : undefined;
+    const payments = checkout && { sandbox: checkout.sandbox, callback: checkout.callback };
     const accountStore = createDynamoAccountStore({ tableName: CUSTOMER_ACCOUNTS_TABLE });
     const expiry = createHoldExpiry(createDynamoHoldExpiryStore({ tableName: COMMERCE_TABLE, indexName: HOLD_DUE_INDEX }), { clock });
     const queuedEventIds = new Set((QUEUE_EVENT_IDS ?? '').split(',').filter(Boolean));
+    const adaptiveEvents = BATCH_ADMISSION_ENABLED === 'true' ? queuedEventIds : undefined;
     const dynamoAdmission = createDynamoAdmissionStore({ ...tables, waitingIndexName: WAITING_INDEX });
     const admissionStore = { ...dynamoAdmission, async readSale(eventId: string) {
       const sale = await dynamoAdmission.readSale(eventId);
       return sale && { ...sale, event: queueConfiguredSale(sale.event, queuedEventIds) };
     } };
-    const admission = createPersistentAdmission(admissionStore, { clock, id, allowRepeatOrders: true, releaseExpiredHold: expiry.releaseExpired });
+    const admission = createPersistentAdmission(admissionStore, { clock, id, allowRepeatOrders: true,
+      releaseExpiredHold: expiry.releaseExpired, adaptiveEvents,
+      projection: QUEUE_PROJECTION_ARN ? createLambdaQueueProjection(QUEUE_PROJECTION_ARN) : undefined });
     const orders = createPersistentOrders(createDynamoOrderStore({ ...tables, prototypeTenantId, retentionSeconds: sessionSeconds }),
       { clock, id, prototypeTenantId });
     const store = createDynamoPurchaseAccess({ ...tables, accountsTableName: ACCOUNTS_TABLE });
@@ -437,8 +484,13 @@ export function handler(event: Invocation) {
       guestSessions: createDynamoGuestSessions({ tableName: ACCOUNTS_TABLE }),
       catalog,
       admission,
-      admissionTick: { run: admission.tick, eventIds: [...queuedEventIds] },
+      admissionTick: { run: admission.tick, eventIds: adaptiveEvents ? [] : [...queuedEventIds] },
+      adaptiveAdmission: adaptiveEvents && { eventIds: [...adaptiveEvents], run: admission.tickBatch,
+        health: createDynamoAdmissionHealth({ tableName: COMMERCE_TABLE, indexName: HOLD_DUE_INDEX }),
+        operatorRatePerSecond: Number(ADMISSION_OPERATOR_RATE), merchantRatePerSecond: Number(ADMISSION_MERCHANT_RATE) },
       queueControl: createQueueControl(admissionStore, clock),
+      organizer: createOrganizerHandler(createDynamoCatalog({ tableName: CATALOG_TABLE, inventoryTableName: COMMERCE_TABLE }),
+        createOrganizerMembershipReader(COMMERCE_TABLE)),
       reservations: createPersistentReservations(createDynamoReservationStore(tables), { clock, id, holdMs: 600_000 }),
       orders,
       access,

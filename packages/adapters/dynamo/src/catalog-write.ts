@@ -202,6 +202,28 @@ export function createCatalogWriter({ tableName, inventoryTableName, client, rea
     return head;
   }
 
+  async function repriceOffers(expected: CatalogSnapshot, prices: readonly PrototypeOfferPrice[], mutation: CatalogMutation) {
+    const { event, revision } = expected;
+    if (event.officialUrl !== undefined || event.offers.length > MAX_PUBLISHED_OFFERS ||
+      !Number.isSafeInteger(revision) || revision < 1 || !isPublishable(event)) throw new DynamoCatalogError('INVALID_EVENT');
+    const values = new Map(prices.map(({ offerId, unitPriceMinor }) => [offerId, unitPriceMinor]));
+    if (!prices.length || prices.length > MAX_PUBLISHED_OFFERS || prices.length !== values.size) throw new DynamoCatalogError('INVALID_PRICES');
+    for (const [offerId, price] of values) {
+      const offer = event.offers.find(candidate => candidate.offerId === offerId);
+      if (!offer || !Number.isSafeInteger(price) || price < 0 || price > MAX_TOTAL_MINOR || price * offer.maxQuantity > MAX_TOTAL_MINOR ||
+        !Number.isSafeInteger(offer.version) || offer.version < 1 || offer.version === Number.MAX_SAFE_INTEGER) {
+        throw new DynamoCatalogError('INVALID_PRICES');
+      }
+    }
+    const changed = event.offers.filter(offer => values.has(offer.offerId) && values.get(offer.offerId) !== offer.unitPriceMinor);
+    if (!changed.length) throw new DynamoCatalogError('INVALID_PRICES');
+    const revised = new Map(changed.map(offer => [offer.offerId, {
+      ...offer, version: offer.version + 1, unitPriceMinor: values.get(offer.offerId)!,
+    }]));
+    const updated = { ...event, offers: event.offers.map(offer => revised.get(offer.offerId) ?? offer) };
+    return revisePrototypeSale(expected, updated, changed, 'REPRICE_PROTOTYPE', mutation);
+  }
+
   async function replay(key: Key, fingerprint: string, seconds: number): Promise<EventDetails | undefined> {
     const { Item } = await client.send(new GetCommand({ TableName: tableName, Key: key, ConsistentRead: true }));
     const previous = Item as Repeat | undefined;
@@ -277,11 +299,12 @@ export function createCatalogWriter({ tableName, inventoryTableName, client, rea
   }
 
   return {
-    async saveDraft(event: EventDetails, mutation: CatalogMutation, { createOnly = false } = {}): Promise<EventDetails> {
+    async saveDraft(event: EventDetails, mutation: CatalogMutation, { createOnly = false, expectedRevision }: { createOnly?: boolean; expectedRevision?: number } = {}): Promise<EventDetails> {
       if (event.ticketAllocations !== undefined) throw new DynamoCatalogError('INVALID_EVENT');
-      const intent = createOnly ? { event, createOnly } : event;
+      const intent = expectedRevision === undefined ? createOnly ? { event, createOnly } : event : { event, expectedRevision };
       return mutate(event.tenantId, event.eventId, 'SAVE_DRAFT', mutation, intent, async () => {
         const existing = await readHead(event.eventId);
+        if (expectedRevision !== undefined && (existing?.revision ?? 0) !== expectedRevision) throw new DynamoCatalogError('EVENT_CONFLICT');
         if (existing && (createOnly || existing.tenantId !== event.tenantId || existing.state !== 'DRAFT')) {
           throw new DynamoCatalogError('EVENT_CONFLICT');
         }
@@ -303,10 +326,11 @@ export function createCatalogWriter({ tableName, inventoryTableName, client, rea
         return { writes, result: event, revision };
       });
     },
-    async publishDraft(tenantId: string, eventId: string, mutation: CatalogMutation, expectedEvent?: EventDetails): Promise<EventDetails> {
-      return mutate(tenantId, eventId, 'PUBLISH', mutation, expectedEvent ?? {}, async () => {
+    async publishDraft(tenantId: string, eventId: string, mutation: CatalogMutation, expectedEvent?: EventDetails, expectedRevision?: number): Promise<EventDetails> {
+      return mutate(tenantId, eventId, 'PUBLISH', mutation, expectedRevision === undefined ? expectedEvent ?? {} : { expectedRevision }, async () => {
         const draft = await tenantHead(tenantId, eventId);
-        if (draft.state !== 'DRAFT' || (expectedEvent && hash(draft.event) !== hash(expectedEvent))) {
+        if (draft.state !== 'DRAFT' || (expectedRevision !== undefined && draft.revision !== expectedRevision) ||
+          (expectedEvent && hash(draft.event) !== hash(expectedEvent))) {
           throw new DynamoCatalogError('EVENT_CONFLICT');
         }
         if (draft.event.ticketAllocations !== undefined || !isPublishable(draft.event)) throw new DynamoCatalogError('INVALID_EVENT');
@@ -369,24 +393,10 @@ export function createCatalogWriter({ tableName, inventoryTableName, client, rea
     async repricePrototypeOffers(
       expected: CatalogSnapshot, prices: readonly PrototypeOfferPrice[], mutation: CatalogMutation,
     ): Promise<EventDetails> {
-      const event = prototypeEvent(expected);
-      const values = new Map(prices.map(({ offerId, unitPriceMinor }) => [offerId, unitPriceMinor]));
-      if (!prices.length || prices.length > MAX_PUBLISHED_OFFERS || prices.length !== values.size) throw new DynamoCatalogError('INVALID_PRICES');
-      for (const [offerId, price] of values) {
-        const offer = event.offers.find(candidate => candidate.offerId === offerId);
-        if (!offer || !Number.isSafeInteger(price) || price < 0 || price > MAX_TOTAL_MINOR || price * offer.maxQuantity > MAX_TOTAL_MINOR ||
-          !Number.isSafeInteger(offer.version) || offer.version < 1 || offer.version === Number.MAX_SAFE_INTEGER) {
-          throw new DynamoCatalogError('INVALID_PRICES');
-        }
-      }
-      const changed = event.offers.filter(offer => values.has(offer.offerId) && values.get(offer.offerId) !== offer.unitPriceMinor);
-      if (!changed.length) throw new DynamoCatalogError('INVALID_PRICES');
-      const revised = new Map(changed.map(offer => [offer.offerId, {
-        ...offer, version: offer.version + 1, unitPriceMinor: values.get(offer.offerId)!,
-      }]));
-      const updated = { ...event, offers: event.offers.map(offer => revised.get(offer.offerId) ?? offer) };
-      return revisePrototypeSale(expected, updated, changed, 'REPRICE_PROTOTYPE', mutation);
+      prototypeEvent(expected);
+      return repriceOffers(expected, prices, mutation);
     },
+    repriceManagedOffers: repriceOffers,
     async withdrawPrototypeSale(expected: CatalogSnapshot, officialUrl: string, mutation: CatalogMutation): Promise<EventDetails> {
       const event = prototypeEvent(expected);
       if (event.venue !== centerStageVenue || !/^[a-z0-9-]+$/u.test(event.slug) ||
@@ -397,10 +407,11 @@ export function createCatalogWriter({ tableName, inventoryTableName, client, rea
       const updated: EventDetails = { ...metadata, officialUrl, offers: [], saleState: 'CLOSED' };
       return revisePrototypeSale(expected, updated, event.offers, 'WITHDRAW_PROTOTYPE_SALE', mutation);
     },
-    async changeSaleState(tenantId: string, eventId: string, state: 'OPEN' | 'PAUSED', mutation: CatalogMutation): Promise<EventDetails> {
-      return mutate(tenantId, eventId, state === 'PAUSED' ? 'PAUSE' : 'RESUME', mutation, { state }, async () => {
+    async changeSaleState(tenantId: string, eventId: string, state: 'OPEN' | 'PAUSED', mutation: CatalogMutation, expectedRevision?: number): Promise<EventDetails> {
+      return mutate(tenantId, eventId, state === 'PAUSED' ? 'PAUSE' : 'RESUME', mutation, { state, expectedRevision }, async () => {
         const current = await tenantHead(tenantId, eventId);
         if (current.state !== 'PUBLISHED') throw new DynamoCatalogError('NOT_FOUND');
+        if (expectedRevision !== undefined && current.revision !== expectedRevision) throw new DynamoCatalogError('EVENT_CONFLICT');
         const currentSale = current.saleState ?? current.event.saleState;
         if (currentSale !== 'OPEN' && currentSale !== 'QUEUED' && currentSale !== 'PAUSED') {
           throw new DynamoCatalogError('INVALID_SALE_STATE');

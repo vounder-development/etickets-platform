@@ -20,13 +20,19 @@ Corectează cauza înainte de redrive. O operație din outbox poate fi reîncerc
 
 ## Operarea cozii de vânzare
 
-Configurează `prototype_queue_event_ids` cu ID-urile evenimentelor care folosesc coada în checkoutul public. Configurează `sales_operator_events` ca mapare de la ID-ul contului EPS verificat la lista de evenimente atribuite. Setările sunt variabile Terraform de producție. Pornește de la evenimente publicate cu oferte și vânzare deschisă. Admiterea programată procesează cel mult un permis pe minut pentru fiecare eveniment configurat. Vânzarea închisă, suspendată din catalog sau epuizată păstrează acea stare.
+Configurează `prototype_queue_event_ids` cu ID-urile evenimentelor publicate cu oferte și vânzare deschisă. Configurează `sales_operator_events` ca mapare de la ID-ul contului EPS verificat la lista de evenimente atribuite. Workflow-ul Standard lansează ferestre de admitere la aproximativ cinci secunde. `prototype_admission_rates` limitează rata pe eveniment și debitul total pe merchant. Bugetul scade când checkoutul se degradează sau când intră în verificare prea multe plăți. Stocul disponibil se reduce preventiv cu permisele emise care încă pot fi valabile.
 
 În `/operator/admission/`, alege evenimentul, scrie motivul și salvează pauza sau reluarea. Pauza suspendă emiterea permiselor noi. Înscrierile, pozițiile și checkouturile deja începute rămân valabile conform termenelor lor. Pentru fiecare schimbare, cheia `ADMISSION#<eventId>#<saleId>` din tabela Commerce păstrează motivul, versiunea și ID-ul operatorului în înregistrarea `CHANGE#…`.
 
 Panoul arată permisele emise în ultimele cinci minute și ora celui mai recent permis din interval. Datele se actualizează la fiecare 30 de secunde cât panoul este vizibil. Emiterea și înregistrarea pentru raportare sunt în aceeași tranzacție. Pentru înregistrările vechi, ora afișată corespunde începutului minutului de emitere.
 
-În `/aws/lambda/eps-prod-prototype`, verifică `commerce.prototype_tick` și câmpul `admitted`. Dacă vizitatorii așteaptă și valoarea rămâne zero după reluare, verifică setarea `prototype_queue_event_ids`, stocul disponibil și indexul DynamoDB `waiting`. O scoatere din configurație redeschide accesul direct pentru evenimentele publicate ca `OPEN`.
+În `/aws/lambda/eps-prod-prototype`, verifică `commerce.admission_window`, `admitted` și `healthAvailable`. Cache-ul Valkey publică poziții aproximative pentru primele 250 de sesiuni din proiecție. Într-o întrerupere a cache-ului, workerul oprește permisele noi. DynamoDB păstrează intrările, permisele deja emise și stocul. După revenire, workflow-ul reconstruiește proiecția din indexul `waiting` și așteaptă trei ferestre sănătoase înainte să reia admiterea. O scoatere din configurație redeschide accesul direct pentru evenimentele publicate ca `OPEN`.
+
+## Workeri pentru plăți și bilete
+
+Programările `commerce-reconcile` și `commerce-tickets` rulează în fiecare minut. Verifică `commerce.worker` în grupurile `/aws/lambda/eps-prod-prototype-reconcile` și `/aws/lambda/eps-prod-prototype-tickets`. Următoarea execuție preia sarcinile rămase în indexul de lucru. Emiterea scoate sarcina și adaugă biletele, credențialele și confirmarea în aceeași tranzacție.
+
+`prototype_sandbox_auto_credit` activează trimiterea de credite integrale pentru capturile Sandbox fără alocare. După validarea creditării pe POS, setează variabila în Terraform. Workerul verifică întâi starea capturii și scrie marcajul `sentAt` înainte de a trimite creditul. După un răspuns incert, urmărește statusul și intenția `REFUND` a încercării. Rezolvă eventualul credit manual prin reconciliere cu NETOPIA. [Ghidul NETOPIA](https://doc.netopia-payments.com/)
 
 ## Revenire la o versiune
 

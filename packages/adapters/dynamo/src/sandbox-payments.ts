@@ -1,4 +1,5 @@
-import { GetCommand, type DynamoDBDocumentClient, type TransactWriteCommandInput } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, QueryCommand, type DynamoDBDocumentClient, type TransactWriteCommandInput } from '@aws-sdk/lib-dynamodb';
+import { sandboxStatusDue } from '@eps/core/commerce/application/sandbox-payments';
 import type { ObserveSandboxPayment, SandboxObservation, SandboxPayment, SandboxPaymentStore } from '@eps/core/commerce/application/sandbox-payments';
 import type { PersistentOrder } from '@eps/core/commerce/application/persistent-orders';
 import type { Reservation } from '@eps/core/commerce/domain/models';
@@ -15,11 +16,16 @@ const absent = { ConditionExpression: 'attribute_not_exists(#pk)', ExpressionAtt
 const paymentKey = (id: string): Key => ({ pk: `NETOPIA#${id}`, sk: 'CURRENT' });
 const observationKey = (id: string, observation: string): Key => ({ ...paymentKey(id), sk: `OBS#${observation}` });
 const refundKey = (id: string): Key => ({ ...paymentKey(id), sk: 'REFUND' });
+const fulfillmentKey = (id: string): Key => ({ pk: `TICKET_WORK#${id}`, sk: 'CURRENT' });
 const retryKey = (orderId: string, requestId: string): Key => ({ ...orderKey(orderId), sk: `PAYMENT_RETRY#${requestId}` });
+type Fulfillment = Pick<NonNullable<ObserveSandboxPayment['settlement']>, 'order' | 'tickets'> & { capturedAt: number };
+type Work = 'PAYMENT' | 'TICKETS';
 
-export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, client = catalogClient(), tenantId, retentionSeconds, notifyOnCapture }: {
+export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, client = catalogClient(), tenantId, retentionSeconds,
+  notifyOnCapture, indexBuyerOrders = Boolean(tenantId), workIndex }: {
   commerceTableName: string; client?: DynamoDBDocumentClient; tenantId?: string; retentionSeconds?: number; notifyOnCapture?: boolean;
-}): SandboxPaymentStore {
+  indexBuyerOrders?: boolean; workIndex?: string;
+}) {
   const orders = createDynamoOrderStore({ commerceTableName: TableName, client, tenantId, retentionSeconds });
   const commit = (writes: Write[]) => commitReservationWrite(client, writes);
   const retention = (payment: Pick<SandboxPayment, 'reservationCutoff'>) => retentionSeconds === undefined ? {}
@@ -31,8 +37,11 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
   }
 
   function paymentWrite(payment: SandboxPayment, previous?: SandboxPayment): Write {
+    const due = !workIndex || !payment.workerManaged ? {} : sandboxStatusDue(payment)
+      ? { holdShard: 'WORK#PAYMENT', holdDueAt: payment.nextStatusAt }
+      : payment.state === 'SENT' ? { holdShard: 'WORK#AMBIGUOUS', holdDueAt: payment.sentAt } : {};
     return { Put: {
-      TableName, Item: { ...paymentKey(payment.attemptId), kind: 'NETOPIA_SANDBOX', payment, ...retention(payment) },
+      TableName, Item: { ...paymentKey(payment.attemptId), kind: 'NETOPIA_SANDBOX', payment, ...retention(payment), ...due },
       ...(previous ? {
         ConditionExpression: '#kind = :kind AND #payment = :previous',
         ExpressionAttributeNames: { '#kind': 'kind', '#payment': 'payment' },
@@ -65,10 +74,8 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
   }
 
   function captureWrites({ order, reservation, stock, tickets }: NonNullable<ObserveSandboxPayment['settlement']>, now: number,
-    expires: ReturnType<typeof retention>): Write[] {
+    expires: ReturnType<typeof retention>, deferred: boolean): Write[] {
     const guard = holdGuard(reservation, now);
-    const confirmationAction = reservation.policy.assignmentRequired ? 'ASSIGN_ATTENDEE'
-      : reservation.policy.onlineCheckInRequired ? 'CHECK_IN' : 'VIEW_TICKETS';
     return [
       { Update: { ...guard, UpdateExpression: 'SET #hold = :sold REMOVE #due, #shard',
         ExpressionAttributeNames: { ...guard.ExpressionAttributeNames, '#shard': 'holdShard' },
@@ -76,7 +83,18 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
           ':sold': { ...reservation, state: 'SOLD', version: reservation.version + 1 } },
       } },
       sellHeldStock(TableName, stock, reservation.selection.quantity),
-      ...(tenantId ? [{ Put: { TableName, Item: prototypeBuyerOrder(order, expires) } }] : []),
+      ...(indexBuyerOrders ? [{ Put: { TableName, Item: prototypeBuyerOrder(order, expires) } }] : []),
+      ...(deferred ? [{ Put: { TableName, Item: { ...fulfillmentKey(order.attemptId), kind: 'TICKET_FULFILLMENT',
+        fulfillment: { order, tickets, capturedAt: now } satisfies Fulfillment, holdShard: 'WORK#TICKETS', holdDueAt: now }, ...absent } }]
+        : ticketWrites(order, tickets, now, expires)),
+    ];
+  }
+
+  function ticketWrites(order: PersistentOrder, tickets: Ticket[], now: number, expires: ReturnType<typeof retention>): Write[] {
+    const policy = tickets[0].policy;
+    const confirmationAction = policy.assignmentRequired ? 'ASSIGN_ATTENDEE'
+      : policy.onlineCheckInRequired ? 'CHECK_IN' : 'VIEW_TICKETS';
+    return [
       ...(notifyOnCapture ? [accessMailWrite(TableName, {
         id: `capture-${order.id}`, purpose: 'ORDER_ACCESS', resourceId: order.id, recipient: order.buyer.email,
         reference: order.reference, createdAt: now, expiresAt: now + 86_400_000, confirmation: true, confirmationAction,
@@ -86,7 +104,7 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
     ];
   }
 
-  return {
+  const store = {
     readOrder: orders.readOrder,
     readReservation: orders.readReservation,
     readStock: key => readReservationStock(client, TableName, key),
@@ -138,10 +156,57 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
         { Put: { TableName, Item: { ...observationKey(current.attemptId, observation.observationId),
           kind: 'NETOPIA_SANDBOX_OBSERVATION', observation, recordedAt: now, ...expires }, ...absent } },
         ...(captureOrder ? [{ ConditionCheck: orderGuard(captureOrder) }] : []),
-        ...(settlement ? captureWrites(settlement, now, expires) : []),
+        ...(settlement ? captureWrites(settlement, now, expires, Boolean(updated.fulfillmentPending)) : []),
         ...(refundReason ? [{ Put: { TableName, Item: { ...refundKey(current.attemptId), kind: 'NETOPIA_SANDBOX_REFUND_INTENT',
           reason: refundReason, attemptId: current.attemptId, orderId: current.orderId, providerId: observation.providerId,
           amountMinor: current.amountMinor, currency: current.currency, recordedAt: now }, ...absent } }] : []),
+      ]);
+    },
+    claimRefund(attemptId, { providerId, amountMinor, now }) {
+      return commit([
+        { ConditionCheck: { TableName, Key: paymentKey(attemptId),
+          ConditionExpression: '#kind = :kind AND #payment.#state = :state AND #payment.#provider = :provider AND #payment.#amount = :amount',
+          ExpressionAttributeNames: { '#kind': 'kind', '#payment': 'payment', '#state': 'state', '#provider': 'providerId', '#amount': 'amountMinor' },
+          ExpressionAttributeValues: { ':kind': 'NETOPIA_SANDBOX', ':state': 'REFUND_PENDING', ':provider': providerId, ':amount': amountMinor },
+        } },
+        { Update: { TableName, Key: refundKey(attemptId), UpdateExpression: 'SET #sent = :now',
+          ConditionExpression: '#kind = :kind AND #provider = :provider AND #amount = :amount AND attribute_not_exists(#sent)',
+          ExpressionAttributeNames: { '#kind': 'kind', '#provider': 'providerId', '#amount': 'amountMinor', '#sent': 'sentAt' },
+          ExpressionAttributeValues: { ':kind': 'NETOPIA_SANDBOX_REFUND_INTENT', ':provider': providerId, ':amount': amountMinor, ':now': now },
+        } },
+      ]);
+    },
+  } satisfies SandboxPaymentStore;
+
+  return {
+    ...store,
+    async findDueWork(work: Work, now: number) {
+      if (!workIndex) throw new Error('A commerce work index is required');
+      const { Items = [] } = await client.send(new QueryCommand({
+        TableName, IndexName: workIndex, Limit: 16,
+        KeyConditionExpression: '#shard = :shard AND #due <= :now',
+        ExpressionAttributeNames: { '#shard': 'holdShard', '#due': 'holdDueAt' },
+        ExpressionAttributeValues: { ':shard': `WORK#${work}`, ':now': now },
+      }));
+      const prefix = work === 'PAYMENT' ? 'NETOPIA#' : 'TICKET_WORK#';
+      return Items.flatMap(item => typeof item.pk === 'string' && item.pk.startsWith(prefix) && item.sk === 'CURRENT'
+        ? [item.pk.slice(prefix.length)] : []);
+    },
+    async fulfill(attemptId: string, now: number) {
+      const key = fulfillmentKey(attemptId);
+      const [job, payment] = await Promise.all([read<{ kind: string; fulfillment: Fulfillment }>(key), store.readPayment(attemptId)]);
+      if (job?.kind !== 'TICKET_FULFILLMENT' || !payment?.fulfillmentPending) return false;
+      const { order, tickets } = job.fulfillment;
+      if (order.attemptId !== attemptId || order.id !== payment.orderId || tickets.length !== order.selection.quantity
+        || tickets.some((ticket, index) => ticket.id !== payment.ticketIds?.[index] || ticket.orderId !== order.id)) {
+        throw new Error('Ticket fulfillment correlation failed');
+      }
+      const { fulfillmentPending: _pending, ...completed } = payment;
+      return commit([
+        paymentWrite(completed, payment),
+        { Delete: { TableName, Key: key, ConditionExpression: '#kind = :job', ExpressionAttributeNames: { '#kind': 'kind' },
+          ExpressionAttributeValues: { ':job': 'TICKET_FULFILLMENT' } } },
+        ...(payment.state === 'CAPTURED' ? ticketWrites(order, tickets, now, retention(payment)) : []),
       ]);
     },
   };

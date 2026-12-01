@@ -12,6 +12,12 @@ k6 run tests/load/queue.js
 
 Profilul implicit trimite trei sesiuni la `http://localhost:3000`, pentru evenimentul fictiv `tideline`. Pentru alt port local setează `EPS_LOAD_TARGET`.
 
+Cu simulatorul de coadă pornit pe portul 3003, profilul `local-burst` verifică 500 de înscrieri din 25 de clienți simultani. Profilul rulează exclusiv pe loopback.
+
+```sh
+EPS_LOAD_TARGET=http://localhost:3003 EPS_LOAD_PROFILE=local-burst EPS_LOAD_RUN_ID=local-burst-01 k6 run tests/load/queue.js
+```
+
 ## Staging dedicat
 
 Folosește un hostname EPS dedicat care începe cu `staging.` sau `eps-staging.` și un eveniment sintetic cu ID care începe cu `load-`. API-ul confirmă, pe `GET /v1/events/{eventId}`, starea deschisă a evenimentului și antetul `X-EPS-Load-Environment: aws-staging`. Configurează antetul în runtime-ul dedicat de staging. Cererile rămân pe originea HTTPS verificată. Un challenge se raportează ca atare și sesiunea se oprește.

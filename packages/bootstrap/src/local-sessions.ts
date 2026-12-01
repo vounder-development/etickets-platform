@@ -5,7 +5,7 @@ import type { StaffMembership } from '../../core/src/organizers/domain/staff.ts'
 
 const sessionLifetime = 8 * 60 * 60 * 1000;
 const signInLifetime = 10 * 60 * 1000;
-const continuationPaths = new Set(['/', '/cont/', '/checkout/', '/order/', '/ticket/', '/order-access/', '/ticket-invitation/', '/ticket-access/', '/operator/', '/operator/admission/', '/squad/']);
+const continuationPaths = new Set(['/', '/cont/', '/checkout/', '/order/', '/ticket/', '/order-access/', '/ticket-access/', '/ticket-invitation/', '/operator/', '/operator/admission/', '/organizer/', '/squad/']);
 export const secret = () => randomBytes(32).toString('base64url');
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
