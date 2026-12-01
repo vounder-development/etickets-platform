@@ -15,14 +15,30 @@ type ResponseError = {
 };
 
 export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-    readonly retryable: boolean,
-  ) {
+  readonly status: number;
+  readonly code: string;
+  readonly retryable: boolean;
+  readonly retryAfterMs?: number;
+
+  constructor(status: number, code: string, message: string, retryable: boolean, retryAfterMs?: number) {
     super(message);
+    this.status = status;
+    this.code = code;
+    this.retryable = retryable;
+    this.retryAfterMs = retryAfterMs;
   }
+}
+
+export function readRetryAfter(value: string | null, now = Date.now()): number | undefined {
+  const header = value?.trim();
+  if (!header) return;
+  if (/^\d+$/u.test(header)) {
+    const milliseconds = Number(header) * 1000;
+    return Number.isSafeInteger(milliseconds + now) ? milliseconds : undefined;
+  }
+  if (!/^[A-Za-z]/u.test(header)) return;
+  const date = Date.parse(header);
+  if (Number.isFinite(date)) return Math.max(0, date - now);
 }
 
 export async function request<T>(
@@ -44,12 +60,13 @@ export async function request<T>(
     signal,
   });
   if (!response.ok) {
-    const data: ResponseError = await response.json().catch(() => ({}));
+    const data: ResponseError = await response.json().catch(() => undefined) ?? {};
     throw new ApiError(
       response.status,
       data.code ?? "UNAVAILABLE",
       data.message ?? "Serviciul este momentan indisponibil.",
       data.retryable ?? response.status >= 500,
+      readRetryAfter(response.headers.get("Retry-After")),
     );
   }
   if (response.status === 204) return undefined as T;
@@ -79,6 +96,10 @@ function checkoutSession(): Promise<Session> {
   return activeCheckoutSession;
 }
 
+export function resetCheckoutSession() {
+  activeCheckoutSession = undefined;
+}
+
 export async function mutate<T>(
   path: string,
   body: unknown,
@@ -89,6 +110,7 @@ export async function mutate<T>(
     account?: boolean;
   } = {},
 ): Promise<T> {
+  if (options.signal?.aborted) throw options.signal.reason ?? new DOMException("Aborted", "AbortError");
   const { csrfToken } = await (options.account ? session() : checkoutSession());
   return request<T>(path, options.signal, {
     method: options.method ?? "POST",

@@ -87,7 +87,7 @@ resource "aws_iam_role_policy" "prototype" {
       Action   = "dynamodb:Query"
       Resource = module.prototype_persistence.commerce_table_arn
       Condition = {
-        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["BUYER#*", "ACCESS_GRANT#ACCOUNT#*", "GATE_OPERATOR#*", "SALES_OPERATOR#*", "SQUAD_MEMBER#*", "GATE_WAIT#*"] }
+        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["BUYER#*", "ACCESS_GRANT#ACCOUNT#*", "GATE_OPERATOR#*", "SALES_OPERATOR#*", "SQUAD_MEMBER#*", "GATE_WAIT#*", "TICK#*"] }
         Null                      = { "dynamodb:LeadingKeys" = "false" }
       }
       }, {

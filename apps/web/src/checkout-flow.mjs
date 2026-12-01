@@ -1,8 +1,9 @@
 import { Children, createElement as h } from "react";
-import { ApiError, idempotencyKey, mutate, request, resourceLink } from "./api";
+import { ApiError, idempotencyKey, mutate, request, resetCheckoutSession, resourceLink } from "./api";
 import { commerceApi } from "./api-client";
 import { accessLabels, formatEventDate, saleIsActive } from "./catalog-view";
 import { CheckoutSummary } from "./checkout-summary.mjs";
+import { queuePollDelay, queueRetryDeadline, queueRetryDelay, useVisibleQueueTab, waitForQueueRequest } from "./queue-polling.mjs";
 import { eventHref, eventPath, money, orderHref, plainText, report, value } from "./view-data.mjs";
 
 const queueClosed = {
@@ -80,7 +81,7 @@ function storeAttempt(name, attempt) {
   return attempt;
 }
 
-async function enterQueue(board, query) {
+function enterQueue(board, query) {
   const eventId = query.get("eventId") ?? "";
   const offerId = query.get("offerId") ?? "";
   const selected = {
@@ -96,49 +97,78 @@ async function enterQueue(board, query) {
   }
   board.updateResources({ bookingSelection: selected });
 
-  const signal = board.abort.signal;
   const endpoint = `${eventPath(eventId)}/queue`;
+  const retryDeadline = queueRetryDeadline(eventId);
   const signature = JSON.stringify(selected);
   const previous = window.history.state?.epsQueueAttempt;
   let attempt = previous?.signature === signature ? previous : storeAttempt("epsQueueAttempt", {
     signature, joinKey: idempotencyKey(), holdKey: idempotencyKey(),
   });
+  let nextStep = join;
+  let nextAt = 0;
+  let failures = 0;
   let rejoined = false;
+  let renewedSession = false;
 
-  async function run(step) {
-    try {
-      await step();
-    } catch (error) {
+  function rejoin() {
+    board.updateResources({ existingCheckout: undefined });
+    nextStep = join;
+    nextAt = 0;
+    failures = 0;
+  }
+
+  async function run(signal) {
+    while (nextStep && !signal.aborted) {
+      await waitForQueueRequest(() => Math.max(nextAt, retryDeadline.read()), signal);
       if (signal.aborted) return;
-      if (!rejoined && error instanceof ApiError && ["WAITING_ROOM_REQUIRED", "PERMIT_EXPIRED", "RESERVATION_EXPIRED"].includes(error.code)) {
-        rejoined = true;
-        board.updateResources({ existingCheckout: undefined });
-        await run(join);
-        return;
-      }
-      const retry = !(error instanceof ApiError) || error.status >= 500 || error.status === 429 ||
-        ["ADMISSION_BUSY", "RESERVATION_BUSY", "INVENTORY_UNAVAILABLE"].includes(error.code);
-      if (retry) {
+      try {
+        await nextStep(signal);
+        failures = 0;
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error instanceof ApiError) {
+          if (!renewedSession && ["SESSION_REQUIRED", "FORBIDDEN"].includes(error.code)) {
+            renewedSession = true;
+            resetCheckoutSession();
+            rejoin();
+            continue;
+          }
+          if (!rejoined && ["WAITING_ROOM_REQUIRED", "PERMIT_EXPIRED", "RESERVATION_EXPIRED"].includes(error.code)) {
+            rejoined = true;
+            rejoin();
+            continue;
+          }
+          if (error.status < 500 && error.status !== 429 && !["ADMISSION_BUSY", "RESERVATION_BUSY", "INVENTORY_UNAVAILABLE"].includes(error.code)) {
+            nextStep = undefined;
+            report(board, error, true);
+            return;
+          }
+        }
+        failures++;
+        const retryAfter = error instanceof ApiError ? error.retryAfterMs : undefined;
+        nextAt = Date.now() + queueRetryDelay(failures, retryAfter);
+        retryDeadline.record(nextAt);
         board.updateResources({ reconnect: true });
-        schedule(board, () => void run(step), 3000);
-      } else report(board, error, true);
+      }
     }
   }
 
-  async function reserve() {
+  async function reserve(signal) {
     const response = await commerceApi.reserve(selected, { signal, key: attempt.holdKey });
-    openCheckout(response.reservationId);
+    openCheckout(response.reservationId, signal);
   }
 
   function checkoutLink(id) {
     return resourceLink("/checkout/", { id, slug: attempt.eventSlug ?? eventId });
   }
 
-  function openCheckout(id) {
-    if (!signal.aborted) window.location.replace(checkoutLink(id));
+  function openCheckout(id, signal) {
+    if (signal.aborted) return;
+    nextStep = undefined;
+    window.location.replace(checkoutLink(id));
   }
 
-  async function resumeReservation(id) {
+  async function resumeReservation(id, signal) {
     const current = await commerceApi.reservation(id, signal);
     if (signal.aborted) return;
     board.updateResources({ existingCheckout: checkoutLink(id) });
@@ -150,51 +180,60 @@ async function enterQueue(board, query) {
       }
       await commerceApi.replace(id, replacement, { signal, key: attempt.replacement.key });
     }
-    openCheckout(id);
+    openCheckout(id, signal);
   }
 
-  async function admit(status) {
+  function blockQueue(error) {
+    nextStep = undefined;
+    board.updateResources({ block: true, error });
+  }
+
+  function admit(status, signal) {
     if (signal.aborted) return;
     if (queueClosed[status.state]) {
-      board.updateResources({ block: true, error: queueClosed[status.state] });
+      blockQueue(queueClosed[status.state]);
       return;
     }
     board.updateResources({ queue: status, reconnect: false, queueUpdatedAt: new Date().toISOString() });
     if (status.state === "ADMITTED") {
+      nextAt = 0;
       if (resourceId.test(status.reservationId ?? "")) {
-        await run(() => resumeReservation(status.reservationId));
+        nextStep = activeSignal => resumeReservation(status.reservationId, activeSignal);
         return;
       }
       if (attempt.permitExpiresAt !== status.permitExpiresAt) {
         attempt = storeAttempt("epsQueueAttempt", { ...attempt, permitExpiresAt: status.permitExpiresAt, holdKey: idempotencyKey() });
       }
-      await run(reserve);
+      nextStep = reserve;
       return;
     }
-    schedule(board, () => void run(async () => admit(await request(endpoint, signal))), status.nextPollMs);
+    nextAt = Date.now() + queuePollDelay(status.nextPollMs);
+    nextStep = async activeSignal => admit(await request(endpoint, activeSignal), activeSignal);
   }
 
-  async function join() {
+  async function join(signal) {
     const event = await request(eventPath(eventId), signal);
     if (signal.aborted) return;
     if (event.eventId !== eventId) {
-      board.updateResources({ block: true, error: "Evenimentul nu este disponibil." });
+      blockQueue("Evenimentul nu este disponibil.");
       return;
     }
     const offer = event.offers.find(({ offerId }) => offerId === selected.offerId);
     board.updateResources({ event, eventSlug: event.slug, queueChoice: { offer, quantity: selected.quantity } });
     if (!saleIsActive(event)) {
-      board.updateResources({ block: true, error: queueClosed[event.saleState] ?? "Vânzarea nu este disponibilă momentan." });
+      blockQueue(queueClosed[event.saleState] ?? "Vânzarea nu este disponibilă momentan.");
       return;
     }
     if (offer?.version !== selected.offerVersion || selected.quantity > offer.maxQuantity) {
-      board.updateResources({ block: true, error: "Oferta s-a schimbat. Verifică din nou prețul și disponibilitatea." });
+      blockQueue("Oferta s-a schimbat. Verifică din nou prețul și disponibilitatea.");
       return;
     }
     attempt = storeAttempt("epsQueueAttempt", { ...attempt, eventSlug: event.slug });
-    await admit(await mutate(endpoint, {}, { signal, key: attempt.joinKey }));
+    admit(await mutate(endpoint, {}, { signal, key: attempt.joinKey }), signal);
   }
-  await run(join);
+
+  useVisibleQueueTab({ eventId, signal: board.abort.signal, run,
+    onWaiting: queueInOtherTab => board.updateResources({ queueInOtherTab }), onError: error => report(board, error, true) });
 }
 
 function timeLeft(reservation) {
@@ -445,6 +484,9 @@ export function checkoutStatus(board) {
       return { block: true, error, message: error, href: board.resources.existingCheckout, action: "Deschide rezervarea existentă" };
     }
     if (error && block) return { block: true, error, message: error, ...back };
+    if (route === "queue" && board.resources.queueInOtherTab) {
+      return { block: true, message: "Coada este deschisă în alt tab. Aici se va relua automat când tabul respectiv se închide sau trece în fundal.", ...back };
+    }
     if (route === "queue" && !queue) return { block: true, message: reconnect ? "Reîncercăm conexiunea…" : "Verificăm accesul la vânzare…", ...back };
     if (route === "checkout" && !reservation) return { block: true, message: "Încărcăm rezervarea…", ...back };
   }

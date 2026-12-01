@@ -1,6 +1,6 @@
 import { tableKey, type TicketingRuntime } from '../../commerce/application/store.ts';
 import { conflict, notFound, type Sale } from '../../commerce/domain/ticketing.ts';
-import type { QueueEntry, QueueStatus } from '../domain/queue.ts';
+import { admissionActivityWindowMs, type AdmissionBatch, type QueueEntry, type QueueStatus } from '../domain/queue.ts';
 import { admissionBudget, type AdmissionLimits } from '../domain/rate.ts';
 
 export function saleFor(runtime: TicketingRuntime, eventId: string): Sale {
@@ -57,6 +57,7 @@ export function queueStatus(runtime: TicketingRuntime, sale: Sale, sessionId: st
 
 export function createAdmission(runtime: TicketingRuntime) {
   let ordinal = 0;
+  const recentAdmissions = new Map<string, AdmissionBatch[]>();
   function allocatePermits(sale: Sale, limit: number, now: number) {
     const waiting = Array.from(runtime.store.queue.values()).filter(
       entry => entry.eventId === sale.eventId && entry.saleId === sale.saleId && entry.permitExpiresAt === undefined,
@@ -66,7 +67,19 @@ export function createAdmission(runtime: TicketingRuntime) {
     }
     return waiting.length;
   }
+  function recordAdmissions(sale: Sale, issuedAt: number, permits: number) {
+    if (permits > 0) {
+      const key = tableKey(sale.eventId, sale.saleId);
+      const batches = recentAdmissions.get(key)?.filter(batch => batch.issuedAt > issuedAt - admissionActivityWindowMs) ?? [];
+      batches.push({ issuedAt, permits });
+      recentAdmissions.set(key, batches);
+    }
+    return permits;
+  }
   return {
+    findAdmissionBatches({ eventId, saleId }: Pick<Sale, 'eventId' | 'saleId'>, from: number, through: number) {
+      return recentAdmissions.get(tableKey(eventId, saleId))?.filter(({ issuedAt }) => issuedAt > from && issuedAt <= through) ?? [];
+    },
     joinQueue(sessionId: string, eventId: string) {
       const sale = saleFor(runtime, eventId);
       return runtime.store.transact(() => {
@@ -95,13 +108,15 @@ export function createAdmission(runtime: TicketingRuntime) {
       const sale = saleFor(runtime, eventId);
       if (!Number.isSafeInteger(limit) || limit < 0) throw new Error('Invalid admission budget');
       if (sale.state !== 'QUEUED' || runtime.admissionPaused?.(sale.eventId, sale.saleId) || soldOut(runtime, sale)) return 0;
-      return runtime.store.transact(() => allocatePermits(sale, limit, runtime.now()));
+      const now = runtime.now();
+      const permits = runtime.store.transact(() => allocatePermits(sale, limit, now));
+      return recordAdmissions(sale, now, permits);
     },
     tickAdaptiveAdmissions(eventId: string, limits: AdmissionLimits) {
       const sale = saleFor(runtime, eventId);
       if (sale.state !== 'QUEUED' || runtime.admissionPaused?.(sale.eventId, sale.saleId) || soldOut(runtime, sale)) return 0;
       const now = runtime.now();
-      return runtime.store.transact(() => {
+      const granted = runtime.store.transact(() => {
         let outstandingPermits = 0;
         for (const entry of runtime.store.queue.values()) {
           if (entry.eventId === sale.eventId && entry.saleId === sale.saleId && !entry.consumed && (entry.permitExpiresAt ?? 0) > now) {
@@ -119,6 +134,7 @@ export function createAdmission(runtime: TicketingRuntime) {
         runtime.store.admissionRates.set(rateKey, progress);
         return permits > 0 ? allocatePermits(sale, permits, now) : 0;
       });
+      return recordAdmissions(sale, now, granted);
     },
   };
 }

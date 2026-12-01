@@ -119,6 +119,9 @@
 }
 .eps-admission-queue h2 { margin-bottom: 5px; }
 .eps-admission-reason { overflow-wrap: anywhere; }
+.eps-admission-activity { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 0; }
+.eps-admission-activity dt { color: #c5ccd5; font-size: 14px; }
+.eps-admission-activity dd { margin: 2px 0 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .eps-gate-id { display: block; margin-top: 4px; overflow-wrap: anywhere; user-select: all; }
 .eps-gate-note { font-size: 14px; }
 .eps-gate-chooser { display: grid; gap: 10px; }

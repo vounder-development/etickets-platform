@@ -32,6 +32,7 @@ export function createLocalPlatform(options: { clock?: () => number; operatorEma
       return event?.eventId === eventId ? { event, revision: 0 } : undefined;
     },
     async readControl({ eventId, saleId }) { return queueStates.get(tableKey(eventId, saleId)); },
+    async findAdmissionBatches(scope, from, through) { return ticketing.findAdmissionBatches(scope, from, through); },
     async readChange({ eventId, saleId, operatorId, requestKey }) {
       return queueChanges.get(tableKey(eventId, saleId, operatorId, requestKey));
     },

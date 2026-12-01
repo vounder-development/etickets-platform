@@ -91,7 +91,7 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
     queueControl: {
       async list(operator) {
         return operator === 'other-account' ? [{ eventId: demoEvents[0].eventId, saleId: demoEvents[0].saleId,
-          name: demoEvents[0].name, paused: false, version: 0 }] : [];
+          name: demoEvents[0].name, paused: false, version: 0, activity: { permitsIssued: 1, windowSeconds: 300 } }] : [];
       },
       async update(operator, eventId, input, key) {
         if (operator !== 'other-account') throw new TicketingError(403, 'FORBIDDEN', 'Contul nu poate opera coada.');
@@ -297,7 +297,9 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   const salesOperator = { ...accountMutation, cookie: `${stranger.cookie}; ${otherAccount.cookie}`, 'idempotency-key': 'fixture-pause' };
   assert.equal((await call('GET', queueControlList, browser)).statusCode, 401);
   assert.deepEqual(JSON.parse((await call('GET', queueControlList, accountBrowser)).body), []);
-  assert.equal(JSON.parse((await call('GET', queueControlList, otherAccount)).body)[0].eventId, demoEvents[0].eventId);
+  const queueOverview = JSON.parse((await call('GET', queueControlList, otherAccount)).body)[0];
+  assert.equal(queueOverview.eventId, demoEvents[0].eventId);
+  assert.deepEqual(queueOverview.activity, { permitsIssued: 1, windowSeconds: 300 });
   assert.equal((await call('PATCH', queueControlPath, accountMutation, pause)).statusCode, 403);
   assert.equal((await call('PATCH', queueControlPath, { ...salesOperator, 'x-csrf-token': 'wrong' }, pause)).statusCode, 403);
   assert.equal((await call('PATCH', queueControlPath, salesOperator, { ...pause, reason: ' ' })).statusCode, 400);

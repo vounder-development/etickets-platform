@@ -24,6 +24,8 @@ Configurează `prototype_queue_event_ids` cu ID-urile evenimentelor care foloses
 
 În `/operator/admission/`, alege evenimentul, scrie motivul și salvează pauza sau reluarea. Pauza suspendă emiterea permiselor noi. Înscrierile, pozițiile și checkouturile deja începute rămân valabile conform termenelor lor. Pentru fiecare schimbare, cheia `ADMISSION#<eventId>#<saleId>` din tabela Commerce păstrează motivul, versiunea și ID-ul operatorului în înregistrarea `CHANGE#…`.
 
+Panoul arată permisele emise în ultimele cinci minute și ora celui mai recent permis din interval. Datele se actualizează la fiecare 30 de secunde cât panoul este vizibil. Emiterea și înregistrarea pentru raportare sunt în aceeași tranzacție. Pentru înregistrările vechi, ora afișată corespunde începutului minutului de emitere.
+
 În `/aws/lambda/eps-prod-prototype`, verifică `commerce.prototype_tick` și câmpul `admitted`. Dacă vizitatorii așteaptă și valoarea rămâne zero după reluare, verifică setarea `prototype_queue_event_ids`, stocul disponibil și indexul DynamoDB `waiting`. O scoatere din configurație redeschide accesul direct pentru evenimentele publicate ca `OPEN`.
 
 ## Revenire la o versiune

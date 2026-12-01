@@ -407,7 +407,7 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     const controls = createQueueControl(store, clock);
     const initial = { ...scope, paused: false, version: 0, name: event.name };
     const pause = { saleId: event.saleId, paused: true, reason: 'Procesator degradat', version: 0 };
-    assert.deepEqual(await controls.list(operator), [initial]);
+    assert.deepEqual(await controls.list(operator), [{ ...initial, activity: { permitsIssued: 0, windowSeconds: 300 } }]);
     assert.deepEqual(await controls.list('other-operator'), []);
     await assert.rejects(controls.update('other-operator', event.eventId, pause, 'pause-key'), { code: 'FORBIDDEN' });
     await grant(event, 'admitted-buyer');
@@ -421,6 +421,7 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     } });
     assert.equal(await racing.tick(event.eventId), 0);
     assert.equal(attemptedGrant, true);
+    assert.equal((await controls.list(operator))[0].activity.permitsIssued, 0);
     const paused = { ...initial, paused: true, version: 1, reason: pause.reason, updatedAt: new Date(now).toISOString() };
     assert.deepEqual(await controls.update(operator, event.eventId, pause, 'pause-key'), paused);
     await assert.rejects(controls.update(operator, event.eventId, { ...pause, reason: 'Alt motiv' }, 'pause-key'), { code: 'IDEMPOTENCY_CONFLICT' });
@@ -438,8 +439,17 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     await assert.rejects(controls.update(operator, event.eventId, { ...resume, version: 0 }, 'stale-key'), { code: 'QUEUE_CONTROL_CHANGED' });
     await controls.update(operator, event.eventId, resume, 'resume-key');
     assert.equal(await queued.tick(event.eventId), 1);
+    assert.equal(await queued.tick(event.eventId), 0);
+    assert.deepEqual((await controls.list(operator))[0].activity,
+      { permitsIssued: 1, windowSeconds: 300, lastPermitAt: new Date(now).toISOString() });
     assert.equal((await queued.getQueue('first-waiter', event.eventId)).state, 'ADMITTED');
     assert.equal((await queued.getQueue('second-waiter', event.eventId)).state, 'WAITING');
+    const legacyWindow = String(startTime - 60_000).padStart(16, '0');
+    await client.send(new PutCommand({ TableName: commerceTableName,
+      Item: { pk: `TICK#${event.eventId}#${event.saleId}`, sk: `WINDOW#${legacyWindow}`, kind: 'ADMISSION_TICK' } }));
+    assert.equal((await controls.list(operator))[0].activity.permitsIssued, 2);
+    now += 5 * 60_000;
+    assert.deepEqual((await controls.list(operator))[0].activity, { permitsIssued: 0, windowSeconds: 300 });
     configuredEvents.clear();
     await assert.rejects(queued.getQueue('second-waiter', event.eventId), { code: 'WAITING_ROOM_REQUIRED' });
     assert.equal((await queued.joinQueue('second-waiter', event.eventId)).state, 'ADMITTED');

@@ -1,6 +1,7 @@
 import { GetCommand, QueryCommand, type DynamoDBDocumentClient, type PutCommandInput } from '@aws-sdk/lib-dynamodb';
 import type { AdmissionEntry, AdmissionStore, AdmissionWrite, WaitingCandidate, WaitingEntry } from '@eps/core/admission/application/persistent-admission';
 import type { QueueControl, QueueControlStore, QueueScope } from '@eps/core/admission/application/queue-control';
+import { admissionTickWindowMs, type AdmissionBatch } from '@eps/core/admission/domain/queue';
 import { publishedKey, type Key } from './catalog-items.ts';
 import { catalogClient } from './catalog-read.ts';
 import { commitReservationWrite, createDynamoReservationStore, holdKey, permitKey } from './reservations.ts';
@@ -10,6 +11,8 @@ const padded = (time: number) => String(time).padStart(16, '0');
 const waitingShard = (eventId: string, saleId: string) => `WAIT#${eventId}#${saleId}`;
 const waitingSort = (entry: WaitingEntry) => `${padded(entry.joinedAt)}#${entry.sessionId}`;
 const controlKey = ({ eventId, saleId }: QueueScope): Key => ({ pk: `ADMISSION#${eventId}#${saleId}`, sk: 'CONTROL' });
+const tickPartition = ({ eventId, saleId }: QueueScope) => `TICK#${eventId}#${saleId}`;
+const tickSort = (window: number) => `WINDOW#${padded(window)}`;
 const operatorKey = (operatorId: string, eventId: string): Key => ({ pk: `SALES_OPERATOR#${operatorId}`, sk: `EVENT#${eventId}` });
 const changeKey = (key: QueueScope & { operatorId: string; requestKey: string }): Key => ({
   pk: controlKey(key).pk, sk: `CHANGE#${key.operatorId}#${key.requestKey}`,
@@ -85,6 +88,22 @@ export function createDynamoAdmissionStore({ catalogTableName, commerceTableName
       const { paused, version, updatedAt, reason } = item as QueueControl;
       return { paused, version, updatedAt, reason };
     },
+    async findAdmissionBatches(scope, from, through) {
+      const firstWindow = Math.max(0, Math.floor(from / admissionTickWindowMs) * admissionTickWindowMs);
+      const { Items = [] } = await client.send(new QueryCommand({
+        TableName: commerceTableName, ConsistentRead: true,
+        KeyConditionExpression: '#pk = :pk AND #sk BETWEEN :first AND :last',
+        ExpressionAttributeNames: { '#pk': 'pk', '#sk': 'sk' },
+        ExpressionAttributeValues: { ':pk': tickPartition(scope), ':first': tickSort(firstWindow), ':last': tickSort(through) },
+      }));
+      return Items.flatMap((item): AdmissionBatch[] => {
+        const key = typeof item.sk === 'string' ? /^WINDOW#(\d{16})$/u.exec(item.sk) : undefined;
+        if (item.kind !== 'ADMISSION_TICK' || !key) return [];
+        // Tick rows created before the issue timestamp was added retain their minute window.
+        const issuedAt = Number.isSafeInteger(item.issuedAt) ? Number(item.issuedAt) : Number(key[1]);
+        return issuedAt > from && issuedAt <= through ? [{ issuedAt, permits: 1 }] : [];
+      });
+    },
     async readChange(key) {
       const item = await read(changeKey(key));
       if (item?.kind === 'QUEUE_CONTROL_CHANGE') return item.change;
@@ -156,7 +175,7 @@ export function createDynamoAdmissionStore({ catalogTableName, commerceTableName
         } }] : []),
         ...(tickWindow === undefined ? [] : [{ Put: {
           TableName: commerceTableName,
-          Item: { pk: `TICK#${eventId}#${saleId}`, sk: `WINDOW#${padded(tickWindow)}`, kind: 'ADMISSION_TICK', ttlAt: tickWindow / 1000 + 86_400 },
+          Item: { pk: tickPartition(entry), sk: tickSort(tickWindow), kind: 'ADMISSION_TICK', issuedAt: now, ttlAt: tickWindow / 1000 + 86_400 },
           ...absent,
         } }]),
       ]);

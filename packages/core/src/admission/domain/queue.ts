@@ -19,3 +19,7 @@ export type QueueStatus = Readonly<{
   permitExpiresAt?: string;
   reservationId?: string;
 }>;
+
+export type AdmissionBatch = Readonly<{ issuedAt: number; permits: number }>;
+export const admissionTickWindowMs = 60_000;
+export const admissionActivityWindowMs = 5 * admissionTickWindowMs;

@@ -1361,6 +1361,12 @@ export interface operations {
                         /** Format: date-time */
                         updatedAt?: string;
                         reason?: string;
+                        activity: {
+                            permitsIssued: number;
+                            windowSeconds: number;
+                            /** Format: date-time */
+                            lastPermitAt?: string;
+                        };
                     }[];
                 };
             };

@@ -72,6 +72,9 @@ const queueControlReason = z.string().trim().min(1).max(240);
 const queueControlEvent = z.object({ eventId: id, saleId: id, name: text, paused: z.boolean(), version: queueControlVersion,
   updatedAt: instant.optional(), reason: queueControlReason.optional(),
 });
+const queueControlOverview = queueControlEvent.extend({ activity: z.object({
+  permitsIssued: z.number().int().nonnegative(), windowSeconds: z.number().int().positive(), lastPermitAt: instant.optional(),
+}) });
 const offerSelection = z.strictObject({ offerId: id, offerVersion: version, quantity });
 const reserve = offerSelection.extend({ eventId: id });
 const reservation = z.object({ reservationId: id, expiresAt: instant, unitPriceMinor: money,
@@ -171,7 +174,7 @@ export const routes = {
   checkoutSession: { method: 'GET', path: '/checkout/session', response: z.object({ csrfToken: z.string() }) },
   queue: { method: 'GET', path: '/events/{eventId}/queue', session: true, response: queue },
   joinQueue: { method: 'POST', path: '/events/{eventId}/queue', action: true, body: empty, response: queue },
-  queueControlEvents: { method: 'GET', path: '/admin/admission/events', session: true, response: z.array(queueControlEvent) },
+  queueControlEvents: { method: 'GET', path: '/admin/admission/events', session: true, response: z.array(queueControlOverview) },
   updateQueueControl: { method: 'PATCH', path: '/admin/events/{eventId}/admission', action: true,
     body: z.strictObject({ saleId: id, paused: z.boolean(), version: queueControlVersion, reason: queueControlReason }), response: queueControlEvent },
   reserve: { method: 'POST', path: '/reservations', action: true, status: 201, body: reserve, response: reservation },

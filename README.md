@@ -42,6 +42,8 @@ Rulează `make queue-demo` și deschide [simularea](http://localhost:3003/__loca
 
 Pentru a testa pauza și reluarea, pornește `EPS_LOCAL_OPERATOR_EMAIL=sales@example.test make queue-demo`. După pornirea rundei, deschide [panoul de admitere](http://localhost:3003/operator/admission/) într-un tab separat și autentifică adresa prin inboxul local. Pauza păstrează locul vizitatorilor. Cei deja admiși își pot folosi permisul și rezervarea.
 
+Verificările cozii respectă intervalul de la EPS și `Retry-After` la reîncercare. Cu Web Locks disponibil, un singur tab vizibil verifică starea pentru fiecare eveniment. Când acesta trece în fundal, un alt tab vizibil poate prelua verificarea pentru aceeași sesiune.
+
 ## Deploy
 
 Deploy-ul are loc local, dintr-un checkout curat al commitului publicat pe `main`. Verificările de mai sus se rulează local.

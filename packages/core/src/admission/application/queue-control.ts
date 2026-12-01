@@ -1,6 +1,7 @@
 import { conflict, notFound, TicketingError } from '../../commerce/domain/ticketing.ts';
 import type { ReservationStore } from '../../commerce/application/persistent-reservations.ts';
 import type { EventDetails } from '../../catalog/domain/event.ts';
+import { admissionActivityWindowMs, type AdmissionBatch } from '../domain/queue.ts';
 
 export type QueueScope = Readonly<{ eventId: string; saleId: string }>;
 export type QueueControl = Readonly<{ paused: boolean; version: number; updatedAt?: string; reason?: string }>;
@@ -13,6 +14,7 @@ type QueueChange = Readonly<{ input: QueueControlInput; result: Required<QueueCo
 export interface QueueControlStore extends Pick<ReservationStore, 'readSale'> {
   eventIds(operatorId: string): Promise<string[]>;
   readControl(scope: QueueScope): Promise<QueueControl | undefined>;
+  findAdmissionBatches(scope: QueueScope, from: number, through: number): Promise<AdmissionBatch[]>;
   readChange(key: ChangeKey): Promise<QueueChange | undefined>;
   writeChange(key: ChangeKey, change: QueueChange, sale: { revision: number; tenantId: string }): Promise<boolean>;
 }
@@ -30,11 +32,18 @@ export function createQueueControl(store: QueueControlStore, clock: () => number
     async list(operatorId: string) {
       const eventIds = await store.eventIds(operatorId);
       const sales = await Promise.all(eventIds.map(id => store.readSale(id)));
+      const through = clock();
+      const from = through - admissionActivityWindowMs;
       return (await Promise.all(sales.map(async sale => {
         if (sale?.event.saleState !== 'QUEUED') return;
         const { eventId, saleId, name } = sale.event;
         const scope = { eventId, saleId };
-        return { ...scope, name, ...(await store.readControl(scope) ?? initial) };
+        const [control, batches] = await Promise.all([store.readControl(scope), store.findAdmissionBatches(scope, from, through)]);
+        const permitsIssued = batches.reduce((total, batch) => total + batch.permits, 0);
+        const latest = batches.reduce((maximum, batch) => Math.max(maximum, batch.issuedAt), -1);
+        const activity = { permitsIssued, windowSeconds: admissionActivityWindowMs / 1000,
+          ...(latest < 0 ? {} : { lastPermitAt: new Date(latest).toISOString() }) };
+        return { ...scope, name, ...(control ?? initial), activity };
       }))).flatMap(event => event ? [event] : []);
     },
     async update(operatorId: string, eventId: string, input: QueueControlInput, requestKey: string) {

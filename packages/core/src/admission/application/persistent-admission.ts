@@ -1,4 +1,4 @@
-import type { QueueStatus } from '../domain/queue.ts';
+import { admissionTickWindowMs, type QueueStatus } from '../domain/queue.ts';
 import { saleAt, type ReservationPermit, type ReservationStore } from '../../commerce/application/persistent-reservations.ts';
 import type { Reservation } from '../../commerce/domain/models.ts';
 import { conflict, invalid, notFound, type Sale } from '../../commerce/domain/ticketing.ts';
@@ -26,7 +26,6 @@ export interface AdmissionStore extends Pick<ReservationStore, 'readSale' | 'rea
   writeEntry(input: AdmissionWrite): Promise<boolean>;
 }
 
-const minuteMs = 60_000;
 const idPattern = /^[A-Za-z0-9_-]{1,128}$/u;
 const joinAttempts = 4;
 
@@ -141,8 +140,8 @@ export function createPersistentAdmission(store: AdmissionStore, {
     },
 
     async tick(eventId: string, scheduledAt = clock()) {
-      const tickWindow = Math.floor(scheduledAt / minuteMs) * minuteMs;
-      function currentWindow(now: number) { return now >= scheduledAt && now < tickWindow + minuteMs; }
+      const tickWindow = Math.floor(scheduledAt / admissionTickWindowMs) * admissionTickWindowMs;
+      function currentWindow(now: number) { return now >= scheduledAt && now < tickWindow + admissionTickWindowMs; }
       if (!Number.isSafeInteger(scheduledAt) || scheduledAt < 0 || !currentWindow(clock())) return 0;
       const { sale, revision } = await saleFor(eventId);
       if (sale.state !== 'QUEUED') return 0;
