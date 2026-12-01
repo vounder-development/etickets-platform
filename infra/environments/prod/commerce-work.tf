@@ -26,6 +26,24 @@ locals {
   } : key => worker if var.checkout_prototype }
 }
 
+resource "aws_sqs_queue" "commerce_work_dlq" {
+  count                     = var.checkout_prototype ? 1 : 0
+  name                      = "${local.prototype_name}-commerce-dlq"
+  message_retention_seconds = 1209600
+  sqs_managed_sse_enabled   = true
+}
+
+resource "aws_sqs_queue" "commerce_work" {
+  for_each                   = local.commerce_workers
+  name                       = "${local.prototype_name}-${each.key}"
+  visibility_timeout_seconds = 300
+  sqs_managed_sse_enabled    = true
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.commerce_work_dlq[0].arn
+    maxReceiveCount     = 5
+  })
+}
+
 resource "aws_cloudwatch_log_group" "commerce_work" {
   for_each          = local.commerce_workers
   name              = "/aws/lambda/${local.prototype_name}-${each.key}"
@@ -52,6 +70,16 @@ resource "aws_iam_role_policy" "commerce_work" {
         Effect   = "Allow"
         Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = "${aws_cloudwatch_log_group.commerce_work[each.key].arn}:*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
+        Resource = aws_sqs_queue.commerce_work[each.key].arn
+      },
+      {
+        Effect   = "Allow"
+        Action   = "sqs:SendMessage"
+        Resource = each.key == "reconcile" ? values(aws_sqs_queue.commerce_work)[*].arn : [aws_sqs_queue.access_mail.arn]
       },
       {
         Effect   = "Allow"
@@ -107,11 +135,15 @@ resource "aws_lambda_function" "commerce_work" {
       HOLD_DUE_INDEX = module.prototype_persistence.hold_due_index_name
       }, each.key == "reconcile" ? {
       PROTOTYPE_ORIGIN                  = local.account_origin
+      PAYMENT_WORK_QUEUE                = aws_sqs_queue.commerce_work["reconcile"].id
+      TICKET_WORK_QUEUE                 = aws_sqs_queue.commerce_work["tickets"].id
       NETOPIA_SANDBOX_AUTO_CREDIT       = tostring(var.prototype_sandbox_auto_credit)
       NETOPIA_SANDBOX_SECRET_ARN        = data.aws_secretsmanager_secret.prototype_netopia_sandbox[0].arn
       NETOPIA_SANDBOX_IPN_KEY_PARAMETER = local.prototype_netopia_ipn_key_parameter
       NETOPIA_SANDBOX_CALLBACK_ORIGIN   = local.prototype_netopia_callback_origin
-    } : {})
+      } : {
+      ACCESS_MAIL_QUEUE = aws_sqs_queue.access_mail.id
+    })
   }
 
   logging_config {
@@ -120,6 +152,17 @@ resource "aws_lambda_function" "commerce_work" {
   }
 
   depends_on = [aws_iam_role_policy.commerce_work]
+}
+
+resource "aws_lambda_event_source_mapping" "commerce_work" {
+  for_each                = local.commerce_workers
+  event_source_arn        = aws_sqs_queue.commerce_work[each.key].arn
+  function_name           = aws_lambda_function.commerce_work[each.key].arn
+  batch_size              = 4
+  function_response_types = ["ReportBatchItemFailures"]
+  scaling_config {
+    maximum_concurrency = 8
+  }
 }
 
 resource "aws_scheduler_schedule" "commerce_work" {

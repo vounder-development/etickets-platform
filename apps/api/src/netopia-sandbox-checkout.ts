@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createPersistentOrders } from '@eps/core/commerce/application/persistent-orders';
-import { createSandboxPayments } from '@eps/core/commerce/application/sandbox-payments';
+import { createSandboxPayments, type WakeSandboxWork } from '@eps/core/commerce/application/sandbox-payments';
 import { createDynamoOrderStore } from '@eps/dynamo/orders';
 import { createDynamoSandboxPaymentStore } from '@eps/dynamo/sandbox-payments';
 import { netopiaCallback } from './netopia-callback.ts';
@@ -16,7 +16,7 @@ function reportSandboxFailure(error: unknown): never {
 }
 
 export function createAwsSandboxCheckout({
-  browserOrigin, callbackOrigin, secretArn, signingKeyParameter, commerceTableName, tenantId, retentionSeconds, notifyOnCapture, workIndex, allowCredit,
+  browserOrigin, callbackOrigin, secretArn, signingKeyParameter, commerceTableName, tenantId, retentionSeconds, notifyOnCapture, workIndex, allowCredit, wakeWork,
 }: {
   browserOrigin: string;
   callbackOrigin?: string;
@@ -28,6 +28,7 @@ export function createAwsSandboxCheckout({
   notifyOnCapture?: boolean;
   workIndex?: string;
   allowCredit?: boolean;
+  wakeWork?: WakeSandboxWork;
 }) {
   if (!secretArn || !signingKeyParameter || !callbackOrigin) throw new Error('The NETOPIA Sandbox references are required');
   const origin = new URL(callbackOrigin);
@@ -49,7 +50,7 @@ export function createAwsSandboxCheckout({
   const store = createDynamoSandboxPaymentStore({ ...storage, notifyOnCapture, indexBuyerOrders: Boolean(notifyOnCapture || tenantId), workIndex });
   const sandbox = createSandboxPayments({
     orders: createPersistentOrders(createDynamoOrderStore(storage), { clock, id, sandbox: true }),
-    store, clock, id, workers: Boolean(workIndex),
+    store, clock, id, workers: Boolean(workIndex), wakeWork,
     gateway: {
       start: input => gateway().then(netopia => netopia.start(input)).catch(reportSandboxFailure),
       status: input => gateway().then(netopia => netopia.status(input)).catch(reportSandboxFailure),

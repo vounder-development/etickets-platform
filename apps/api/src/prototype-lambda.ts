@@ -26,6 +26,7 @@ import { createDynamoTicketMutationStore } from '@eps/dynamo/tickets';
 import { createProductionCatalog } from '../../../packages/bootstrap/src/aws-catalog.ts';
 import { purchaseDemoTenantId } from '../../../packages/bootstrap/src/purchase-demo-catalog.ts';
 import { privateSquadEvents } from '../../../packages/bootstrap/src/squad-demo-event.ts';
+import { commerceWake } from './commerce-notifications.ts';
 import { ticketPDF, ticketQR } from './documents.ts';
 import { gateEvents } from './gate-events.ts';
 import type { netopiaCallback, SandboxCallbackEvent } from './netopia-callback.ts';
@@ -428,7 +429,8 @@ export function handler(event: Invocation) {
     const { EPS_PROFILE, PROTOTYPE_ORIGIN, CATALOG_TABLE, COMMERCE_TABLE, ACCOUNTS_TABLE, WAITING_INDEX, HOLD_DUE_INDEX,
       CUSTOMER_ACCOUNTS_TABLE, QUEUE_EVENT_IDS, PROTOTYPE_PAYMENT_MODE, PAYMENT_WORKERS_ENABLED, BATCH_ADMISSION_ENABLED,
       ADMISSION_OPERATOR_RATE, ADMISSION_MERCHANT_RATE, QUEUE_PROJECTION_ARN,
-      NETOPIA_SANDBOX_SECRET_ARN, NETOPIA_SANDBOX_IPN_KEY_PARAMETER, NETOPIA_SANDBOX_CALLBACK_ORIGIN } = process.env;
+      NETOPIA_SANDBOX_SECRET_ARN, NETOPIA_SANDBOX_IPN_KEY_PARAMETER, NETOPIA_SANDBOX_CALLBACK_ORIGIN,
+      PAYMENT_WORK_QUEUE, TICKET_WORK_QUEUE } = process.env;
     if (EPS_PROFILE !== 'aws-prototype' || !PROTOTYPE_ORIGIN || CATALOG_TABLE !== 'eps-prototype-catalog' ||
       COMMERCE_TABLE !== 'eps-prototype-commerce' || ACCOUNTS_TABLE !== 'eps-prototype-accounts' ||
       CUSTOMER_ACCOUNTS_TABLE !== 'eps-prod-accounts' || WAITING_INDEX !== 'waiting' || HOLD_DUE_INDEX !== 'hold-due') {
@@ -443,6 +445,7 @@ export function handler(event: Invocation) {
       secretArn: NETOPIA_SANDBOX_SECRET_ARN, signingKeyParameter: NETOPIA_SANDBOX_IPN_KEY_PARAMETER,
       commerceTableName: COMMERCE_TABLE, retentionSeconds: sessionSeconds, notifyOnCapture: true,
       workIndex: PAYMENT_WORKERS_ENABLED === 'true' ? HOLD_DUE_INDEX : undefined,
+      wakeWork: commerceWake(PAYMENT_WORK_QUEUE, TICKET_WORK_QUEUE),
     }) : undefined;
     const payments = checkout && { sandbox: checkout.sandbox, callback: checkout.callback };
     const accountStore = createDynamoAccountStore({ tableName: CUSTOMER_ACCOUNTS_TABLE });

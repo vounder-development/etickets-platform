@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { netopiaCallback, type SandboxCallbackEvent } from '../../apps/api/src/netopia-callback.ts';
+import { createPaymentWorker } from '../../apps/api/src/payment-worker.ts';
 import { prototypeHandler } from '../../apps/api/src/prototype-lambda.ts';
 import { hash, randomProof } from '../../apps/api/src/session-proof.ts';
 import type { GuestSession } from '../../packages/adapters/dynamo/src/guest-sessions.ts';
@@ -36,6 +37,25 @@ const ticket: Ticket = {
   holderVersion: 1, checkedInOnline: false, voided: false, credential: 'fixture-ticket-credential',
 };
 const legacyTicket = { ...ticket, id: 'legacy-ticket', orderId: legacy.orderId };
+
+test('queued commerce work handles only the supplied jobs and reports failures per message', async () => {
+  const processed: string[] = [];
+  const worker = createPaymentWorker({ mode: 'TICKETS', clock: () => now,
+    async find() { return ['scheduled-job']; },
+    async process(id) {
+      processed.push(id);
+      if (id === 'failing-job') throw new Error('Temporary storage failure');
+      return true;
+    },
+  });
+  assert.deepEqual(await worker({ Records: [
+    { messageId: 'first', body: '{"id":"ready-job"}' },
+    { messageId: 'second', body: '{"id":"failing-job"}' },
+  ] }), { batchItemFailures: [{ itemIdentifier: 'second' }] });
+  assert.deepEqual(processed, ['ready-job', 'failing-job']);
+  assert.deepEqual(await worker({ operation: 'commerce-work' }), { examined: 1, completed: 1 });
+  assert.equal(processed.at(-1), 'scheduled-job');
+});
 
 test('public checkout redirects its buyer to NETOPIA and shows verified progress and private tickets', async () => {
   const sessions = new Map<string, GuestSession>();

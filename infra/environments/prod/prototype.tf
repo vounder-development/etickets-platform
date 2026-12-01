@@ -156,7 +156,11 @@ resource "aws_iam_role_policy" "prototype" {
           Null                      = { "dynamodb:LeadingKeys" = "false" }
         }
       }
-    ])
+      ], var.checkout_prototype ? [{
+        Effect   = "Allow"
+        Action   = "sqs:SendMessage"
+        Resource = values(aws_sqs_queue.commerce_work)[*].arn
+    }] : [])
   })
 }
 
@@ -193,6 +197,8 @@ resource "aws_lambda_function" "prototype" {
       },
       var.checkout_prototype ? {
         PAYMENT_WORKERS_ENABLED           = "true"
+        PAYMENT_WORK_QUEUE                = aws_sqs_queue.commerce_work["reconcile"].id
+        TICKET_WORK_QUEUE                 = aws_sqs_queue.commerce_work["tickets"].id
         NETOPIA_SANDBOX_SECRET_ARN        = data.aws_secretsmanager_secret.prototype_netopia_sandbox[0].arn
         NETOPIA_SANDBOX_IPN_KEY_PARAMETER = local.prototype_netopia_ipn_key_parameter
         NETOPIA_SANDBOX_CALLBACK_ORIGIN   = local.prototype_netopia_callback_origin

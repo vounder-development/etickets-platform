@@ -17,6 +17,7 @@ const paymentKey = (id: string): Key => ({ pk: `NETOPIA#${id}`, sk: 'CURRENT' })
 const observationKey = (id: string, observation: string): Key => ({ ...paymentKey(id), sk: `OBS#${observation}` });
 const refundKey = (id: string): Key => ({ ...paymentKey(id), sk: 'REFUND' });
 const fulfillmentKey = (id: string): Key => ({ pk: `TICKET_WORK#${id}`, sk: 'CURRENT' });
+const confirmationMailId = (orderId: string) => `capture-${orderId}`;
 const retryKey = (orderId: string, requestId: string): Key => ({ ...orderKey(orderId), sk: `PAYMENT_RETRY#${requestId}` });
 type Fulfillment = Pick<NonNullable<ObserveSandboxPayment['settlement']>, 'order' | 'tickets'> & { capturedAt: number };
 type Work = 'PAYMENT' | 'TICKETS';
@@ -96,7 +97,7 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
       : policy.onlineCheckInRequired ? 'CHECK_IN' : 'VIEW_TICKETS';
     return [
       ...(notifyOnCapture ? [accessMailWrite(TableName, {
-        id: `capture-${order.id}`, purpose: 'ORDER_ACCESS', resourceId: order.id, recipient: order.buyer.email,
+        id: confirmationMailId(order.id), purpose: 'ORDER_ACCESS', resourceId: order.id, recipient: order.buyer.email,
         reference: order.reference, createdAt: now, expiresAt: now + 86_400_000, confirmation: true, confirmationAction,
       })] : []),
       ...tickets.flatMap(ticket => [{ Put: { TableName, Item: { ...ticketKey(ticket.id), kind: 'SANDBOX_TICKET', ticket, ...expires }, ...absent } },
@@ -202,12 +203,14 @@ export function createDynamoSandboxPaymentStore({ commerceTableName: TableName, 
         throw new Error('Ticket fulfillment correlation failed');
       }
       const { fulfillmentPending: _pending, ...completed } = payment;
-      return commit([
+      const issued = payment.state === 'CAPTURED';
+      const saved = await commit([
         paymentWrite(completed, payment),
         { Delete: { TableName, Key: key, ConditionExpression: '#kind = :job', ExpressionAttributeNames: { '#kind': 'kind' },
           ExpressionAttributeValues: { ':job': 'TICKET_FULFILLMENT' } } },
-        ...(payment.state === 'CAPTURED' ? ticketWrites(order, tickets, now, retention(payment)) : []),
+        ...(issued ? ticketWrites(order, tickets, now, retention(payment)) : []),
       ]);
+      return saved ? { mailId: issued && notifyOnCapture ? confirmationMailId(order.id) : undefined } : false;
     },
   };
 }

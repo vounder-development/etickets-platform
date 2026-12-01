@@ -35,7 +35,10 @@ export type SandboxPayment = Readonly<{
   ticketIds?: readonly string[];
   workerManaged?: true;
   fulfillmentPending?: true;
+  authorizationChecks?: number;
 }>;
+
+export type WakeSandboxWork = (work: 'PAYMENT' | 'TICKETS', attemptId: string, dueAt: number) => Promise<void>;
 
 export type ObserveSandboxPayment = {
   current: SandboxPayment;
@@ -74,6 +77,7 @@ export interface SandboxPaymentStore {
 const idPattern = /^[A-Za-z0-9_-]{1,128}$/u;
 const pollInterval = 15_000;
 const authorizedPollInterval = 3_000;
+const authorizationFollowUps = [5_000, 10_000];
 const maxWrites = 5;
 const observedTerminal = new Set(['DECLINED', 'CAPTURED', 'REFUNDED']);
 export const sandboxStatusDue = (payment: SandboxPayment) => payment.providerId && !observedTerminal.has(payment.state);
@@ -95,9 +99,10 @@ function checkoutUrl(value: string) {
   return url.href;
 }
 
-export function createSandboxPayments({ orders, store, gateway, clock, id, redirectUrl, workers = false }: {
+export function createSandboxPayments({ orders, store, gateway, clock, id, redirectUrl, workers = false, wakeWork }: {
   orders: ReturnType<typeof createPersistentOrders>; store: SandboxPaymentStore; gateway: SandboxGateway;
   clock: () => number; id: () => string; redirectUrl: (orderId: string) => string; workers?: boolean;
+  wakeWork?: WakeSandboxWork;
 }) {
   async function ownedOrder(actor: Actor, orderId: string) {
     if (!idPattern.test(orderId)) throw notFound();
@@ -197,7 +202,13 @@ export function createSandboxPayments({ orders, store, gateway, clock, id, redir
       const updated: SandboxPayment = { ...current, providerId, state, nextStatusAt,
         ...(workers ? { workerManaged: true } : {}),
         ...(settlement ? { ticketIds: settlement.tickets.map(ticket => ticket.id), ...(workers ? { fulfillmentPending: true } : {}) } : {}) };
-      if (await store.recordObservation({ current, updated, observation, now, captureOrder, settlement, refundReason })) return;
+      if (await store.recordObservation({ current, updated, observation, now, captureOrder, settlement, refundReason })) {
+        if (settlement && updated.fulfillmentPending) await wakeWork?.('TICKETS', externalOrderId, now);
+        if (updated.workerManaged && state === 'AUTHORIZED' && current.state !== 'AUTHORIZED') {
+          await wakeWork?.('PAYMENT', externalOrderId, nextStatusAt);
+        }
+        return;
+      }
     }
     throw conflict('PAYMENT_BUSY', 'Confirmarea plății nu a fost încă salvată.', true);
   }
@@ -206,11 +217,19 @@ export function createSandboxPayments({ orders, store, gateway, clock, id, redir
     const payment = await store.readPayment(attemptId);
     const now = clock();
     if (!gateway.status || !payment?.providerId || !sandboxStatusDue(payment) || payment.nextStatusAt > now) return false;
-    const interval = payment.workerManaged ? 55_000 : payment.state === 'AUTHORIZED' ? authorizedPollInterval : pollInterval;
-    if (!await store.updatePayment(payment, { ...payment, nextStatusAt: now + interval })) return false;
-    let observation: SandboxObservation;
-    try { observation = await gateway.status({ externalOrderId: attemptId, providerId: payment.providerId }); }
-    catch { return false; }
+    const checks = payment.authorizationChecks ?? 0;
+    const followUp = wakeWork && payment.workerManaged && payment.state === 'AUTHORIZED'
+      ? authorizationFollowUps[checks] : undefined;
+    const interval = followUp ?? (payment.workerManaged ? 55_000 : payment.state === 'AUTHORIZED' ? authorizedPollInterval : pollInterval);
+    const nextStatusAt = now + interval;
+    if (!await store.updatePayment(payment, { ...payment, nextStatusAt,
+      ...(followUp ? { authorizationChecks: checks + 1 } : {}),
+    })) return false;
+    const observation = await gateway.status({ externalOrderId: attemptId, providerId: payment.providerId }).catch(() => undefined);
+    if (followUp && observation?.status !== 'CAPTURED' && observation?.status !== 'REFUNDED') {
+      await wakeWork?.('PAYMENT', attemptId, nextStatusAt);
+    }
+    if (!observation) return false;
     if (observation.externalOrderId !== attemptId || observation.providerId !== payment.providerId) return false;
     await observe(observation);
     if (payment.workerManaged && payment.state === 'REFUND_PENDING' && observation.status === 'CAPTURED' && gateway.credit && store.claimRefund) {

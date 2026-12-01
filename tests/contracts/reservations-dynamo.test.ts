@@ -937,7 +937,7 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
   const fakeBuyer = { email: 'ana@example.test', firstName: 'Ana', lastName: 'Popescu', phone: '0700 000 000' };
   const fakePaymentUrl = 'https://secure-sandbox.netopia-payments.com/ui/card?fixture=abc';
 
-  await t.test('commerce workers reconcile and issue a captured order once without a buyer polling', async () => {
+  await t.test('authorization wakes reconciliation and capture wakes ticket issuance without a buyer polling', async () => {
     const event = { ...fixture('worker-capture', [3, 0]), saleState: 'OPEN' as const };
     await publish(event);
     now = startTime;
@@ -945,16 +945,20 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     await grant(event, actor.sessionId);
     const ledger = createPersistentReservations(makeStore(), { clock, id: randomUUID, holdMs: 180_000 });
     const hold = await ledger.reserve(actor.sessionId, { eventId: event.eventId, ...selection(event, 0, 2) }, 'worker-hold');
-    const workerStore = createDynamoSandboxPaymentStore({ commerceTableName, client, workIndex: indexName });
+    const workerStore = createDynamoSandboxPaymentStore({ commerceTableName, client, workIndex: indexName, notifyOnCapture: true });
     let attemptId = '';
     let checks = 0;
+    const wakes: [string, string, number][] = [];
     const service = createSandboxPayments({ orders: createPersistentOrders(createDynamoOrderStore({ commerceTableName, client }),
       { clock, id: randomUUID, sandbox: true }), store: workerStore, clock, id: randomUUID, workers: true,
+      async wakeWork(work, id, dueAt) { wakes.push([work, id, dueAt]); },
       redirectUrl: () => 'https://sandbox.example.test/return', gateway: {
         async start(input) { attemptId = input.externalOrderId; return { providerId: 'worker-provider', paymentUrl: fakePaymentUrl }; },
         async status(input) {
           checks++;
-          return { ...input, observationId: 'worker-confirmed', amountMinor: hold.totalMinor, currency: 'RON', status: 'CAPTURED' };
+          if (checks === 1) throw new Error('Temporary gateway failure');
+          const status = checks === 2 ? 'AUTHORIZED' : 'CAPTURED';
+          return { ...input, observationId: `worker-${status}`, amountMinor: hold.totalMinor, currency: 'RON', status };
         },
       } });
     const order = await service.startOrder(actor, { buyer: fakeBuyer, reservationId: hold.reservationId, reservationVersion: hold.version }, 'worker-order');
@@ -962,15 +966,30 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal((await service.getOrder(actor, order.orderId)).status, 'PAYMENT_READY');
     assert.equal(checks, 0);
     assert.ok((await workerStore.findDueWork('PAYMENT', now)).includes(attemptId));
+    const authorization = { externalOrderId: attemptId, providerId: 'worker-provider', observationId: 'worker-AUTHORIZED',
+      amountMinor: hold.totalMinor, currency: 'RON', status: 'AUTHORIZED' } as const;
+    await Promise.all([service.observe(authorization), service.observe(authorization)]);
+    assert.deepEqual(wakes.splice(0), [['PAYMENT', attemptId, now + 3000]]);
+    assert.equal(await service.reconcile(attemptId), false);
+    assert.equal(checks, 0);
+    now += 3000;
+    assert.equal(await service.reconcile(attemptId), false);
+    assert.deepEqual(wakes.splice(0), [['PAYMENT', attemptId, now + 5000]]);
+    now += 5000;
     const observed = await Promise.all([service.reconcile(attemptId), service.reconcile(attemptId)]);
     assert.deepEqual(observed.sort(), [false, true]);
-    assert.equal(checks, 1);
+    assert.deepEqual(wakes.splice(0), [['PAYMENT', attemptId, now + 10000]]);
+    now += 10000;
+    assert.equal(await service.reconcile(attemptId), true);
+    assert.equal(checks, 3);
+    assert.deepEqual(wakes.splice(0), [['TICKETS', attemptId, now]]);
     assert.equal((await service.getOrder(actor, order.orderId)).status, 'TICKETS_ISSUING');
     assert.deepEqual(await service.getOrderTickets(actor, order.orderId), []);
     assert.ok((await workerStore.findDueWork('TICKETS', now)).includes(attemptId));
     await assertStock(event, 0, 1, 0, 2);
     const issued = await Promise.all([workerStore.fulfill(attemptId, now), workerStore.fulfill(attemptId, now)]);
-    assert.deepEqual(issued.sort(), [false, true]);
+    assert.deepEqual(issued.filter(Boolean), [{ mailId: `capture-${order.orderId}` }]);
+    assert.ok(issued.includes(false));
     assert.equal((await service.getOrder(actor, order.orderId)).status, 'TICKETS_READY');
     assert.equal((await service.getOrderTickets(actor, order.orderId)).length, 2);
     assert.equal(await workerStore.fulfill(attemptId, now), false);
