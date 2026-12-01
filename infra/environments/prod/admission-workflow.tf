@@ -43,20 +43,20 @@ resource "aws_sfn_state_machine" "admission" {
       Minute = {
         Type = "Parallel"
         Branches = [for offset in range(0, 60, 5) : {
-          StartAt = "Wait"
+          StartAt = "Wait${offset}"
           States = {
-            Wait = { Type = "Wait", Seconds = offset, Next = "Admit" }
-            Admit = {
+            "Wait${offset}" = { Type = "Wait", Seconds = offset, Next = "Admit${offset}" }
+            "Admit${offset}" = {
               Type           = "Task"
               Resource       = "arn:aws:states:::lambda:invoke"
               TimeoutSeconds = 15
               Parameters = { FunctionName = aws_lambda_alias.prototype.arn, Payload = {
                 operation = "admission-window", "startedAt.$" = "$$.Execution.StartTime", offsetSeconds = offset
               } }
-              Catch = [{ ErrorEquals = ["States.ALL"], Next = "WindowFailed" }]
+              Catch = [{ ErrorEquals = ["States.ALL"], Next = "WindowFailed${offset}" }]
               End   = true
             }
-            WindowFailed = { Type = "Pass", End = true }
+            "WindowFailed${offset}" = { Type = "Pass", End = true }
           }
         }]
         End = true
