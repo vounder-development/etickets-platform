@@ -4154,6 +4154,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    squadId?: string;
                     /** @enum {string} */
                     action: "topUp" | "contribute";
                     amountMinor: number;

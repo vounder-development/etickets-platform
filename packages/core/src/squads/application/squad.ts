@@ -92,11 +92,19 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
     return squad.eventId ? getEvent(squad.eventId) : undefined;
   }
 
+  async function memberships(actor: SquadActor) {
+    const squads = await Promise.all((await store.listIds(actor.customerId)).map(id => store.read(id)));
+    return squads.flatMap(squad => squad && memberFor(squad, actor) ? [squad] : [])
+      .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
+  }
+
   return {
     owned,
     async demo(actor: SquadActor) {
-      const squad = await store.read(demoId(actor.customerId));
-      return squad?.demo && squad.ownerId === actor.customerId
+      const personal = await store.read(demoId(actor.customerId));
+      const squad = personal?.demo && personal.ownerId === actor.customerId && memberFor(personal, actor)
+        ? personal : (await memberships(actor)).find(group => group.demo);
+      return squad?.demo
         ? { demo: { squadId: squad.id, wristband: wristband(squad.demo), eventName: (await currentEvent(squad))?.name } } : {};
     },
     async activateDemo({ customerId }: Pick<SquadActor, 'customerId'>, person: Partial<Person> = {}) {
@@ -154,24 +162,28 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
       });
       return { id };
     },
-    async fundDemo(actor: SquadActor, input: { action: 'topUp' | 'contribute'; amountMinor: number }, key: string) {
-      const operation = { ...input, key: hash(key), at: clock() };
-      await change(actor, demoId(actor.customerId), squad => {
+    async fundDemo(actor: SquadActor, { squadId, action, amountMinor }: {
+      squadId?: string; action: 'topUp' | 'contribute'; amountMinor: number;
+    }, key: string) {
+      const at = clock();
+      await change(actor, squadId ?? demoId(actor.customerId), squad => {
         const demo = squad.demo;
         if (!demo) throw notFound();
+        const operation = { action, amountMinor, at, key: hash(squad.ownerId === actor.customerId
+          ? key : JSON.stringify([actor.customerId, key])) };
         const existing = demo.funding.find(item => item.key === operation.key);
         if (existing) {
-          if (existing.action !== input.action || existing.amountMinor !== input.amountMinor) {
+          if (existing.action !== action || existing.amountMinor !== amountMinor) {
             throw conflict('IDEMPOTENCY_CONFLICT', 'Cheia a fost folosită cu alte date.');
           }
           return squad;
         }
         if (demo.funding.length >= maxExpenses) throw conflict('EXPENSE_LIMIT', 'Limita de operațiuni demo a fost atinsă.');
-        const transfer = input.action === 'contribute';
-        if (transfer && demo.balanceMinor < input.amountMinor) throw conflict('INSUFFICIENT_FUNDS', 'Soldul brățării este insuficient.');
+        const transfer = action === 'contribute';
+        if (transfer && demo.balanceMinor < amountMinor) throw conflict('INSUFFICIENT_FUNDS', 'Soldul brățării este insuficient.');
         return { ...squad, demo: { ...demo, funding: [...demo.funding, operation],
-          balanceMinor: demo.balanceMinor + (transfer ? -input.amountMinor : input.amountMinor),
-          poolMinor: demo.poolMinor + (transfer ? input.amountMinor : 0),
+          balanceMinor: demo.balanceMinor + (transfer ? -amountMinor : amountMinor),
+          poolMinor: demo.poolMinor + (transfer ? amountMinor : 0),
         } };
       });
     },
@@ -189,9 +201,7 @@ export function createSquads(store: SquadStore, getEvent: (id: string) => Promis
       });
     },
     async list(actor: SquadActor) {
-      const squads = await Promise.all((await store.listIds(actor.customerId)).map(id => store.read(id)));
-      const visible = squads.flatMap(squad => squad && memberFor(squad, actor) ? [squad] : [])
-        .sort((a, b) => b.createdAt - a.createdAt);
+      const visible = await memberships(actor);
       const events = new Map<string, ReturnType<typeof currentEvent>>();
       return Promise.all(visible.map(async squad => {
         const key = `${Boolean(squad.demo)}:${squad.eventId ?? ''}`;

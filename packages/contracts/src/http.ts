@@ -257,7 +257,7 @@ export const routes = {
   squadDemo: { method: 'GET', path: '/squads/demo', session: true,
     response: z.object({ demo: z.object({ squadId: id, wristband: squadWristband, eventName: text.optional() }).optional() }) },
   fundSquadDemo: { method: 'PATCH', path: '/squads/demo', action: true,
-    body: z.strictObject({ action: z.enum(['topUp', 'contribute']), amountMinor: money.min(1).max(100_000) }), response: ok },
+    body: z.strictObject({ squadId: id.optional(), action: z.enum(['topUp', 'contribute']), amountMinor: money.min(1).max(100_000) }), response: ok },
   squad: { method: 'GET', path: '/squads/{squadId}', session: true, response: squadDetail },
   inviteSquad: { method: 'POST', path: '/squads/{squadId}/invitations', action: true, body: empty,
     response: z.object({ token: squadToken, expiresAt: instant }) },

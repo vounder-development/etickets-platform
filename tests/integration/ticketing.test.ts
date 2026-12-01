@@ -3,9 +3,45 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { createApi } from '../../apps/api/src/http.ts';
 import { createLocalTools } from '../../apps/api/src/local-tools.ts';
+import { createLocalSquadStore } from '../../packages/adapters/local/src/squads.ts';
 import { createLocalPlatform } from '../../packages/bootstrap/src/local.ts';
+import { privateSquadEvents } from '../../packages/bootstrap/src/squad-demo-event.ts';
+import { createSquads } from '../../packages/core/src/squads/application/squad.ts';
 
 const origin = 'http://localhost:3000';
+
+test('a demo squad member can see and fund the wristband for the selected group', async () => {
+  const store = createLocalSquadStore();
+  const now = Date.parse('2027-01-01T09:00:00Z');
+  const squads = createSquads(store, async () => undefined, () => now, privateSquadEvents(now));
+  const owner = { customerId: 'owner', verifiedEmail: 'owner@example.test' };
+  const member = { customerId: 'member', verifiedEmail: 'member@example.test' };
+  const outsider = { customerId: 'outsider', verifiedEmail: 'outsider@example.test' };
+  const { id } = await squads.activateDemo(owner);
+  const squad = await squads.owned(owner, id);
+  assert.ok(await store.save({ ...squad, revision: squad.revision + 1,
+    members: [...squad.members, { id: member.customerId, firstName: 'Ana', lastName: 'Fan' }],
+  }, squad.revision, member.customerId));
+
+  const { demo } = await squads.demo(member);
+  assert.equal(demo?.squadId, id);
+  assert.deepEqual({ demo }, await squads.demo(owner));
+  assert.deepEqual(await squads.demo(outsider), {});
+
+  const operation = { action: 'topUp', amountMinor: 500 } as const;
+  await squads.fundDemo(owner, operation, 'retry');
+  await squads.fundDemo(owner, { ...operation, squadId: id }, 'retry');
+  await squads.fundDemo(member, { ...operation, squadId: id }, 'retry');
+  await squads.fundDemo(member, { ...operation, squadId: id }, 'retry');
+  await assert.rejects(squads.fundDemo(outsider, { ...operation, squadId: id }, 'retry'), { code: 'NOT_FOUND' });
+  assert.equal((await squads.demo(member)).demo?.wristband.balanceMinor, 13000);
+
+  const personal = await squads.activateDemo(member);
+  assert.equal((await squads.demo(member)).demo?.squadId, personal.id);
+  await squads.fundDemo(member, { ...operation, squadId: id }, 'selected-group');
+  assert.equal((await squads.demo(owner)).demo?.wristband.balanceMinor, 13500);
+  assert.equal((await squads.demo(member)).demo?.wristband.balanceMinor, 12000);
+});
 
 test('guest payment, order recovery, invited participant and unique gate scan', async () => {
   const platform = createLocalPlatform({ operatorEmail: 'gate@example.test' });
