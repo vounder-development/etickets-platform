@@ -5,7 +5,7 @@ import type { StaffMembership } from '../../core/src/organizers/domain/staff.ts'
 
 const sessionLifetime = 8 * 60 * 60 * 1000;
 const signInLifetime = 10 * 60 * 1000;
-const continuationPaths = new Set(['/', '/cont/', '/checkout/', '/order/', '/ticket/', '/order-access/', '/ticket-invitation/', '/ticket-access/', '/operator/', '/squad/']);
+const continuationPaths = new Set(['/', '/cont/', '/checkout/', '/order/', '/ticket/', '/order-access/', '/ticket-invitation/', '/ticket-access/', '/operator/', '/operator/admission/', '/squad/']);
 export const secret = () => randomBytes(32).toString('base64url');
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -117,6 +117,6 @@ export function createLocalSessions(clock: () => number, { operatorEmail, purcha
       }
       return { returnTo: challenge.returnTo, cookie: rotate(session) };
     },
-    membership: (session: LocalSession) => session.customerId ? memberships.get(session.customerId) : undefined
+    membership: (customerId?: string) => customerId ? memberships.get(customerId) : undefined,
   };
 }

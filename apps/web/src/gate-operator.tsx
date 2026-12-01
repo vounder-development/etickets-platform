@@ -217,6 +217,7 @@ export function GateOperator() {
   return (
     <main className="eps-gate">
       <h1>Scanează bilete</h1>
+      <div><a className="eps-gate-link" href="/operator/admission/">Admitere la vânzare</a></div>
       {access.state === "loading" && <p role="status">Încărcăm accesul la evenimente…</p>}
       {access.state === "guest" && <div className="eps-gate-panel"><p>Intră în contul de operator pentru a scana biletele.</p>
         <a className="eps-gate-button" href={login}>Conectează-te</a></div>}

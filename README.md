@@ -40,6 +40,8 @@ Demo-ul intern rulează pe loopback și folosește interfața obișnuită EPS. L
 
 Rulează `make queue-demo` și deschide [simularea](http://localhost:3003/__local/queue/). Alege între 1 și 100 de vizitatori sintetici și câți primesc acces la fiecare cinci secunde. Simularea deschide coada EPS, actualizează poziția și continuă automat spre checkoutul local. O rundă nouă resetează simulatorul de pe portul 3003.
 
+Pentru a testa pauza și reluarea, pornește `EPS_LOCAL_OPERATOR_EMAIL=sales@example.test make queue-demo`. După pornirea rundei, deschide [panoul de admitere](http://localhost:3003/operator/admission/) într-un tab separat și autentifică adresa prin inboxul local. Pauza păstrează locul vizitatorilor. Cei deja admiși își pot folosi permisul și rezervarea.
+
 ## Deploy
 
 Deploy-ul are loc local, dintr-un checkout curat al commitului publicat pe `main`. Verificările de mai sus se rulează local.
@@ -168,6 +170,7 @@ Un refuz confirmat afișează „Încearcă din nou” cât timp rezervarea este
 | Catalog AWS | Publicare cu SSO, stoc persistent pe versiune de ofertă și citire publică prin CloudFront |
 | API Gateway regional | Așteaptă un domeniu pentru origine și certificat ACM regional |
 | Rezervări pe stoc | Admitere și checkout de vizitator în staging AWS. Worker de expirare în producție |
+| Operarea cozii | Panou de pauză și reluare, audit și admitere programată pentru evenimentele configurate. Procedura este în [runbook](infra/RUNBOOK.md#operarea-cozii-de-vânzare) |
 | Plăți de test | NETOPIA Sandbox cu revenire, notificări semnate și emitere în catalogul public și în staging |
 | Cont cumpărător | Autentificare cu Cognito, sesiune durabilă și pagină de cont |
 | Recuperare și invitații | Outbox DynamoDB, SQS și SES în catalogul public |

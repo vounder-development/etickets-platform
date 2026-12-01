@@ -100,6 +100,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/admission/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["queueControlEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/events/{eventId}/admission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateQueueControl"];
+        trace?: never;
+    };
     "/v1/reservations": {
         parameters: {
             query?: never;
@@ -1286,6 +1318,106 @@ export interface operations {
                         /** Format: date-time */
                         permitExpiresAt?: string;
                         reservationId?: string;
+                    };
+                };
+            };
+            /** @description EPS error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        retryable: boolean;
+                        correlationId: string;
+                    };
+                };
+            };
+        };
+    };
+    queueControlEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        eventId: string;
+                        saleId: string;
+                        name: string;
+                        paused: boolean;
+                        version: number;
+                        /** Format: date-time */
+                        updatedAt?: string;
+                        reason?: string;
+                    }[];
+                };
+            };
+            /** @description EPS error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        retryable: boolean;
+                        correlationId: string;
+                    };
+                };
+            };
+        };
+    };
+    updateQueueControl: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    saleId: string;
+                    paused: boolean;
+                    version: number;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        eventId: string;
+                        saleId: string;
+                        name: string;
+                        paused: boolean;
+                        version: number;
+                        /** Format: date-time */
+                        updatedAt?: string;
+                        reason?: string;
                     };
                 };
             };

@@ -16,8 +16,8 @@ locals {
   prototype_name       = "eps-prod-prototype"
   prototype_order_keys = concat(["ORDER#*", "ORDER_RECEIPT#*", "TICKET#*"], var.checkout_prototype ? ["NETOPIA#*"] : [])
   prototype_writes = {
-    ConditionCheckItem = concat(["HOLD#*", "TICKET#*", "GATE_OPERATOR#*"], var.checkout_prototype ? ["ORDER#*", "NETOPIA#*"] : [])
-    PutItem            = concat(["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*", "BUYER#*", "MAIL#OUTBOX", "ACCESS_THROTTLE#*", "ACCESS_GRANT#*", "TICKET_CREDENTIAL#*", "GATE_SCAN#*", "SQUAD#*", "SQUAD_MEMBER#*", "GATE_WAIT#*"], local.prototype_order_keys)
+    ConditionCheckItem = concat(["HOLD#*", "TICKET#*", "GATE_OPERATOR#*", "SALES_OPERATOR#*", "ADMISSION#*"], var.checkout_prototype ? ["ORDER#*", "NETOPIA#*"] : [])
+    PutItem            = concat(["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*", "BUYER#*", "MAIL#OUTBOX", "ACCESS_THROTTLE#*", "ACCESS_GRANT#*", "TICKET_CREDENTIAL#*", "GATE_SCAN#*", "SQUAD#*", "SQUAD_MEMBER#*", "GATE_WAIT#*", "ADMISSION#*"], local.prototype_order_keys)
     UpdateItem         = ["PERMIT#*", "HOLD#*", "INVENTORY#*", "TICKET#*", "ORDER#*", "ACCESS_PROOF#*"]
   }
   prototype_indexes = {
@@ -79,7 +79,7 @@ resource "aws_iam_role_policy" "prototype" {
       Action   = "dynamodb:GetItem"
       Resource = module.prototype_persistence.commerce_table_arn
       Condition = {
-        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = concat(["INVENTORY#*", "HOLD#*", "HOLD_RECEIPT#*", "PERMIT#*", "ACCESS_PROOF#*", "ACCESS_INTENT#*", "ACCESS_GRANT#*", "ACCESS_THROTTLE#*", "TICKET_CREDENTIAL#*", "GATE_SCAN#*", "GATE_OPERATOR#*", "SQUAD#*"], local.prototype_order_keys) }
+        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = concat(["INVENTORY#*", "HOLD#*", "HOLD_RECEIPT#*", "PERMIT#*", "ACCESS_PROOF#*", "ACCESS_INTENT#*", "ACCESS_GRANT#*", "ACCESS_THROTTLE#*", "TICKET_CREDENTIAL#*", "GATE_SCAN#*", "GATE_OPERATOR#*", "SQUAD#*", "ADMISSION#*"], local.prototype_order_keys) }
         Null                      = { "dynamodb:LeadingKeys" = "false" }
       }
       }, {
@@ -87,7 +87,7 @@ resource "aws_iam_role_policy" "prototype" {
       Action   = "dynamodb:Query"
       Resource = module.prototype_persistence.commerce_table_arn
       Condition = {
-        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["BUYER#*", "ACCESS_GRANT#ACCOUNT#*", "GATE_OPERATOR#*", "SQUAD_MEMBER#*", "GATE_WAIT#*"] }
+        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["BUYER#*", "ACCESS_GRANT#ACCOUNT#*", "GATE_OPERATOR#*", "SALES_OPERATOR#*", "SQUAD_MEMBER#*", "GATE_WAIT#*"] }
         Null                      = { "dynamodb:LeadingKeys" = "false" }
       }
       }, {
@@ -185,6 +185,7 @@ resource "aws_lambda_function" "prototype" {
         CUSTOMER_ACCOUNTS_TABLE = module.persistence.accounts_table_name
         WAITING_INDEX           = module.prototype_persistence.waiting_index_name
         HOLD_DUE_INDEX          = module.prototype_persistence.hold_due_index_name
+        QUEUE_EVENT_IDS         = var.checkout_prototype ? join(",", sort(tolist(var.prototype_queue_event_ids))) : ""
       },
       var.checkout_prototype ? {
         NETOPIA_SANDBOX_SECRET_ARN        = data.aws_secretsmanager_secret.prototype_netopia_sandbox[0].arn

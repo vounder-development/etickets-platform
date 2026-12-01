@@ -83,6 +83,23 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   });
   const handler = prototypeHandler({
     origin, clock: () => now, callback, ticketActions,
+    admissionTick: { eventIds: [demoEvents[0].eventId], async run(eventId, scheduledAt) {
+      assert.equal(eventId, demoEvents[0].eventId);
+      assert.equal(scheduledAt, now - 1000);
+      return 1;
+    } },
+    queueControl: {
+      async list(operator) {
+        return operator === 'other-account' ? [{ eventId: demoEvents[0].eventId, saleId: demoEvents[0].saleId,
+          name: demoEvents[0].name, paused: false, version: 0 }] : [];
+      },
+      async update(operator, eventId, input, key) {
+        if (operator !== 'other-account') throw new TicketingError(403, 'FORBIDDEN', 'Contul nu poate opera coada.');
+        assert.equal(eventId, demoEvents[0].eventId);
+        assert.equal(key, 'fixture-pause');
+        return { ...input, eventId, name: demoEvents[0].name, version: input.version + 1 };
+      },
+    },
     async listGateEventIds(operator) { return operator === 'other-account' ? [demoEvents[0].eventId] : []; },
     async gateScan(operator, eventId, received, key) {
       if (operator !== 'other-account') throw new TicketingError(403, 'FORBIDDEN', 'Contul nu este operator.');
@@ -274,6 +291,20 @@ test('public checkout redirects its buyer to NETOPIA and shows verified progress
   assert.notEqual(JSON.parse((await call('GET', ticketPath, browser)).body).qrImage, details.qrImage);
   const scanPath = '/v1/admin/events/' + ticket.eventId + '/scans';
   const gateEvents = '/v1/admin/gate/events';
+  const queueControlList = '/v1/admin/admission/events';
+  const queueControlPath = `/v1/admin/events/${demoEvents[0].eventId}/admission`;
+  const pause = { saleId: demoEvents[0].saleId, paused: true, reason: 'Procesator degradat', version: 0 };
+  const salesOperator = { ...accountMutation, cookie: `${stranger.cookie}; ${otherAccount.cookie}`, 'idempotency-key': 'fixture-pause' };
+  assert.equal((await call('GET', queueControlList, browser)).statusCode, 401);
+  assert.deepEqual(JSON.parse((await call('GET', queueControlList, accountBrowser)).body), []);
+  assert.equal(JSON.parse((await call('GET', queueControlList, otherAccount)).body)[0].eventId, demoEvents[0].eventId);
+  assert.equal((await call('PATCH', queueControlPath, accountMutation, pause)).statusCode, 403);
+  assert.equal((await call('PATCH', queueControlPath, { ...salesOperator, 'x-csrf-token': 'wrong' }, pause)).statusCode, 403);
+  assert.equal((await call('PATCH', queueControlPath, salesOperator, { ...pause, reason: ' ' })).statusCode, 400);
+  const paused = await call('PATCH', queueControlPath, salesOperator, pause);
+  assert.equal(paused.statusCode, 200);
+  assert.equal(JSON.parse(paused.body).version, 1);
+  assert.deepEqual(await handler({ operation: 'tick', scheduledAt: new Date(now - 1000).toISOString() }), { examined: 0, released: 0, admitted: 1 });
   assert.equal((await call('GET', gateEvents, browser)).statusCode, 401);
   assert.deepEqual(JSON.parse((await call('GET', gateEvents, accountBrowser)).body), []);
   const allowedEvents = await call('GET', gateEvents, otherAccount);

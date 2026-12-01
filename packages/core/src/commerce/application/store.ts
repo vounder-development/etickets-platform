@@ -68,6 +68,7 @@ export type TicketingRuntime = Readonly<{
   token: () => string;
   hash: (value: string) => string;
   getSale: (eventId: string) => Sale | undefined;
+  admissionPaused?: (eventId: string, saleId: string) => boolean;
   paymentUrl: (token: string) => string;
   holdMs: number;
   permitMs: number;

@@ -22,6 +22,7 @@ import { createPersistentOrders } from '../../packages/core/src/commerce/applica
 import { accessHash, createPurchaseAccess } from '../../packages/core/src/commerce/application/persistent-access.ts';
 import { createSandboxPayments, type SandboxGateway } from '../../packages/core/src/commerce/application/sandbox-payments.ts';
 import { createPersistentAdmission } from '../../packages/core/src/admission/application/persistent-admission.ts';
+import { createQueueControl, queueConfiguredSale } from '../../packages/core/src/admission/application/queue-control.ts';
 import { createPersistentTicketActions } from '../../packages/core/src/fulfillment/application/persistent-tickets.ts';
 import { createGateScanner } from '../../packages/core/src/fulfillment/application/gate.ts';
 import { createSquads } from '../../packages/core/src/squads/application/squad.ts';
@@ -386,6 +387,62 @@ test('DynamoDB Local enforces atomic reservation, replay, replacement and expiry
     assert.equal((await admission().joinQueue(other, event.eventId)).state, 'WAITING');
     assert.equal(await admission().tick(event.eventId), 0);
     assert.equal((await admission().getQueue(other, event.eventId)).state, 'WAITING');
+  });
+
+  await t.test('an audited operator pause fences a concurrent tick and preserves holds and FIFO', async () => {
+    const event = { ...fixture('operator-admission', [3, 0]), saleState: 'OPEN' as const };
+    await publish(event);
+    const operator = 'sales-operator';
+    const scope = { eventId: event.eventId, saleId: event.saleId };
+    await client.send(new PutCommand({ TableName: commerceTableName,
+      Item: { pk: `SALES_OPERATOR#${operator}`, sk: `EVENT#${event.eventId}`, kind: 'SALES_OPERATOR' } }));
+    now = startTime;
+    const configuredEvents = new Set([event.eventId]);
+    const dynamo = makeAdmissionStore();
+    const store = { ...dynamo, async readSale(eventId: string) {
+      const current = await dynamo.readSale(eventId);
+      return current && { ...current, event: queueConfiguredSale(current.event, configuredEvents) };
+    } };
+    const queued = admission(store);
+    const controls = createQueueControl(store, clock);
+    const initial = { ...scope, paused: false, version: 0, name: event.name };
+    const pause = { saleId: event.saleId, paused: true, reason: 'Procesator degradat', version: 0 };
+    assert.deepEqual(await controls.list(operator), [initial]);
+    assert.deepEqual(await controls.list('other-operator'), []);
+    await assert.rejects(controls.update('other-operator', event.eventId, pause, 'pause-key'), { code: 'FORBIDDEN' });
+    await grant(event, 'admitted-buyer');
+    assert.equal((await queued.joinQueue('first-waiter', event.eventId)).state, 'WAITING');
+    now++;
+    let attemptedGrant = false;
+    const racing = admission({ ...store, async writeEntry(input) {
+      attemptedGrant = true;
+      await controls.update(operator, event.eventId, pause, 'pause-key');
+      return store.writeEntry(input);
+    } });
+    assert.equal(await racing.tick(event.eventId), 0);
+    assert.equal(attemptedGrant, true);
+    const paused = { ...initial, paused: true, version: 1, reason: pause.reason, updatedAt: new Date(now).toISOString() };
+    assert.deepEqual(await controls.update(operator, event.eventId, pause, 'pause-key'), paused);
+    await assert.rejects(controls.update(operator, event.eventId, { ...pause, reason: 'Alt motiv' }, 'pause-key'), { code: 'IDEMPOTENCY_CONFLICT' });
+    assert.equal((await queued.getQueue('first-waiter', event.eventId)).state, 'PAUSED');
+    now++;
+    assert.equal((await queued.joinQueue('second-waiter', event.eventId)).state, 'PAUSED');
+    assert.equal(await queued.tick(event.eventId), 0);
+    assert.equal((await queued.getQueue('admitted-buyer', event.eventId)).state, 'ADMITTED');
+    const hold = await ledger().reserve('admitted-buyer', { eventId: event.eventId, ...selection(event, 0, 1) }, 'hold-during-pause');
+    assert.equal((await queued.getQueue('admitted-buyer', event.eventId)).reservationId, hold.reservationId);
+    const audit = await read({ pk: `ADMISSION#${event.eventId}#${event.saleId}`, sk: `CHANGE#${operator}#pause-key` });
+    assert.equal(audit.operatorId, operator);
+    assert.deepEqual(audit.change.input, pause);
+    const resume = { saleId: event.saleId, paused: false, reason: 'Procesator disponibil', version: 1 };
+    await assert.rejects(controls.update(operator, event.eventId, { ...resume, version: 0 }, 'stale-key'), { code: 'QUEUE_CONTROL_CHANGED' });
+    await controls.update(operator, event.eventId, resume, 'resume-key');
+    assert.equal(await queued.tick(event.eventId), 1);
+    assert.equal((await queued.getQueue('first-waiter', event.eventId)).state, 'ADMITTED');
+    assert.equal((await queued.getQueue('second-waiter', event.eventId)).state, 'WAITING');
+    configuredEvents.clear();
+    await assert.rejects(queued.getQueue('second-waiter', event.eventId), { code: 'WAITING_ROOM_REQUIRED' });
+    assert.equal((await queued.joinQueue('second-waiter', event.eventId)).state, 'ADMITTED');
   });
 
   await t.test('once the hold is released, a queued buyer rejoins behind waiting sessions', async () => {

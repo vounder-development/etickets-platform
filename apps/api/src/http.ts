@@ -108,7 +108,7 @@ export function createApi(platform: LocalPlatform, origin: string, demo?: {
       if (body && !body.success) throw invalid(body.error.issues[0]?.message ?? 'Datele cererii sunt invalide.');
       const input = <K extends RouteId>() => body?.data as Input<K>;
       const actor = () => session();
-      const staff = () => sessions.membership(actor());
+      const staff = () => sessions.membership(actor().customerId);
       const requireRole = (role: 'SALES' | 'GATE', tenantId?: string) => {
         const membership = staff();
         if (!membership || !mayOperate(membership, role, tenantId)) throw forbidden();
@@ -155,6 +155,18 @@ export function createApi(platform: LocalPlatform, origin: string, demo?: {
           break;
         }
         case 'queue': result = ticketing.getQueue(session().sessionId, eventById().eventId); break;
+        case 'queueControlEvents': {
+          const { customerId } = actor();
+          if (!customerId) throw unauthorized();
+          result = await platform.queueControl.list(customerId);
+          break;
+        }
+        case 'updateQueueControl': {
+          const { customerId } = actor();
+          if (!customerId) throw unauthorized();
+          result = await platform.queueControl.update(customerId, params.eventId, input<'updateQueueControl'>(), idempotency);
+          break;
+        }
         case 'reserve': result = ticketing.reserve(session().sessionId, input<'reserve'>(), idempotency); break;
         case 'reservation': result = ticketing.getReservation(session().sessionId, params.reservationId); break;
         case 'replace': result = ticketing.replaceReservation(session().sessionId, params.reservationId, input<'replace'>(), idempotency); break;

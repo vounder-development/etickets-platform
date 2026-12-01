@@ -4,6 +4,7 @@ import type { EventFacets, EventQuery } from '../../core/src/catalog/application
 import type { EventDetails, PublicEventDetail } from '../../core/src/catalog/domain/event.ts';
 import { programmeGenres, recommend, recommendProgramme } from '../../core/src/discovery/application/recommend.ts';
 import type { Preferences } from '../../core/src/discovery/application/recommend.ts';
+import { queueConfiguredSale } from '../../core/src/admission/application/queue-control.ts';
 
 interface PublishedCatalog {
   listPublished(query?: EventQuery): Promise<{ items: EventDetails[]; nextCursor?: string }>;
@@ -24,7 +25,8 @@ const ticketOptions = new Map(announcedTicketOptions.flatMap(({ eventIds, option
 export function createProductionCatalog(repository: PublishedCatalog, clock = Date.now, inventory?: InventoryReader, {
   checkoutMode,
   salesEnabled = false,
-}: { checkoutMode?: 'HOLD_ONLY' | 'ORDER_PREVIEW'; salesEnabled?: boolean } = {}) {
+  queuedEventIds,
+}: { checkoutMode?: 'HOLD_ONLY' | 'ORDER_PREVIEW'; salesEnabled?: boolean; queuedEventIds?: ReadonlySet<string> } = {}) {
   async function project(events: readonly EventDetails[], now = clock()) {
     const eventsWithOffers = events.filter(event => event.offers.length);
     let availability: Availability | undefined;
@@ -36,7 +38,7 @@ export function createProductionCatalog(repository: PublishedCatalog, clock = Da
       }
     }
     return events.map(event => {
-      const view = publicEvent(event, () => 0, now);
+      const view = publicEvent(queuedEventIds ? queueConfiguredSale(event, queuedEventIds) : event, () => 0, now);
       for (const offer of view.offers) {
         const stock = availability?.(event.eventId, offer.offerId, offer.version);
         if (typeof stock === 'number' && Number.isSafeInteger(stock) && stock >= 0) offer.availability = stock;

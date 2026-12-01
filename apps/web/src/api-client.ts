@@ -33,6 +33,15 @@ export const gateApi = {
   },
 };
 
+export const queueControlApi = {
+  events(signal: AbortSignal) {
+    return request<ApiResult<"queueControlEvents">>("/admin/admission/events", signal);
+  },
+  update(eventId: string, payload: ApiBody<"updateQueueControl">, key: string) {
+    return mutate<ApiResult<"updateQueueControl">>(`/admin/events/${encodeURIComponent(eventId)}/admission`, payload, { method: "PATCH", key });
+  },
+};
+
 export const commerceApi = {
   reserve(payload: ApiBody<"reserve">, options: MutationOptions) {
     return mutate<ApiResult<"reserve">>("/reservations", payload, options);

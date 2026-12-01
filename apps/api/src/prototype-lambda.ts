@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { routes } from '@eps/contracts/http';
 import { createPersistentAdmission } from '@eps/core/admission/application/persistent-admission';
+import { createQueueControl, queueConfiguredSale } from '@eps/core/admission/application/queue-control';
 import { createPersistentOrders } from '@eps/core/commerce/application/persistent-orders';
 import { createPurchaseAccess } from '@eps/core/commerce/application/persistent-access';
 import type { createSandboxPayments } from '@eps/core/commerce/application/sandbox-payments';
@@ -53,6 +54,7 @@ const ticketPath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})(\/document)?$/u;
 const ticketActionPath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})\/(attendee|check-in)$/u;
 const gateScanPath = /^\/v1\/admin\/events\/([A-Za-z0-9_-]{1,128})\/scans$/u;
 const gateWaitPath = /^\/v1\/admin\/events\/([A-Za-z0-9_-]{1,128})\/gate-wait$/u;
+const queueControlPath = /^\/v1\/admin\/events\/([A-Za-z0-9_-]{1,128})\/admission$/u;
 const invitePath = /^\/v1\/tickets\/([A-Za-z0-9_-]{1,128})\/invitations(?:\/([A-Za-z0-9_-]{1,128}))?$/u;
 const resendPath = /^\/v1\/orders\/([A-Za-z0-9_-]{1,128})\/notifications\/resend$/u;
 type AccessRoute = 'requestOrderLink' | 'claimOrder' | 'requestTicketLink' | 'claimTicket' | 'claimInvite' | 'prepareAccess';
@@ -89,7 +91,7 @@ async function parseBody(request: Request) {
   catch { throw invalid('Cererea trebuie să conțină JSON valid.'); }
 }
 
-export function prototypeHandler({ origin, guestSessions, catalog, admission, reservations, orders, sandbox, callback, account, ticketActions, gateScan, listGateEventIds, squadHandler, reportGateWait, access, expiry, clock = Date.now }: {
+export function prototypeHandler({ origin, guestSessions, catalog, admission, reservations, orders, sandbox, callback, account, ticketActions, gateScan, listGateEventIds, squadHandler, reportGateWait, queueControl, admissionTick, access, expiry, clock = Date.now }: {
   origin: string;
   guestSessions: GuestSessions;
   catalog: PublicCatalog;
@@ -101,6 +103,8 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
   listGateEventIds?: (operatorId: string) => Promise<string[]>;
   squadHandler?: ReturnType<typeof createSquadHandler>;
   reportGateWait?: (operatorId: string, eventId: string, input: { gate: string; minutes: number }) => Promise<unknown>;
+  queueControl?: ReturnType<typeof createQueueControl>;
+  admissionTick?: { run: ReturnType<typeof createPersistentAdmission>['tick']; eventIds: readonly string[] };
   access?: ReturnType<typeof createPurchaseAccess>;
   sandbox?: Pick<ReturnType<typeof createSandboxPayments>, 'startOrder' | 'retryPayment' | 'getOrder' | 'getOrderTickets' | 'getTicket'>;
   callback?: ReturnType<typeof netopiaCallback>;
@@ -151,6 +155,8 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       const gateWait = reportGateWait && method === 'PATCH' ? gateWaitPath.exec(path)?.[1] : undefined;
       const squadRoute = squadHandler && matchSquad(method, path);
       const gateList = listGateEventIds && get && path === '/v1/admin/gate/events';
+      const queueControlList = queueControl && get && path === '/v1/admin/admission/events';
+      const queueControlEvent = queueControl && method === 'PATCH' ? queueControlPath.exec(path)?.[1] : undefined;
       const invitation = access && (post || method === 'DELETE') ? invitePath.exec(path) : null;
       const resend = access && post ? resendPath.exec(path) : null;
       const accessRoute = access && post ? accessRoutes.get(path) : undefined;
@@ -158,7 +164,7 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
       const reserve = post && path === '/v1/reservations';
       const startOrder = post && path === '/v1/orders';
       if (!sessionPath && !eventId && !reservationId && !order && !ticket && !action && !invitation && !resend && !accessRoute &&
-        !reserve && !startOrder && !retryOrder && !accountList && !gateEvent && !gateList && !squadRoute && !gateWait) {
+        !reserve && !startOrder && !retryOrder && !accountList && !gateEvent && !gateList && !squadRoute && !gateWait && !queueControlList && !queueControlEvent) {
         return missingResource(correlationId);
       }
       if (requestHeaders.get('Sec-Fetch-Site') === 'cross-site') throw new TicketingError(403, 'FORBIDDEN', 'Acțiunea nu este permisă.');
@@ -174,16 +180,18 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
         }
         return json({ csrfToken: csrf(credential) });
       }
-      const accountProof = account && (accountList || order || retryOrder || ticket || action || invitation || resend || accessRoute || gateEvent || gateList || squadRoute || gateWait)
+      const operatorRoute = gateList || gateEvent || gateWait || queueControlList || queueControlEvent;
+      const accountProof = account && (accountList || order || retryOrder || ticket || action || invitation || resend || accessRoute || operatorRoute || squadRoute)
         ? cookieProof(suppliedCookies, accountCookie) : undefined;
       const accountSession = accountProof ? await account?.readSession(hash(accountProof), clock()) : undefined;
       const accountActor = accountSession && {
         sessionId: accountSession.sessionId, customerId: accountSession.customerId, verifiedEmail: accountSession.email,
       };
-      if ((gateList || gateEvent || gateWait) && !accountActor) {
+      if (operatorRoute && !accountActor) {
         throw new TicketingError(401, 'SESSION_REQUIRED', 'Conectează-te cu un cont de operator.');
       }
       if (gateList && listGateEventIds) return json(await gateEvents(catalog, await listGateEventIds(accountActor!.customerId)));
+      if (queueControlList && accountActor) return json(await queueControl.list(accountActor.customerId));
       if (squadRoute && !accountActor) throw new TicketingError(401, 'SESSION_REQUIRED', 'Conectează-te pentru a folosi Squad.');
       if (squadRoute && get && accountActor && squadHandler) return json(await squadHandler(squadRoute, accountActor));
       if (account && accountList) {
@@ -253,6 +261,10 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
         return missingResource(correlationId);
       }
       const payload = await parseBody(request);
+      if (queueControlEvent && queueControl && accountActor) {
+        const input = accessInput(routes.updateQueueControl.body, payload);
+        return json(await queueControl.update(accountActor.customerId, queueControlEvent, input, key));
+      }
       if (squadRoute && accountActor && squadHandler) {
         const status = squadRoute.operation === 'createSquad' || squadRoute.operation === 'squadTicket' ? 201 : 200;
         return json(await squadHandler(squadRoute, { ...accountActor, sessionId: actor.sessionId }, payload, key), status);
@@ -337,7 +349,22 @@ export function prototypeHandler({ origin, guestSessions, catalog, admission, re
   return async (event: Invocation) => {
     if ('operation' in event) {
       if (event.operation !== 'tick') throw new Error('Unknown prototype operation');
-      return expiry.expireDue();
+      const scheduledAt = event.scheduledAt === undefined ? clock() : Date.parse(event.scheduledAt);
+      const [expired, ...queues] = await Promise.allSettled([
+        expiry.expireDue(),
+        ...(admissionTick?.eventIds ?? []).map(async eventId => {
+          try { return await admissionTick!.run(eventId, scheduledAt); }
+          catch (error) {
+            if (error instanceof TicketingError && error.code === 'NOT_FOUND') return 0;
+            throw error;
+          }
+        }),
+      ] as const);
+      const admitted = queues.reduce((total, result) => total + (result.status === 'fulfilled' ? result.value : 0), 0);
+      console.info('commerce.prototype_tick', { admitted, ...(expired.status === 'fulfilled' ? expired.value : {}) });
+      const failures = [expired, ...queues].flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+      if (failures.length) throw new AggregateError(failures, 'One or more prototype scheduled operations failed');
+      return { ...(expired.status === 'fulfilled' ? expired.value : {}), admitted };
     }
     if ('routeKey' in event && (event.routeKey === 'POST /ipn' || event.routeKey === 'GET /return/{orderId}')) {
       return callback ? callback(event) : { statusCode: 404, body: '' };
@@ -359,7 +386,7 @@ let deployed: ReturnType<typeof prototypeHandler> | undefined;
 export function handler(event: Invocation) {
   if (!deployed) {
     const { EPS_PROFILE, PROTOTYPE_ORIGIN, CATALOG_TABLE, COMMERCE_TABLE, ACCOUNTS_TABLE, WAITING_INDEX, HOLD_DUE_INDEX,
-      CUSTOMER_ACCOUNTS_TABLE, PROTOTYPE_PAYMENT_MODE, NETOPIA_SANDBOX_SECRET_ARN, NETOPIA_SANDBOX_IPN_KEY_PARAMETER, NETOPIA_SANDBOX_CALLBACK_ORIGIN } = process.env;
+      CUSTOMER_ACCOUNTS_TABLE, QUEUE_EVENT_IDS, PROTOTYPE_PAYMENT_MODE, NETOPIA_SANDBOX_SECRET_ARN, NETOPIA_SANDBOX_IPN_KEY_PARAMETER, NETOPIA_SANDBOX_CALLBACK_ORIGIN } = process.env;
     if (EPS_PROFILE !== 'aws-prototype' || !PROTOTYPE_ORIGIN || CATALOG_TABLE !== 'eps-prototype-catalog' ||
       COMMERCE_TABLE !== 'eps-prototype-commerce' || ACCOUNTS_TABLE !== 'eps-prototype-accounts' ||
       CUSTOMER_ACCOUNTS_TABLE !== 'eps-prod-accounts' || WAITING_INDEX !== 'waiting' || HOLD_DUE_INDEX !== 'hold-due') {
@@ -376,6 +403,13 @@ export function handler(event: Invocation) {
     }) : undefined;
     const accountStore = createDynamoAccountStore({ tableName: CUSTOMER_ACCOUNTS_TABLE });
     const expiry = createHoldExpiry(createDynamoHoldExpiryStore({ tableName: COMMERCE_TABLE, indexName: HOLD_DUE_INDEX }), { clock });
+    const queuedEventIds = new Set((QUEUE_EVENT_IDS ?? '').split(',').filter(Boolean));
+    const dynamoAdmission = createDynamoAdmissionStore({ ...tables, waitingIndexName: WAITING_INDEX });
+    const admissionStore = { ...dynamoAdmission, async readSale(eventId: string) {
+      const sale = await dynamoAdmission.readSale(eventId);
+      return sale && { ...sale, event: queueConfiguredSale(sale.event, queuedEventIds) };
+    } };
+    const admission = createPersistentAdmission(admissionStore, { clock, id, allowRepeatOrders: true, releaseExpiredHold: expiry.releaseExpired });
     const orders = createPersistentOrders(createDynamoOrderStore({ ...tables, prototypeTenantId, retentionSeconds: sessionSeconds }),
       { clock, id, prototypeTenantId });
     const store = createDynamoPurchaseAccess({ ...tables, accountsTableName: ACCOUNTS_TABLE });
@@ -386,7 +420,7 @@ export function handler(event: Invocation) {
       ownOrder: (actor, orderId) => readPurchase(() => payments?.sandbox.getOrder(actor, orderId), () => orders.getOrder(actor, orderId)),
     });
     const catalog = createProductionCatalog(createDynamoCatalogReader({ tableName: CATALOG_TABLE }), clock,
-      createDynamoInventoryReader({ tableName: COMMERCE_TABLE }), { salesEnabled: true });
+      createDynamoInventoryReader({ tableName: COMMERCE_TABLE }), { salesEnabled: true, queuedEventIds });
     const squadStore = createDynamoSquadStore(tables);
     const squads = createSquads(squadStore, catalog.getEvent, clock, privateSquadEvents(clock()));
     const squadHandler = createSquadHandler(squads, async (actor, ticketId, eventId, member, version, key) => {
@@ -402,8 +436,9 @@ export function handler(event: Invocation) {
       account: { readSession: accountStore.readSession, listOrderIds: email => listPrototypeBuyerOrderIds(COMMERCE_TABLE, email) },
       guestSessions: createDynamoGuestSessions({ tableName: ACCOUNTS_TABLE }),
       catalog,
-      admission: createPersistentAdmission(createDynamoAdmissionStore({ ...tables, waitingIndexName: WAITING_INDEX }),
-        { clock, id, allowRepeatOrders: true, releaseExpiredHold: expiry.releaseExpired }),
+      admission,
+      admissionTick: { run: admission.tick, eventIds: [...queuedEventIds] },
+      queueControl: createQueueControl(admissionStore, clock),
       reservations: createPersistentReservations(createDynamoReservationStore(tables), { clock, id, holdMs: 600_000 }),
       orders,
       access,

@@ -1,6 +1,7 @@
 import { GetCommand, QueryCommand, type DynamoDBDocumentClient, type PutCommandInput } from '@aws-sdk/lib-dynamodb';
 import type { AdmissionEntry, AdmissionStore, AdmissionWrite, WaitingCandidate, WaitingEntry } from '@eps/core/admission/application/persistent-admission';
-import { publishedKey } from './catalog-items.ts';
+import type { QueueControl, QueueControlStore, QueueScope } from '@eps/core/admission/application/queue-control';
+import { publishedKey, type Key } from './catalog-items.ts';
 import { catalogClient } from './catalog-read.ts';
 import { commitReservationWrite, createDynamoReservationStore, holdKey, permitKey } from './reservations.ts';
 
@@ -8,6 +9,26 @@ const absent = { ConditionExpression: 'attribute_not_exists(#pk)', ExpressionAtt
 const padded = (time: number) => String(time).padStart(16, '0');
 const waitingShard = (eventId: string, saleId: string) => `WAIT#${eventId}#${saleId}`;
 const waitingSort = (entry: WaitingEntry) => `${padded(entry.joinedAt)}#${entry.sessionId}`;
+const controlKey = ({ eventId, saleId }: QueueScope): Key => ({ pk: `ADMISSION#${eventId}#${saleId}`, sk: 'CONTROL' });
+const operatorKey = (operatorId: string, eventId: string): Key => ({ pk: `SALES_OPERATOR#${operatorId}`, sk: `EVENT#${eventId}` });
+const changeKey = (key: QueueScope & { operatorId: string; requestKey: string }): Key => ({
+  pk: controlKey(key).pk, sk: `CHANGE#${key.operatorId}#${key.requestKey}`,
+});
+
+function controlVersion(version: number) {
+  return version === 0 ? absent : {
+    ConditionExpression: '#version = :version', ExpressionAttributeNames: { '#version': 'version' }, ExpressionAttributeValues: { ':version': version },
+  };
+}
+
+function publishedSale(TableName: string, { eventId, saleId }: QueueScope, { revision, tenantId }: { revision: number; tenantId: string }) {
+  return {
+    TableName, Key: publishedKey(eventId),
+    ConditionExpression: '#kind = :published AND #revision = :revision AND #event.#tenant = :tenant AND #event.#sale = :sale',
+    ExpressionAttributeNames: { '#kind': 'kind', '#revision': 'revision', '#event': 'event', '#tenant': 'tenantId', '#sale': 'saleId' },
+    ExpressionAttributeValues: { ':published': 'PUBLISHED', ':revision': revision, ':tenant': tenantId, ':sale': saleId },
+  };
+}
 
 function previousGuard(previous: AdmissionEntry | undefined, now: number): Pick<PutCommandInput,
   'ConditionExpression' | 'ExpressionAttributeNames' | 'ExpressionAttributeValues'> {
@@ -35,16 +56,54 @@ function previousGuard(previous: AdmissionEntry | undefined, now: number): Pick<
 
 export function createDynamoAdmissionStore({ catalogTableName, commerceTableName, waitingIndexName, client = catalogClient() }: {
   catalogTableName: string; commerceTableName: string; waitingIndexName: string; client?: DynamoDBDocumentClient;
-}): AdmissionStore {
+}): AdmissionStore & QueueControlStore {
   if (!waitingIndexName.trim()) throw new Error('A DynamoDB waiting index is required');
   const { readSale, readStock, readReservation } = createDynamoReservationStore({ catalogTableName, commerceTableName, client });
+  const read = async (Key: Key) => (await client.send(new GetCommand({ TableName: commerceTableName, Key, ConsistentRead: true }))).Item;
 
   return {
     readSale, readStock, readReservation,
+    async eventIds(operatorId) {
+      const eventIds: string[] = [];
+      let cursor: Record<string, unknown> | undefined;
+      do {
+        const page = await client.send(new QueryCommand({
+          TableName: commerceTableName, ConsistentRead: true, ExclusiveStartKey: cursor,
+          KeyConditionExpression: 'pk = :operator AND begins_with(sk, :prefix)',
+          ExpressionAttributeValues: { ':operator': operatorKey(operatorId, '').pk, ':prefix': 'EVENT#' },
+        }));
+        for (const item of page.Items ?? []) {
+          if (item.kind === 'SALES_OPERATOR' && typeof item.sk === 'string') eventIds.push(item.sk.slice('EVENT#'.length));
+        }
+        cursor = page.LastEvaluatedKey;
+      } while (cursor);
+      return eventIds;
+    },
+    async readControl(scope) {
+      const item = await read(controlKey(scope));
+      if (item?.kind !== 'QUEUE_CONTROL') return;
+      const { paused, version, updatedAt, reason } = item as QueueControl;
+      return { paused, version, updatedAt, reason };
+    },
+    async readChange(key) {
+      const item = await read(changeKey(key));
+      if (item?.kind === 'QUEUE_CONTROL_CHANGE') return item.change;
+    },
+    writeChange(key, change, sale) {
+      return commitReservationWrite(client, [
+        { ConditionCheck: publishedSale(catalogTableName, key, sale) },
+        { ConditionCheck: {
+          TableName: commerceTableName, Key: operatorKey(key.operatorId, key.eventId), ConditionExpression: '#kind = :operator',
+          ExpressionAttributeNames: { '#kind': 'kind' }, ExpressionAttributeValues: { ':operator': 'SALES_OPERATOR' },
+        } },
+        { Put: { TableName: commerceTableName, Item: { ...controlKey(key), kind: 'QUEUE_CONTROL', ...change.result },
+          ...controlVersion(change.input.version) } },
+        { Put: { TableName: commerceTableName, Item: { ...changeKey(key), kind: 'QUEUE_CONTROL_CHANGE', change,
+          eventId: key.eventId, saleId: key.saleId, tenantId: sale.tenantId, operatorId: key.operatorId }, ...absent } },
+      ]);
+    },
     async readEntry({ eventId, saleId, sessionId }) {
-      const { Item } = await client.send(new GetCommand({
-        TableName: commerceTableName, Key: permitKey(eventId, saleId, sessionId), ConsistentRead: true,
-      }));
+      const Item = await read(permitKey(eventId, saleId, sessionId));
       if (!Item || Item.eventId !== eventId || Item.saleId !== saleId || Item.sessionId !== sessionId) return undefined;
       const scope = { eventId, saleId, sessionId };
       if (Item.kind === 'QUEUE_ENTRY' && Number.isSafeInteger(Item.joinedAt) && typeof Item.entryId === 'string') {
@@ -70,19 +129,17 @@ export function createDynamoAdmissionStore({ catalogTableName, commerceTableName
         return match && match[2] === sessionId && Number.isSafeInteger(Number(match[1])) ? [{ sessionId, joinedAt: Number(match[1]) }] : [];
       });
     },
-    writeEntry({ entry, previous, previousHoldState, revision, tenantId, now, tickWindow }: AdmissionWrite) {
+    writeEntry({ entry, previous, previousHoldState, revision, tenantId, now, tickWindow, controlVersion: expectedControl }: AdmissionWrite) {
       const { eventId, saleId, sessionId } = entry;
       const Item = { ...permitKey(eventId, saleId, sessionId), ...entry, ...(entry.kind === 'QUEUE_ENTRY' ? {
         waitingShard: waitingShard(eventId, saleId), waitingSort: waitingSort(entry),
       } : {}) };
       const released = previous?.kind === 'PERMIT' && previous.consumedAt !== undefined ? previous.reservationId : undefined;
       return commitReservationWrite(client, [
-        { ConditionCheck: {
-          TableName: catalogTableName, Key: publishedKey(eventId),
-          ConditionExpression: '#kind = :published AND #revision = :revision AND #event.#tenant = :tenant AND #event.#sale = :sale',
-          ExpressionAttributeNames: { '#kind': 'kind', '#revision': 'revision', '#event': 'event', '#tenant': 'tenantId', '#sale': 'saleId' },
-          ExpressionAttributeValues: { ':published': 'PUBLISHED', ':revision': revision, ':tenant': tenantId, ':sale': saleId },
-        } },
+        { ConditionCheck: publishedSale(catalogTableName, entry, { revision, tenantId }) },
+        ...(expectedControl === undefined ? [] : [{ ConditionCheck: {
+          TableName: commerceTableName, Key: controlKey(entry), ...controlVersion(expectedControl),
+        } }]),
         { Put: { TableName: commerceTableName, Item, ...previousGuard(previous, now) } },
         ...(released ? [{ ConditionCheck: {
           TableName: commerceTableName, Key: holdKey(released),

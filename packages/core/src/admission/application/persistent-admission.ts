@@ -2,6 +2,7 @@ import type { QueueStatus } from '../domain/queue.ts';
 import { saleAt, type ReservationPermit, type ReservationStore } from '../../commerce/application/persistent-reservations.ts';
 import type { Reservation } from '../../commerce/domain/models.ts';
 import { conflict, invalid, notFound, type Sale } from '../../commerce/domain/ticketing.ts';
+import type { QueueControlStore } from './queue-control.ts';
 
 type Scope = Readonly<{ eventId: string; saleId: string; sessionId: string }>;
 export type WaitingEntry = Scope & Readonly<{ kind: 'QUEUE_ENTRY'; joinedAt: number; entryId: string }>;
@@ -16,9 +17,10 @@ export type AdmissionWrite = Readonly<{
   tenantId: string;
   now: number;
   tickWindow?: number;
+  controlVersion?: number;
 }>;
 
-export interface AdmissionStore extends Pick<ReservationStore, 'readSale' | 'readStock' | 'readReservation'> {
+export interface AdmissionStore extends Pick<ReservationStore, 'readSale' | 'readStock' | 'readReservation'>, Pick<QueueControlStore, 'readControl'> {
   readEntry(scope: Scope): Promise<AdmissionEntry | undefined>;
   findWaiting(eventId: string, saleId: string): Promise<WaitingCandidate[]>;
   writeEntry(input: AdmissionWrite): Promise<boolean>;
@@ -88,6 +90,10 @@ export function createPersistentAdmission(store: AdmissionStore, {
     return hold;
   }
 
+  async function waitingStatus(sale: Sale) {
+    return queueStatus(sale.saleId, sale.state === 'QUEUED' && (await store.readControl(sale))?.paused ? 'PAUSED' : 'WAITING');
+  }
+
   return {
     async joinQueue(sessionId: string, eventId: string) {
       for (let attempt = 0; attempt < joinAttempts; attempt++) {
@@ -109,12 +115,12 @@ export function createPersistentAdmission(store: AdmissionStore, {
         }
         if ((await inventory(sale)).soldOut) return queueStatus(sale.saleId, 'SOLD_OUT');
         const now = clock();
-        if (sale.state === 'QUEUED' && previous?.kind === 'QUEUE_ENTRY') return queueStatus(sale.saleId, 'WAITING');
+        if (sale.state === 'QUEUED' && previous?.kind === 'QUEUE_ENTRY') return waitingStatus(sale);
         const entry: AdmissionEntry = sale.state === 'OPEN' ? issue(scope, now)
           : { ...scope, kind: 'QUEUE_ENTRY', joinedAt: now, entryId: id() };
         if (await store.writeEntry({ entry, previous, revision, tenantId: sale.tenantId, now,
           ...(previousHoldState ? { previousHoldState } : {}) })) {
-          return entry.kind === 'PERMIT' ? permitStatus(entry, now) : queueStatus(sale.saleId, 'WAITING');
+          return entry.kind === 'PERMIT' ? permitStatus(entry, now) : waitingStatus(sale);
         }
       }
       throw conflict('ADMISSION_BUSY', 'Admiterea este ocupată momentan. Încearcă din nou.', true);
@@ -130,7 +136,7 @@ export function createPersistentAdmission(store: AdmissionStore, {
         return permitStatus(entry, clock(), hold);
       }
       if ((await inventory(sale)).soldOut) return queueStatus(sale.saleId, 'SOLD_OUT');
-      if (entry) return queueStatus(sale.saleId, 'WAITING');
+      if (entry && sale.state === 'QUEUED') return waitingStatus(sale);
       throw conflict('WAITING_ROOM_REQUIRED', 'Intră în coada vânzării.', true);
     },
 
@@ -139,7 +145,9 @@ export function createPersistentAdmission(store: AdmissionStore, {
       function currentWindow(now: number) { return now >= scheduledAt && now < tickWindow + minuteMs; }
       if (!Number.isSafeInteger(scheduledAt) || scheduledAt < 0 || !currentWindow(clock())) return 0;
       const { sale, revision } = await saleFor(eventId);
-      if (sale.state !== 'QUEUED' || !(await inventory(sale)).hasAvailable) return 0;
+      if (sale.state !== 'QUEUED') return 0;
+      const control = await store.readControl(sale);
+      if (control?.paused || !(await inventory(sale)).hasAvailable) return 0;
       const candidates = await store.findWaiting(sale.eventId, sale.saleId);
       for (const candidate of candidates) {
         const scope = scopeFor(sale, candidate.sessionId);
@@ -148,7 +156,7 @@ export function createPersistentAdmission(store: AdmissionStore, {
         const now = clock();
         if (!currentWindow(now)) return 0;
         const applied = await store.writeEntry({
-          entry: issue(scope, now), previous, revision, tenantId: sale.tenantId, now, tickWindow,
+          entry: issue(scope, now), previous, revision, tenantId: sale.tenantId, now, tickWindow, controlVersion: control?.version ?? 0,
         });
         return applied ? 1 : 0;
       }

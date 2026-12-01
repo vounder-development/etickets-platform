@@ -91,7 +91,7 @@
   cursor: pointer;
 }
 .eps-gate-button { border-color: #dfe5eb; background: #dfe5eb; color: #111217; }
-.eps-gate-link:disabled { opacity: .55; cursor: wait; }
+.eps-gate-button:disabled, .eps-gate-link:disabled { opacity: .55; cursor: default; }
 .eps-gate :is(a, button, input):focus-visible { outline: 2px solid #ff6074; outline-offset: 3px; }
 
 .eps-gate .eps-gate-feedback {
@@ -103,6 +103,22 @@
 .eps-gate .eps-gate-success { border-color: #3c9c70; background: #17392c; color: #aff2c9; }
 .eps-gate .eps-gate-warning { border-color: #a47d32; background: #3c301c; color: #ffdf9a; }
 .eps-gate .eps-gate-error { border-color: #bf5364; background: #431f27; color: #ffd1d8; }
+
+.eps-admission-form, .eps-admission-form label { display: grid; gap: 8px; }
+.eps-admission-form button { justify-self: start; }
+.eps-admission-form input {
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid #676d7b;
+  border-radius: 8px;
+  background: #111217;
+  color: inherit;
+  font: inherit;
+}
+.eps-admission-queue h2 { margin-bottom: 5px; }
+.eps-admission-reason { overflow-wrap: anywhere; }
 .eps-gate-id { display: block; margin-top: 4px; overflow-wrap: anywhere; user-select: all; }
 .eps-gate-note { font-size: 14px; }
 .eps-gate-chooser { display: grid; gap: 10px; }

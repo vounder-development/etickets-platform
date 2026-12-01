@@ -18,6 +18,14 @@ Programarea `access-mail-outbox` citește mesajele din outbox la fiecare minut. 
 
 Corectează cauza înainte de redrive. O operație din outbox poate fi reîncercată cu același identificator. Dacă linkul a expirat sau destinatarul trebuie schimbat, folosește fluxul de recuperare sau o invitație nouă din comandă.
 
+## Operarea cozii de vânzare
+
+Configurează `prototype_queue_event_ids` cu ID-urile evenimentelor care folosesc coada în checkoutul public. Configurează `sales_operator_events` ca mapare de la ID-ul contului EPS verificat la lista de evenimente atribuite. Setările sunt variabile Terraform de producție. Pornește de la evenimente publicate cu oferte și vânzare deschisă. Admiterea programată procesează cel mult un permis pe minut pentru fiecare eveniment configurat. Vânzarea închisă, suspendată din catalog sau epuizată păstrează acea stare.
+
+În `/operator/admission/`, alege evenimentul, scrie motivul și salvează pauza sau reluarea. Pauza suspendă emiterea permiselor noi. Înscrierile, pozițiile și checkouturile deja începute rămân valabile conform termenelor lor. Pentru fiecare schimbare, cheia `ADMISSION#<eventId>#<saleId>` din tabela Commerce păstrează motivul, versiunea și ID-ul operatorului în înregistrarea `CHANGE#…`.
+
+În `/aws/lambda/eps-prod-prototype`, verifică `commerce.prototype_tick` și câmpul `admitted`. Dacă vizitatorii așteaptă și valoarea rămâne zero după reluare, verifică setarea `prototype_queue_event_ids`, stocul disponibil și indexul DynamoDB `waiting`. O scoatere din configurație redeschide accesul direct pentru evenimentele publicate ca `OPEN`.
+
 ## Revenire la o versiune
 
 Identifică ultimul commit verificat, inversează commitul defect printr-un revert care păstrează istoricul, împinge schimbarea în `main` și rulează `make deploy` local cu sesiunea `vounder-prod`. Terraform reinstalează documentele, funcția de rutare și pachetul Lambda ale build-ului. Păstrează modulul de persistență și tabela protejată când revii la o versiune de cod. Verifică rutele afectate după ce distribuția revine în starea `Deployed`.

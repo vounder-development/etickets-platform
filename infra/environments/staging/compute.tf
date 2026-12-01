@@ -2,7 +2,7 @@ locals {
   name                 = "eps-staging-api"
   sandbox_payment_keys = local.netopia_sandbox_enabled ? ["NETOPIA#*", "TICKET#*"] : []
   writes = {
-    ConditionCheckItem = concat(["HOLD#*"], local.netopia_sandbox_enabled ? ["ORDER#*", "NETOPIA#*"] : [])
+    ConditionCheckItem = concat(["HOLD#*", "ADMISSION#*"], local.netopia_sandbox_enabled ? ["ORDER#*", "NETOPIA#*"] : [])
     PutItem            = concat(["PERMIT#*", "TICK#*", "HOLD#*", "HOLD_RECEIPT#*", "ORDER#*", "ORDER_RECEIPT#*"], local.sandbox_payment_keys, local.netopia_sandbox_enabled ? ["TICKET_CREDENTIAL#*"] : [])
     UpdateItem         = concat(["PERMIT#*", "HOLD#*", "INVENTORY#*"], local.netopia_sandbox_enabled ? ["ORDER#*"] : [])
   }
@@ -55,7 +55,7 @@ resource "aws_iam_role_policy" "staging" {
       Action   = "dynamodb:GetItem"
       Resource = module.persistence.commerce_table_arn
       Condition = {
-        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = concat(["INVENTORY#*", "HOLD#*", "HOLD_RECEIPT#*", "PERMIT#*", "ORDER#*", "ORDER_RECEIPT#*"], local.sandbox_payment_keys) }
+        "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = concat(["INVENTORY#*", "HOLD#*", "HOLD_RECEIPT#*", "PERMIT#*", "ORDER#*", "ORDER_RECEIPT#*", "ADMISSION#*"], local.sandbox_payment_keys) }
         Null                      = { "dynamodb:LeadingKeys" = "false" }
       }
       }, {

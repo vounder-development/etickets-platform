@@ -14,6 +14,7 @@ export { TicketingError, type Actor, type Sale } from '../../../core/src/commerc
 
 type Options = Readonly<{
   getSale: (eventId: string) => Sale | undefined;
+  admissionPaused?: (eventId: string, saleId: string) => boolean;
   clock?: () => number;
   id?: () => string;
   paymentUrl?: (token: string) => string;
@@ -29,6 +30,7 @@ export function createLocalTicketing(options: Options) {
   const runtime: TicketingRuntime = {
     store,
     getSale: options.getSale,
+    admissionPaused: options.admissionPaused,
     now: options.clock ?? Date.now,
     id: options.id ?? randomUUID,
     token: () => randomBytes(32).toString('base64url'),

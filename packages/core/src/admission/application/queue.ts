@@ -41,7 +41,8 @@ export function queueStatus(runtime: TicketingRuntime, sale: Sale, sessionId: st
   }
   if (soldOut(runtime, sale)) return { ...base, state: 'SOLD_OUT' };
   if (!entry) throw conflict('WAITING_ROOM_REQUIRED', 'Intră în coada vânzării.', true);
-  if (runtime.store.admissionRates.get(tableKey(sale.eventId, sale.saleId))?.paused) {
+  if (sale.state === 'QUEUED' && (runtime.admissionPaused?.(sale.eventId, sale.saleId)
+    || runtime.store.admissionRates.get(tableKey(sale.eventId, sale.saleId))?.paused)) {
     return { ...base, state: 'PAUSED', nextPollMs: 25_000 };
   }
   let positionEstimate = 1;
@@ -93,12 +94,12 @@ export function createAdmission(runtime: TicketingRuntime) {
     tickAdmissions(eventId: string, limit: number) {
       const sale = saleFor(runtime, eventId);
       if (!Number.isSafeInteger(limit) || limit < 0) throw new Error('Invalid admission budget');
-      if (sale.state !== 'QUEUED' || soldOut(runtime, sale)) return 0;
+      if (sale.state !== 'QUEUED' || runtime.admissionPaused?.(sale.eventId, sale.saleId) || soldOut(runtime, sale)) return 0;
       return runtime.store.transact(() => allocatePermits(sale, limit, runtime.now()));
     },
     tickAdaptiveAdmissions(eventId: string, limits: AdmissionLimits) {
       const sale = saleFor(runtime, eventId);
-      if (sale.state !== 'QUEUED' || soldOut(runtime, sale)) return 0;
+      if (sale.state !== 'QUEUED' || runtime.admissionPaused?.(sale.eventId, sale.saleId) || soldOut(runtime, sale)) return 0;
       const now = runtime.now();
       return runtime.store.transact(() => {
         let outstandingPermits = 0;
