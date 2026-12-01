@@ -32,7 +32,7 @@ Panoul arată permisele emise în ultimele cinci minute și ora celui mai recent
 
 Programările `commerce-reconcile` și `commerce-tickets` rulează în fiecare minut. Verifică `commerce.worker` în grupurile `/aws/lambda/eps-prod-prototype-reconcile` și `/aws/lambda/eps-prod-prototype-tickets`. Următoarea execuție preia sarcinile rămase în indexul de lucru. Emiterea scoate sarcina și adaugă biletele, credențialele și confirmarea în aceeași tranzacție.
 
-`prototype_sandbox_auto_credit` activează trimiterea de credite integrale pentru capturile Sandbox fără alocare. După validarea creditării pe POS, setează variabila în Terraform. Workerul verifică întâi starea capturii și scrie marcajul `sentAt` înainte de a trimite creditul. După un răspuns incert, urmărește statusul și intenția `REFUND` a încercării. Rezolvă eventualul credit manual prin reconciliere cu NETOPIA. [Ghidul NETOPIA](https://doc.netopia-payments.com/)
+`prototype_sandbox_auto_credit` controlează creditele integrale pentru capturile Sandbox fără alocare. Traseul verificat în staging a trecut de la `CAPTURED` la `REFUNDED` pentru o tranzacție sintetică. Workerul verifică întâi starea capturii și scrie marcajul `sentAt` înainte de a trimite creditul. După un răspuns incert, urmărește statusul și intenția `REFUND` a încercării. Rezolvă eventualul credit manual prin reconciliere cu NETOPIA. [Ghidul NETOPIA](https://doc.netopia-payments.com/)
 
 ## Revenire la o versiune
 

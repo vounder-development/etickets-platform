@@ -1,7 +1,7 @@
 variable "prototype_sandbox_auto_credit" {
   description = "Allow the reconciliation worker to send full credits for verified Sandbox captures without a ticket allocation."
   type        = bool
-  default     = false
+  default     = true
 }
 
 locals {
